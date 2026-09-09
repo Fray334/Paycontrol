@@ -1,0 +1,598 @@
+import { useEffect, useMemo, useState } from 'react';
+import { api, ErrorApi } from '../api/cliente';
+import type { FilaHistorial, PaginaHistorial } from '../api/tipos';
+import { useSesion } from '../auth/SesionContexto';
+import { RendirFactura } from '../componentes/RendirFactura';
+import { DocumentosAnticipo } from '../componentes/DocumentosAnticipo';
+import { HistorialExpediente } from '../componentes/HistorialExpediente';
+
+/**
+ * Historial de anticipos con filtros, orden y paginacion.
+ *
+ * Todo el trabajo ocurre en el servidor: cada cambio de filtro es una consulta nueva. La
+ * Power App hacia lo contrario, traerse las filas y filtrarlas en el cliente, y por eso
+ * cambiaba de comportamiento al pasar de 2 000 registros. Con 3 767 anticipos en la lista,
+ * filtrar aqui significaria mostrar resultados incompletos sin decirlo.
+ *
+ * El alcance lo decide el backend, no esta pantalla: el conmutador de historial general solo
+ * se ofrece a quien tiene rol de administrador, y aun asi la respuesta declara en
+ * `alcanceGlobal` que alcance se aplico de verdad.
+ */
+
+const TAMANO = 25;
+
+interface FiltrosUi {
+  q: string;
+  estado: string;
+  tipoOperacion: string;
+  area: string;
+  solicitante: string;
+  facturaSubida: '' | 'true' | 'false';
+  fechaDesde: string;
+  fechaHasta: string;
+}
+
+const FILTROS_VACIOS: FiltrosUi = {
+  q: '',
+  estado: '',
+  tipoOperacion: '',
+  area: '',
+  solicitante: '',
+  facturaSubida: '',
+  fechaDesde: '',
+  fechaHasta: '',
+};
+
+interface Opciones {
+  estados: string[];
+  tiposOperacion: string[];
+  areas: string[];
+  solicitantes: string[];
+}
+
+/** Columnas por las que el backend admite ordenar. Debe coincidir con su lista blanca. */
+const COLUMNAS = [
+  { clave: 'codigo', etiqueta: 'Código' },
+  { clave: 'fecha', etiqueta: 'Fecha' },
+  { clave: 'razonSocial', etiqueta: 'Beneficiario' },
+  { clave: 'importe', etiqueta: 'Importe' },
+  { clave: 'estado', etiqueta: 'Estado' },
+] as const;
+
+export function Historial({ alVolver }: { alVolver: () => void }) {
+  const { perfil } = useSesion();
+
+  const [filtros, setFiltros] = useState<FiltrosUi>(FILTROS_VACIOS);
+  // El texto libre se aplica con retardo: escribir 'MAERSK' son seis consultas si cada
+  // pulsacion dispara una, y solo la ultima interesa.
+  const [qAplicado, setQAplicado] = useState('');
+  const [ordenarPor, setOrdenarPor] = useState<string>('fecha');
+  const [direccion, setDireccion] = useState<'asc' | 'desc'>('desc');
+  const [pagina, setPagina] = useState(0);
+  const [global, setGlobal] = useState(false);
+
+  const [datos, setDatos] = useState<PaginaHistorial | null>(null);
+  const [opciones, setOpciones] = useState<Opciones | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [expandida, setExpandida] = useState<number | null>(null);
+
+  function cambiar<C extends keyof FiltrosUi>(campo: C, valor: FiltrosUi[C]) {
+    setFiltros((f) => ({ ...f, [campo]: valor }));
+    // Cambiar un filtro estando en la pagina 4 dejaria una tabla vacia sin explicacion.
+    if (campo !== 'q') {
+      setPagina(0);
+    }
+  }
+
+  useEffect(() => {
+    const temporizador = setTimeout(() => {
+      setQAplicado(filtros.q.trim());
+      setPagina(0);
+    }, 350);
+    return () => clearTimeout(temporizador);
+  }, [filtros.q]);
+
+  useEffect(() => {
+    const control = new AbortController();
+    api
+      .get<Opciones>(`/api/v1/historial/opciones${global ? '?global=true' : ''}`, control.signal)
+      .then(setOpciones)
+      .catch(() => setOpciones(null));
+    return () => control.abort();
+  }, [global]);
+
+  const consulta = useMemo(() => {
+    const p = new URLSearchParams();
+    if (qAplicado) p.set('q', qAplicado);
+    if (filtros.estado) p.set('estado', filtros.estado);
+    if (filtros.tipoOperacion) p.set('tipoOperacion', filtros.tipoOperacion);
+    if (filtros.area) p.set('area', filtros.area);
+    if (filtros.solicitante) p.set('solicitante', filtros.solicitante);
+    if (filtros.facturaSubida) p.set('facturaSubida', filtros.facturaSubida);
+    if (filtros.fechaDesde) p.set('fechaDesde', inicioDelDia(filtros.fechaDesde));
+    if (filtros.fechaHasta) p.set('fechaHasta', finDelDia(filtros.fechaHasta));
+    p.set('ordenarPor', ordenarPor);
+    p.set('direccion', direccion);
+    p.set('pagina', String(pagina));
+    p.set('tamano', String(TAMANO));
+    if (global) p.set('global', 'true');
+    return p.toString();
+  }, [qAplicado, filtros, ordenarPor, direccion, pagina, global]);
+
+  // Se incrementa tras rendir una factura para releer la pagina: la fila cambia de estado y
+  // pierde el boton, y dejarla como estaba invita a subir la misma factura dos veces.
+  const [refresco, setRefresco] = useState(0);
+
+  useEffect(() => {
+    const control = new AbortController();
+    setCargando(true);
+    api
+      .get<PaginaHistorial>(`/api/v1/historial?${consulta}`, control.signal)
+      .then((p) => {
+        setDatos(p);
+        setError(null);
+      })
+      .catch((e) => {
+        if ((e as Error).name === 'AbortError') return;
+        setError(e instanceof ErrorApi ? e.message : 'No se pudo cargar el historial.');
+      })
+      .finally(() => {
+        // Una peticion abortada ya fue reemplazada por otra que sigue en curso: apagar el
+        // indicador aqui haria parpadear la tabla en cada pulsacion.
+        if (!control.signal.aborted) setCargando(false);
+      });
+    return () => control.abort();
+  }, [consulta, refresco]);
+
+  function ordenarPorColumna(clave: string) {
+    if (ordenarPor === clave) {
+      setDireccion((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setOrdenarPor(clave);
+      setDireccion('desc');
+    }
+    setPagina(0);
+  }
+
+  const hayFiltros =
+    qAplicado !== '' || Object.entries(filtros).some(([c, v]) => c !== 'q' && v !== '');
+
+  const total = datos?.total ?? 0;
+  const ultimaPagina = Math.max(Math.ceil(total / TAMANO) - 1, 0);
+  const desde = total === 0 ? 0 : pagina * TAMANO + 1;
+  const hasta = Math.min((pagina + 1) * TAMANO, total);
+
+  return (
+    <div className="historial">
+      <div className="cabecera-formulario">
+        <div>
+          <h2>Historial de anticipos</h2>
+          <p className="texto-ayuda">
+            {datos?.alcanceGlobal
+              ? 'Mostrando los anticipos de toda la organización.'
+              : 'Mostrando sus anticipos y los registrados a su nombre.'}
+          </p>
+        </div>
+        <button type="button" className="boton boton-texto" onClick={alVolver}>
+          Volver
+        </button>
+      </div>
+
+      {error && (
+        <div className="aviso aviso-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      <div className="panel-filtros">
+        <div className="rejilla-filtros">
+          <div className="campo campo-ancho">
+            <label htmlFor="h-q">Buscar</label>
+            <input
+              id="h-q"
+              type="search"
+              value={filtros.q}
+              onChange={(e) => cambiar('q', e.target.value)}
+              placeholder="Código, beneficiario, RUC, BL/BK, cliente, nº de factura…"
+            />
+          </div>
+
+          <Desplegable
+            id="h-estado"
+            etiqueta="Estado"
+            valor={filtros.estado}
+            opciones={opciones?.estados}
+            alCambiar={(v) => cambiar('estado', v)}
+          />
+          <Desplegable
+            id="h-tipo"
+            etiqueta="Tipo de operación"
+            valor={filtros.tipoOperacion}
+            opciones={opciones?.tiposOperacion}
+            alCambiar={(v) => cambiar('tipoOperacion', v)}
+          />
+          <Desplegable
+            id="h-area"
+            etiqueta="Área"
+            valor={filtros.area}
+            opciones={opciones?.areas}
+            alCambiar={(v) => cambiar('area', v)}
+          />
+          {datos?.alcanceGlobal && (
+            <Desplegable
+              id="h-solicitante"
+              etiqueta="Solicitante"
+              valor={filtros.solicitante}
+              opciones={opciones?.solicitantes}
+              alCambiar={(v) => cambiar('solicitante', v)}
+            />
+          )}
+
+          <div className="campo">
+            <label htmlFor="h-factura">Factura</label>
+            <select
+              id="h-factura"
+              value={filtros.facturaSubida}
+              onChange={(e) => cambiar('facturaSubida', e.target.value as FiltrosUi['facturaSubida'])}
+            >
+              <option value="">Todas</option>
+              <option value="true">Con factura</option>
+              <option value="false">Sin factura</option>
+            </select>
+          </div>
+
+          <div className="campo">
+            <label htmlFor="h-desde">Desde</label>
+            <input
+              id="h-desde"
+              type="date"
+              value={filtros.fechaDesde}
+              max={filtros.fechaHasta || undefined}
+              onChange={(e) => cambiar('fechaDesde', e.target.value)}
+            />
+          </div>
+          <div className="campo">
+            <label htmlFor="h-hasta">Hasta</label>
+            <input
+              id="h-hasta"
+              type="date"
+              value={filtros.fechaHasta}
+              min={filtros.fechaDesde || undefined}
+              onChange={(e) => cambiar('fechaHasta', e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="pie-filtros">
+          {perfil?.esAdmin && (
+            <label className="casilla">
+              <input
+                type="checkbox"
+                checked={global}
+                onChange={(e) => {
+                  setGlobal(e.target.checked);
+                  cambiar('solicitante', '');
+                }}
+              />
+              Ver historial de toda la organización
+            </label>
+          )}
+
+          <span className="resumen-total">
+            {cargando && !datos
+              ? 'Cargando…'
+              : total === 0
+                ? 'Sin resultados'
+                : `${desde}–${hasta} de ${total.toLocaleString('es-PE')}`}
+          </span>
+
+          {hayFiltros && (
+            <button
+              type="button"
+              className="boton boton-texto"
+              onClick={() => {
+                setFiltros(FILTROS_VACIOS);
+                setQAplicado('');
+                setPagina(0);
+              }}
+            >
+              Limpiar filtros
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className={`contenedor-tabla${cargando ? ' cargando-datos' : ''}`}>
+        <table className="tabla-historial">
+          <thead>
+            <tr>
+              {COLUMNAS.map((c) => (
+                // aria-sort va en la celda de cabecera, no en el boton: describe el estado
+                // de la columna, no el control que lo cambia.
+                <th
+                  key={c.clave}
+                  scope="col"
+                  aria-sort={
+                    ordenarPor === c.clave
+                      ? direccion === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : 'none'
+                  }
+                >
+                  <button
+                    type="button"
+                    className="boton-orden"
+                    onClick={() => ordenarPorColumna(c.clave)}
+                  >
+                    {c.etiqueta}
+                    <span aria-hidden="true">
+                      {ordenarPor === c.clave ? (direccion === 'asc' ? ' ▲' : ' ▼') : ''}
+                    </span>
+                  </button>
+                </th>
+              ))}
+              <th scope="col">Factura</th>
+            </tr>
+          </thead>
+          <tbody>
+            {datos?.filas.length === 0 && (
+              <tr>
+                <td colSpan={6} className="sin-resultados">
+                  {hayFiltros
+                    ? 'Ningún anticipo coincide con los filtros aplicados.'
+                    : 'Todavía no hay anticipos registrados.'}
+                </td>
+              </tr>
+            )}
+
+            {datos?.filas.map((f) => (
+              <FilaAnticipo
+                key={f.id}
+                fila={f}
+                abierta={expandida === f.id}
+                alAlternar={() => setExpandida((a) => (a === f.id ? null : f.id))}
+                alRendir={() => setRefresco((n) => n + 1)}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {total > TAMANO && (
+        <div className="paginacion">
+          <button
+            type="button"
+            className="boton boton-secundario"
+            disabled={pagina === 0 || cargando}
+            onClick={() => setPagina((p) => Math.max(p - 1, 0))}
+          >
+            Anterior
+          </button>
+          <span>
+            Página {pagina + 1} de {ultimaPagina + 1}
+          </span>
+          <button
+            type="button"
+            className="boton boton-secundario"
+            disabled={pagina >= ultimaPagina || cargando}
+            onClick={() => setPagina((p) => Math.min(p + 1, ultimaPagina))}
+          >
+            Siguiente
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Desplegable({
+  id,
+  etiqueta,
+  valor,
+  opciones,
+  alCambiar,
+}: {
+  id: string;
+  etiqueta: string;
+  valor: string;
+  opciones: string[] | undefined;
+  alCambiar: (valor: string) => void;
+}) {
+  return (
+    <div className="campo">
+      <label htmlFor={id}>{etiqueta}</label>
+      <select id={id} value={valor} onChange={(e) => alCambiar(e.target.value)}>
+        <option value="">Todos</option>
+        {/* Un valor filtrado que ya no figure entre las opciones se conserva para que el
+            desplegable no se vacie solo y descarte el filtro sin avisar. */}
+        {valor && !(opciones ?? []).includes(valor) && <option value={valor}>{valor}</option>}
+        {(opciones ?? []).map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function FilaAnticipo({
+  fila,
+  abierta,
+  alAlternar,
+  alRendir,
+}: {
+  fila: FilaHistorial;
+  abierta: boolean;
+  alAlternar: () => void;
+  alRendir: () => void;
+}) {
+  const [rindiendo, setRindiendo] = useState(false);
+  return (
+    <>
+      <tr className={abierta ? 'fila-abierta' : undefined}>
+        <td>
+          <button
+            type="button"
+            className="boton-detalle"
+            onClick={alAlternar}
+            aria-expanded={abierta}
+          >
+            <span aria-hidden="true">{abierta ? '▾' : '▸'}</span>{' '}
+            {fila.codigoAnticipo ?? `#${fila.id}`}
+          </button>
+        </td>
+        <td>{formatearFecha(fila.fecha)}</td>
+        <td className="celda-beneficiario">{fila.razonSocial ?? '—'}</td>
+        <td className="celda-importe">{formatearImporte(fila.moneda, fila.importe)}</td>
+        <td>
+          <span className={`chip ${claseEstado(fila.estado)}`}>{fila.estado ?? '—'}</span>
+        </td>
+        <td>
+          {fila.facturaSubida ? (
+            <span className="chip chip-ok">Sí</span>
+          ) : (
+            <span className="chip chip-pendiente">No</span>
+          )}
+        </td>
+      </tr>
+
+      {abierta && (
+        <tr className="fila-detalle">
+          <td colSpan={6}>
+            <dl className="detalle-anticipo">
+              <Dato etiqueta="Solicitante" valor={fila.solicitante} />
+              <Dato etiqueta="Registrado por" valor={fila.emailUsuario} />
+              <Dato etiqueta="RUC" valor={fila.rucBeneficiario} />
+              <Dato etiqueta="Concepto" valor={fila.concepto} />
+              <Dato etiqueta="Área" valor={juntar(fila.areaGeneral, fila.area)} />
+              <Dato etiqueta="Tipo de operación" valor={fila.tipoOperacion} />
+              <Dato etiqueta="BL" valor={fila.referenciaBl} />
+              <Dato etiqueta="BK" valor={fila.referenciaBk} />
+              <Dato etiqueta="Cliente" valor={fila.cliente} />
+              <Dato etiqueta="Integral" valor={fila.integral} />
+              <Dato etiqueta="Aprobación" valor={fila.statusAprob} />
+              <Dato etiqueta="Nº de factura" valor={fila.nFactura} />
+              <Dato etiqueta="Adjuntos" valor={fila.adjuntos > 0 ? String(fila.adjuntos) : null} />
+              <Dato etiqueta="Nº de registro" valor={String(fila.id)} />
+              {fila.observaciones && (
+                <div className="dato-ancho">
+                  <dt>Observaciones</dt>
+                  <dd>{fila.observaciones}</dd>
+                </div>
+              )}
+            </dl>
+
+            <DocumentosAnticipo anticipoId={fila.id} />
+
+            {/* El recorrido por las areas, con las observaciones que haya que subsanar. */}
+            <HistorialExpediente anticipoId={fila.id} />
+
+            {/* `puedeSubirFactura` lo decide el servidor: quien lo registró, el ejecutivo a
+                cuyo nombre se pidió, o un administrador. No se deduce aquí. */}
+            {fila.puedeSubirFactura && !fila.facturaSubida && !rindiendo && (
+              <button
+                type="button"
+                className="boton boton-primario"
+                onClick={() => setRindiendo(true)}
+              >
+                Rendir factura
+              </button>
+            )}
+            {fila.facturaSubida && (
+              <p className="texto-ayuda">
+                Ya rendido{fila.nFactura ? ` con la factura ${fila.nFactura}` : ''}.
+              </p>
+            )}
+            {rindiendo && (
+              <RendirFactura
+                fila={fila}
+                alTerminar={() => {
+                  setRindiendo(false);
+                  alRendir();
+                }}
+              />
+            )}
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+function Dato({ etiqueta, valor }: { etiqueta: string; valor: string | null }) {
+  return (
+    <div>
+      <dt>{etiqueta}</dt>
+      <dd>{valor && valor.trim() !== '' ? valor : '—'}</dd>
+    </div>
+  );
+}
+
+// -------------------------------------------------------------------------------------
+// Formato
+// -------------------------------------------------------------------------------------
+
+/**
+ * Los limites del rango se envian como instantes, no como fechas sueltas.
+ * `new Date('2026-08-21T00:00:00')`, sin zona, se interpreta en la del navegador, que es la
+ * del usuario: un anticipo de las 23:00 en Lima entra en el dia que el usuario ve, no en el
+ * siguiente como ocurriria tomando medianoche UTC.
+ */
+function inicioDelDia(fecha: string): string {
+  return new Date(`${fecha}T00:00:00`).toISOString();
+}
+
+function finDelDia(fecha: string): string {
+  return new Date(`${fecha}T23:59:59.999`).toISOString();
+}
+
+function formatearFecha(iso: string | null): string {
+  if (!iso) return '—';
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) return '—';
+  return fecha.toLocaleDateString('es-PE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'America/Lima',
+  });
+}
+
+/**
+ * La lista guarda la moneda ya como simbolo ('US$', 'S/'), no como codigo ISO, asi que se
+ * antepone tal cual. Traducir de USD/PEN seria inventar una convencion que el origen no usa.
+ */
+function formatearImporte(moneda: string | null, importe: number | null): string {
+  if (importe === null || importe === undefined) return '—';
+  return `${moneda ?? ''} ${importe.toLocaleString('es-PE', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function juntar(...partes: (string | null)[]): string | null {
+  const utiles = partes.filter((p): p is string => Boolean(p && p.trim() !== ''));
+  if (utiles.length === 0) return null;
+  // El area especifica repite la general cuando el area no se subdivide.
+  return [...new Set(utiles)].join(' · ');
+}
+
+function claseEstado(estado: string | null): string {
+  switch (estado) {
+    case 'Rendido a contabilidad':
+    case 'Aplicado':
+      return 'chip-ok';
+    case 'Pendiente':
+      return 'chip-pendiente';
+    case 'En revisión':
+    case 'Enviado a costos':
+      return 'chip-proceso';
+    case 'Anulado':
+      return 'chip-anulado';
+    default:
+      return '';
+  }
+}

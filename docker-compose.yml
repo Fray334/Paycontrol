@@ -1,0 +1,51 @@
+services:
+
+  db:
+    image: postgres:17-alpine
+    container_name: paycontrol-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-paycontrol}
+      POSTGRES_USER: ${DB_USER:-paycontrol}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD en el archivo .env}
+      # Necesario para que LOWER()/ORDER BY traten bien los acentos del castellano.
+      POSTGRES_INITDB_ARGS: "--locale=es_ES.UTF-8 --encoding=UTF8"
+    ports:
+      # Solo se expone en la interfaz local: la base no debe ser alcanzable desde la red.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - paycontrol-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-paycontrol} -d ${DB_NAME:-paycontrol}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: paycontrol-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-paycontrol}
+      DB_USER: ${DB_USER:-paycontrol}
+      DB_PASSWORD: ${DB_PASSWORD}
+      SERVER_PORT: 8080
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8080:8080"
+    # El backend maneja secretos: conviene que no pueda escribir en su propio sistema de
+    # archivos ni escalar privilegios si alguien lograse ejecutar codigo dentro.
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  paycontrol-db-data:

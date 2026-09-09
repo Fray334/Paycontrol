@@ -1,0 +1,195 @@
+package com.dpworld.paycontrol.config;
+
+import java.util.List;
+import java.util.Map;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+
+/**
+ * Configuracion completa de la aplicacion. Todo valor sensible (secretos, refresh tokens,
+ * api keys) llega por variable de entorno; nunca se versiona en el repositorio.
+ */
+@ConfigurationProperties(prefix = "paycontrol")
+public record PaycontrolProperties(
+        Auth auth,
+        Turnstile turnstile,
+        Graph graph,
+        Integral integral,
+        Gemini gemini,
+        Rules rules,
+        RateLimit rateLimit,
+        Cors cors,
+        Sync sync,
+        Diagnostico diagnostico) {
+
+    /** Sincronizacion incremental del espejo local con SharePoint. */
+    public record Sync(
+            @DefaultValue("false") boolean enabled,
+            @DefaultValue("300000") long intervaloMs,
+            @DefaultValue("200") int tamanoPagina,
+            @DefaultValue("0 30 3 * * *") String cronReconciliacion,
+            /** Ejecuta una reconciliacion al arrancar y termina el proceso. Uso puntual. */
+            @DefaultValue("false") boolean reconciliarAlArrancar) {
+    }
+
+    /** Autenticacion del usuario final. Intercambiable entre Firebase y Entra ID. */
+    public record Auth(
+            @DefaultValue("firebase") Provider provider,
+            @DefaultValue("pe.dpworld.com,dpworld.com") List<String> allowedDomains,
+            @DefaultValue("true") boolean requireMfa,
+            @DefaultValue("true") boolean requireVerifiedEmail,
+            Firebase firebase,
+            Entra entra) {
+
+        public enum Provider { FIREBASE, ENTRA }
+
+        public record Firebase(
+                String projectId,
+                /** Ruta al JSON de service account. Alternativa a credentialsJson. */
+                String credentialsPath,
+                /** Contenido del JSON de service account (para entornos sin filesystem). */
+                String credentialsJson) {
+        }
+
+        public record Entra(String issuerUri, String audience) {
+        }
+    }
+
+    /** Cloudflare Turnstile: control antifraude exigido por el informe de seguridad. */
+    public record Turnstile(
+            @DefaultValue("true") boolean enabled,
+            String secretKey,
+            @DefaultValue("https://challenges.cloudflare.com/turnstile/v0/siteverify") String verifyUrl) {
+    }
+
+    /** Acceso a Microsoft Graph / SharePoint. */
+    public record Graph(
+            @DefaultValue("REFRESH_TOKEN") CredentialMode credentialMode,
+            @DefaultValue("dpworld.onmicrosoft.com") String tenant,
+            @DefaultValue("https://login.microsoftonline.com") String loginHost,
+            @DefaultValue("https://graph.microsoft.com/v1.0") String graphBaseUrl,
+            Sites sites,
+            Lists lists,
+            Mail mail,
+            Directorio directorio,
+            Map<String, RefreshTokenCredential> refreshTokens,
+            ClientCredential clientCredential,
+            @DefaultValue("PT30S") java.time.Duration connectTimeout,
+            @DefaultValue("PT120S") java.time.Duration readTimeout) {
+
+        public enum CredentialMode { REFRESH_TOKEN, CLIENT_CREDENTIALS }
+
+        public record Sites(
+                /** Site id compuesto que exige Graph: host,siteCollectionId,siteId */
+                String anticiposSiteId,
+                /** URL absoluta del sitio, necesaria para la API REST clasica de SharePoint. */
+                String anticiposWebUrl,
+                String cuentasSiteId,
+                String cuentasWebUrl) {
+        }
+
+        public record Lists(String anticipos, String cuentas) {
+        }
+
+        /**
+         * Buzon emisor. Vacio significa /me, valido solo en modo REFRESH_TOKEN. En modo
+         * CLIENT_CREDENTIALS hay que indicar un buzon concreto porque no existe "usuario actual".
+         */
+        public record Mail(
+                String remitente,
+                @DefaultValue("") List<String> copiaFija,
+                @DefaultValue("true") boolean guardarEnEnviados,
+                @DefaultValue("true") boolean habilitado) {
+        }
+
+        /**
+         * Busqueda de personas en el directorio de Entra ID, para elegir aprobadores.
+         *
+         * <p>El filtro por empresa acota la busqueda al personal de DP World Logistics: el
+         * inquilino contiene cuentas de todo el grupo y sin acotar aparecen homonimos de
+         * otras filiales, que es justo el error que se quiere evitar al asignar un aprobador.
+         */
+        public record Directorio(
+                @DefaultValue("DP World Logistics") String empresa,
+                @DefaultValue("25") int maxResultados) {
+        }
+
+        public record RefreshTokenCredential(String clientId, String scope, String refreshToken) {
+        }
+
+        public record ClientCredential(String clientId, String clientSecret) {
+        }
+    }
+
+    /** Resolucion del campo Integral contra el libro Excel del cubo. */
+    public record Integral(
+            @DefaultValue("true") boolean enabled,
+            String driveId,
+            String itemId,
+            /** Libro alternativo consultado cuando el primero no encuentra la referencia. */
+            String fallbackDriveId,
+            String fallbackItemId,
+            @DefaultValue("Expo") String exportSheet,
+            @DefaultValue("Impo") String importSheet,
+            @DefaultValue("O") String lookupColumn,
+            @DefaultValue("C") String resultColumn) {
+    }
+
+    /** Extraccion de datos de factura mediante Gemini. */
+    public record Gemini(
+            @DefaultValue("true") boolean enabled,
+            String apiKey,
+            @DefaultValue("gemini-2.5-flash") String model,
+            @DefaultValue("https://generativelanguage.googleapis.com/v1beta") String baseUrl,
+            /** Tolerancia relativa admitida entre el importe del anticipo y el total facturado. */
+            @DefaultValue("0.01") java.math.BigDecimal toleranciaRelativa,
+            /** Tolerancia absoluta admitida, en la moneda del anticipo. */
+            @DefaultValue("1.00") java.math.BigDecimal toleranciaAbsoluta,
+            @DefaultValue("10") int maxArchivosPorEnvio,
+            @DefaultValue("15728640") long maxBytesPorArchivo) {
+    }
+
+    /** Reglas de negocio portadas desde la Power App. */
+    public record Rules(
+            /** Correos con acceso al historial general. Sustituye a la lista fija de la Power App. */
+            @DefaultValue("") List<String> adminEmails,
+            /** Numero de anticipos sin rendir que bloquean nuevas solicitudes. */
+            @DefaultValue("1") int maxPendientesSinRendir,
+            /** Dias de gracia antes de que un anticipo sin factura cuente como pendiente. */
+            @DefaultValue("15") int diasGraciaRendicion,
+            /**
+             * Amnistia: los anticipos anteriores a esta fecha no cuentan como pendientes.
+             *
+             * <p>Sin ella, activar la regla sobre el historico bloquearia de golpe a 38 de los
+             * 44 usuarios. La deuda previa se regulariza aparte, mientras la regla solo vigila
+             * lo que entra desde la puesta en marcha. Vacio = sin amnistia, cuenta todo.
+             */
+            java.time.LocalDate fechaCorteRendicion,
+            @DefaultValue("true") boolean bloqueoActivo,
+            @DefaultValue("America/Lima") String zonaHoraria,
+            /** Hora de corte informada al usuario tras registrar la solicitud. */
+            @DefaultValue("12:00") String horaCorte) {
+    }
+
+    public record RateLimit(
+            @DefaultValue("true") boolean enabled,
+            @DefaultValue("120") int requestsPerMinutePerIp,
+            @DefaultValue("20") int writesPerMinutePerUser,
+            @DefaultValue("5") int solicitudesPerMinutePerUser) {
+    }
+
+    public record Cors(@DefaultValue("http://localhost:5173") List<String> allowedOrigins) {
+    }
+
+    /**
+     * Acceso sin autenticar a los endpoints de diagnostico, restringido a la maquina local.
+     *
+     * <p>Existe para poder validar la integracion con Microsoft antes de tener operativo el
+     * proveedor de identidad, sin lo cual las dos integraciones quedan bloqueadas la una por
+     * la otra. Nunca debe activarse en un entorno accesible desde la red: aunque la
+     * comprobacion de origen usa la direccion real del socket y no cabeceras falsificables,
+     * sigue siendo una puerta sin autenticacion.
+     */
+    public record Diagnostico(@DefaultValue("false") boolean localSinAuth) {
+    }
+}

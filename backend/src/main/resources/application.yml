@@ -1,0 +1,202 @@
+spring:
+  application:
+    name: paycontrol-backend
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/paycontrol}
+    username: ${DB_USER:paycontrol}
+    password: ${DB_PASSWORD:paycontrol}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 20000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # El esquema lo gobierna Flyway, nunca Hibernate.
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+          batch_size: 50
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+
+  servlet:
+    multipart:
+      max-file-size: 15MB
+      max-request-size: 80MB
+
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never        # Nunca devolver trazas ni mensajes internos al cliente.
+    include-stacktrace: never
+    include-binding-errors: never
+  servlet:
+    session:
+      cookie:
+        secure: true
+        http-only: true
+        same-site: strict
+  forward-headers-strategy: framework
+  compression:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+  info:
+    env:
+      enabled: false
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{requestId}] [%X{clientIp}] %logger{36} - %msg%n"
+  level:
+    root: INFO
+    com.dpworld.paycontrol: ${LOG_LEVEL:INFO}
+    org.springframework.web: WARN
+
+paycontrol:
+
+  # -----------------------------------------------------------------------------------
+  # Autenticacion del usuario final
+  # -----------------------------------------------------------------------------------
+  auth:
+    provider: ${AUTH_PROVIDER:firebase}       # firebase | entra
+    allowed-domains: ${AUTH_ALLOWED_DOMAINS:pe.dpworld.com,dpworld.com}
+    require-mfa: ${AUTH_REQUIRE_MFA:true}
+    require-verified-email: ${AUTH_REQUIRE_VERIFIED_EMAIL:true}
+    firebase:
+      project-id: ${FIREBASE_PROJECT_ID:}
+      credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
+      credentials-json: ${FIREBASE_CREDENTIALS_JSON:}
+    entra:
+      issuer-uri: ${ENTRA_ISSUER_URI:}
+      audience: ${ENTRA_AUDIENCE:}
+
+  # -----------------------------------------------------------------------------------
+  # Antifraude
+  # -----------------------------------------------------------------------------------
+  turnstile:
+    enabled: ${TURNSTILE_ENABLED:true}
+    secret-key: ${TURNSTILE_SECRET_KEY:}
+
+  # -----------------------------------------------------------------------------------
+  # Microsoft Graph / SharePoint
+  # -----------------------------------------------------------------------------------
+  graph:
+    credential-mode: ${GRAPH_CREDENTIAL_MODE:REFRESH_TOKEN}   # REFRESH_TOKEN | CLIENT_CREDENTIALS
+    tenant: ${GRAPH_TENANT:dpworld.onmicrosoft.com}
+
+    sites:
+      anticipos-site-id: ${SP_ANTICIPOS_SITE_ID:dpworld.sharepoint.com,abd7b511-a18b-46ec-83c4-abc12b8dad9a,d9cae10e-a935-474b-b79d-c5fa23c32de1}
+      anticipos-web-url: ${SP_ANTICIPOS_WEB_URL:https://dpworld.sharepoint.com/sites/DPWPE-DATAINTEGRALES}
+      cuentas-site-id: ${SP_CUENTAS_SITE_ID:}
+      cuentas-web-url: ${SP_CUENTAS_WEB_URL:https://dpworld.sharepoint.com/sites/DPWPE-vistosbuenos}
+
+    lists:
+      anticipos: ${SP_LIST_ANTICIPOS:6dea9127-f4fc-413a-8856-a3db36c95521}
+      cuentas: ${SP_LIST_CUENTAS:dd2e642e-50ac-4fd5-a693-fb029d8ca125}
+
+    mail:
+      habilitado: ${MAIL_ENABLED:true}
+      remitente: ${MAIL_SENDER:}
+      copia-fija: ${MAIL_CC_FIJO:}
+      guardar-en-enviados: true
+
+    # Busqueda de personas en Entra ID para elegir aprobadores.
+    directorio:
+      empresa: ${GRAPH_DIRECTORIO_EMPRESA:DP World Logistics}
+      max-resultados: ${GRAPH_DIRECTORIO_MAX:25}
+
+    # Credenciales del modo REFRESH_TOKEN. Los valores llegan por variable de entorno.
+    refresh-tokens:
+      graph:
+        client-id: ${MS_GRAPH_CLIENT_ID:}
+        scope: ${MS_GRAPH_SCOPE:https://graph.microsoft.com/.default}
+        refresh-token: ${MS_GRAPH_REFRESH_TOKEN:}
+      sharepoint:
+        client-id: ${MS_SP_CLIENT_ID:}
+        scope: ${MS_SP_SCOPE:https://dpworld.sharepoint.com/.default}
+        refresh-token: ${MS_SP_REFRESH_TOKEN:}
+      mail:
+        client-id: ${MS_MAIL_CLIENT_ID:}
+        scope: ${MS_MAIL_SCOPE:https://graph.microsoft.com/Mail.Send}
+        refresh-token: ${MS_MAIL_REFRESH_TOKEN:}
+
+    # Credenciales del modo CLIENT_CREDENTIALS (App Registration propia).
+    client-credential:
+      client-id: ${MS_APP_CLIENT_ID:}
+      client-secret: ${MS_APP_CLIENT_SECRET:}
+
+  # -----------------------------------------------------------------------------------
+  # Resolucion del Integral contra el libro Excel del cubo
+  # -----------------------------------------------------------------------------------
+  integral:
+    enabled: ${INTEGRAL_ENABLED:true}
+    drive-id: ${INTEGRAL_DRIVE_ID:}
+    item-id: ${INTEGRAL_ITEM_ID:}
+    fallback-drive-id: ${INTEGRAL_FALLBACK_DRIVE_ID:}
+    fallback-item-id: ${INTEGRAL_FALLBACK_ITEM_ID:}
+    export-sheet: ${INTEGRAL_EXPORT_SHEET:Expo}
+    import-sheet: ${INTEGRAL_IMPORT_SHEET:Impo}
+    lookup-column: O
+    result-column: C
+
+  # -----------------------------------------------------------------------------------
+  # Lectura automatica de facturas
+  # -----------------------------------------------------------------------------------
+  gemini:
+    enabled: ${GEMINI_ENABLED:true}
+    api-key: ${GEMINI_API_KEY:}
+    model: ${GEMINI_MODEL:gemini-2.5-flash}
+    tolerancia-relativa: ${FACTURA_TOLERANCIA_RELATIVA:0.01}
+    tolerancia-absoluta: ${FACTURA_TOLERANCIA_ABSOLUTA:1.00}
+    max-archivos-por-envio: 10
+    max-bytes-por-archivo: 15728640
+
+  # -----------------------------------------------------------------------------------
+  # Reglas de negocio
+  # -----------------------------------------------------------------------------------
+  rules:
+    admin-emails: ${ADMIN_EMAILS:}
+    max-pendientes-sin-rendir: ${MAX_PENDIENTES:1}
+    dias-gracia-rendicion: ${DIAS_GRACIA:15}
+    # Amnistia: los anticipos anteriores a esta fecha no cuentan como pendientes.
+    fecha-corte-rendicion: ${FECHA_CORTE_RENDICION:}
+    bloqueo-activo: ${BLOQUEO_ACTIVO:true}
+    zona-horaria: America/Lima
+    hora-corte: "12:00"
+
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    requests-per-minute-per-ip: ${RATE_LIMIT_IP:120}
+    writes-per-minute-per-user: ${RATE_LIMIT_ESCRITURA:20}
+    solicitudes-per-minute-per-user: ${RATE_LIMIT_SOLICITUDES:5}
+
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+
+  # -----------------------------------------------------------------------------------
+  # Sincronizacion con SharePoint
+  # -----------------------------------------------------------------------------------
+  sync:
+    enabled: ${SYNC_ENABLED:false}
+    # Cada cuanto se traen los cambios hechos por la Power App de aprobacion.
+    intervalo-ms: ${SYNC_INTERVALO_MS:300000}
+    tamano-pagina: ${SYNC_TAMANO_PAGINA:200}
+    # Pasada completa de respaldo: corrige lo que la consulta incremental no puede anunciar.
+    cron-reconciliacion: ${SYNC_CRON_RECONCILIACION:0 30 3 * * *}
+    reconciliar-al-arrancar: ${SYNC_RECONCILIAR_AL_ARRANCAR:false}

@@ -1,0 +1,15 @@
+{
+  "name": "paycontrol-tools",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Utilidades de administracion que no forman parte del backend",
+  "scripts": {
+    "totp": "node habilitar-totp.mjs",
+    "usuarios": "node usuarios.mjs listar",
+    "verificar-todos": "node usuarios.mjs verificar --todos"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

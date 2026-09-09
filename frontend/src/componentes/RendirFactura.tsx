@@ -1,0 +1,306 @@
+import { useRef, useState } from 'react';
+import { api, ErrorApi } from '../api/cliente';
+import type { AnalisisFactura, FilaHistorial } from '../api/tipos';
+
+/**
+ * Rendición de un anticipo: adjuntar las facturas y conciliarlas contra el importe y el BL.
+ *
+ * El backend responde en dos tiempos a propósito. `POST .../facturas` lee los PDF, suma los
+ * totales y compara; si algo no cuadra devuelve `requiereConfirmacion` y deja el envío en
+ * espera, sin escribir nada en SharePoint. Solo entonces se pide una confirmación explícita.
+ *
+ * Esa pausa es la diferencia con el flujo original, que recibía el importe y el BL como
+ * parámetros y **no los usaba en ninguna acción**: escribía el total en Observaciones sin
+ * compararlo con nada, así que una factura por otro importe entraba sin que nadie se enterase.
+ * Aquí la discrepancia se muestra antes de confirmar, y quien confirma queda registrado.
+ */
+
+const MAX_ARCHIVOS = 10;
+const MAX_BYTES = 15 * 1024 * 1024;
+
+export function RendirFactura({
+  fila,
+  alTerminar,
+}: {
+  fila: FilaHistorial;
+  alTerminar: () => void;
+}) {
+  const [archivos, setArchivos] = useState<File[]>([]);
+  const [analisis, setAnalisis] = useState<AnalisisFactura | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [arrastrando, setArrastrando] = useState(false);
+  const entradaRef = useRef<HTMLInputElement>(null);
+
+  function agregar(nuevos: FileList | null) {
+    if (!nuevos) return;
+    setError(null);
+    const validos: File[] = [];
+    for (const f of Array.from(nuevos)) {
+      // Se comprueba aquí por comodidad; el backend vuelve a validar la firma real del
+      // fichero, porque la extensión y el tipo declarado los controla el navegador.
+      if (!f.name.toLowerCase().endsWith('.pdf')) {
+        setError(`"${f.name}" no es un PDF. Solo se aceptan facturas en PDF.`);
+        continue;
+      }
+      if (f.size > MAX_BYTES) {
+        setError(`"${f.name}" supera los 15 MB.`);
+        continue;
+      }
+      validos.push(f);
+    }
+    setArchivos((previos) => {
+      const juntos = [...previos];
+      for (const f of validos) {
+        if (!juntos.some((p) => p.name === f.name && p.size === f.size)) juntos.push(f);
+      }
+      if (juntos.length > MAX_ARCHIVOS) {
+        setError(`Como máximo ${MAX_ARCHIVOS} archivos por envío.`);
+        return juntos.slice(0, MAX_ARCHIVOS);
+      }
+      return juntos;
+    });
+  }
+
+  async function enviar() {
+    if (archivos.length === 0) return;
+    setOcupado(true);
+    setError(null);
+    try {
+      const formulario = new FormData();
+      for (const f of archivos) formulario.append('archivos', f);
+      const r = await api.subir<AnalisisFactura>(
+        `/api/v1/anticipos/${fila.id}/facturas`,
+        formulario,
+      );
+      setAnalisis(r);
+      if (!r.requiereConfirmacion) alTerminar();
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : 'No se pudo procesar el envío.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function confirmar() {
+    if (!analisis) return;
+    setOcupado(true);
+    setError(null);
+    try {
+      const r = await api.post<AnalisisFactura>(
+        `/api/v1/anticipos/${fila.id}/facturas/${analisis.envioId}/confirmar`,
+      );
+      setAnalisis(r);
+      alTerminar();
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : 'No se pudo confirmar.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function descartar() {
+    if (!analisis) return;
+    setOcupado(true);
+    try {
+      await api.borrar(`/api/v1/anticipos/${fila.id}/facturas/${analisis.envioId}`);
+      setAnalisis(null);
+      setArchivos([]);
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : 'No se pudo descartar.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  // Envío ya cerrado: no hay nada que confirmar ni descartar.
+  const cerrado = analisis != null && !analisis.requiereConfirmacion;
+
+  return (
+    <section className="rendicion">
+      <h4>Rendir {fila.codigoAnticipo ?? `#${fila.id}`}</h4>
+
+      {error && (
+        <div className="aviso aviso-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {!analisis && (
+        <>
+          <div
+            className={`zona-soltar${arrastrando ? ' activa' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setArrastrando(true);
+            }}
+            onDragLeave={() => setArrastrando(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setArrastrando(false);
+              agregar(e.dataTransfer.files);
+            }}
+          >
+            <p>
+              Arrastre aquí las facturas en PDF o{' '}
+              <button
+                type="button"
+                className="boton boton-texto"
+                onClick={() => entradaRef.current?.click()}
+              >
+                selecciónelas
+              </button>
+            </p>
+            <p className="texto-ayuda">
+              Hasta {MAX_ARCHIVOS} archivos, 15 MB cada uno. Se leerán los importes y las
+              referencias para compararlos con el anticipo.
+            </p>
+            <input
+              ref={entradaRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              multiple
+              hidden
+              onChange={(e) => {
+                agregar(e.target.files);
+                e.target.value = '';
+              }}
+            />
+          </div>
+
+          {archivos.length > 0 && (
+            <ul className="lista-archivos">
+              {archivos.map((f) => (
+                <li key={`${f.name}-${f.size}`}>
+                  <span>{f.name}</span>
+                  <span className="texto-ayuda">{(f.size / 1024).toFixed(0)} KB</span>
+                  <button
+                    type="button"
+                    className="boton boton-texto"
+                    onClick={() => setArchivos((p) => p.filter((x) => x !== f))}
+                  >
+                    quitar
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="acciones">
+            <button
+              type="button"
+              className="boton boton-primario"
+              disabled={archivos.length === 0 || ocupado}
+              onClick={() => void enviar()}
+            >
+              {ocupado ? 'Analizando…' : 'Analizar y rendir'}
+            </button>
+          </div>
+        </>
+      )}
+
+      {analisis && <ResumenAnalisis analisis={analisis} moneda={fila.moneda} />}
+
+      {analisis?.requiereConfirmacion && (
+        <div className="acciones">
+          <button
+            type="button"
+            className="boton boton-primario"
+            disabled={ocupado}
+            onClick={() => void confirmar()}
+          >
+            {ocupado ? 'Confirmando…' : 'Rendir de todos modos'}
+          </button>
+          <button
+            type="button"
+            className="boton boton-secundario"
+            disabled={ocupado}
+            onClick={() => void descartar()}
+          >
+            Descartar y empezar de nuevo
+          </button>
+        </div>
+      )}
+
+      {cerrado && (
+        <div className="acciones">
+          <button type="button" className="boton boton-secundario" onClick={alTerminar}>
+            Cerrar
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ResumenAnalisis({
+  analisis,
+  moneda,
+}: {
+  analisis: AnalisisFactura;
+  moneda: string | null;
+}) {
+  const simbolo = moneda ?? '';
+  const hayDiferencia = analisis.diferencia != null && Number(analisis.diferencia) !== 0;
+
+  return (
+    <div className={`analisis ${analisis.requiereConfirmacion ? 'analisis-aviso' : 'analisis-ok'}`}>
+      <p className="analisis-mensaje">{analisis.mensaje}</p>
+
+      <dl className="detalle-anticipo">
+        <Dato etiqueta="Archivos leídos" valor={String(analisis.archivos)} />
+        <Dato etiqueta="Importe del anticipo" valor={importe(simbolo, analisis.importeAnticipo)} />
+        <Dato etiqueta="Total facturado" valor={importe(simbolo, analisis.totalFacturado)} />
+        {hayDiferencia && (
+          <Dato etiqueta="Diferencia" valor={importe(simbolo, analisis.diferencia)} />
+        )}
+        <Dato
+          etiqueta="Nº de factura"
+          valor={analisis.numerosFactura.length > 0 ? analisis.numerosFactura.join(', ') : null}
+        />
+        <Dato
+          etiqueta="Referencias leídas"
+          valor={analisis.referencias.length > 0 ? analisis.referencias.join(', ') : null}
+        />
+      </dl>
+
+      {analisis.discrepancias.length > 0 && (
+        <>
+          <p className="texto-ayuda">
+            Revise esto antes de confirmar. Rendir con diferencias queda registrado a su nombre.
+          </p>
+          <ul className="lista-discrepancias">
+            {analisis.discrepancias.map((d, i) => (
+              <li key={`${d.tipo}-${i}`}>
+                <span className="chip chip-pendiente">{ETIQUETA_TIPO[d.tipo] ?? d.tipo}</span>{' '}
+                {d.mensaje}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+const ETIQUETA_TIPO: Record<string, string> = {
+  MONTO: 'Importe',
+  BL: 'Referencia',
+  LECTURA: 'Lectura',
+  SIN_MONTO: 'Sin importe',
+};
+
+/** El backend omite los nulos, así que un campo vacío llega como `undefined`. */
+function importe(moneda: string, valor: number | null): string | null {
+  if (valor == null) return null;
+  return `${moneda} ${Number(valor).toFixed(2)}`;
+}
+
+function Dato({ etiqueta, valor }: { etiqueta: string; valor: string | null }) {
+  return (
+    <div>
+      <dt>{etiqueta}</dt>
+      <dd>{valor ?? '—'}</dd>
+    </div>
+  );
+}

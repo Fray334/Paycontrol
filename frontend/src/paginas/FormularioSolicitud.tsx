@@ -1,0 +1,447 @@
+import { useEffect, useState } from 'react';
+import { api, ErrorApi } from '../api/cliente';
+import type {
+  AreaGeneral,
+  Beneficiario,
+  Concepto,
+  Ejecutivo,
+  ResultadoBusqueda,
+  SolicitudRequest,
+  SolicitudRespuesta,
+} from '../api/tipos';
+import { BuscadorCatalogo } from '../componentes/BuscadorCatalogo';
+
+/**
+ * Formulario de solicitud de anticipo.
+ *
+ * Reproduce las reglas de Screen3_3 y Screen3_4 de la Power App, con una diferencia de
+ * fondo: aqui la validacion es una ayuda, no un control. El backend vuelve a comprobarlo
+ * todo contra los catalogos, porque cualquier cosa que decida el navegador es manipulable.
+ *
+ * Campos que el servidor deriva y que por eso NO estan en el formulario: fecha, correo del
+ * usuario, correo de agencia, RUC del beneficiario, codigo de anticipo, estado y aprobadores.
+ */
+
+interface Props {
+  areaGeneral: AreaGeneral;
+  areaEtiqueta: string;
+  claveAprobacion: string;
+  alRegistrar: (respuesta: SolicitudRespuesta) => void;
+  alCancelar: () => void;
+  tokenTurnstile?: string;
+}
+
+const CONCEPTO_LIBRE = 'Otros (Ingresar Manualmente)';
+
+export function FormularioSolicitud({
+  areaGeneral,
+  areaEtiqueta,
+  claveAprobacion,
+  alRegistrar,
+  alCancelar,
+  tokenTurnstile,
+}: Props) {
+  const esCompleto = areaGeneral.formulario === 'COMPLETO';
+  const esFfww = areaGeneral.clave === 'FFWW';
+
+  const [conceptos, setConceptos] = useState<Concepto[]>([]);
+  const [ejecutivos, setEjecutivos] = useState<Ejecutivo[]>([]);
+  const [lineasBudget, setLineasBudget] = useState<string[]>([]);
+  // Se conserva el objeto elegido, no solo el texto: el RUC y la cuenta salen de aqui.
+  const [beneficiarioElegido, setBeneficiarioElegido] = useState<Beneficiario | null>(null);
+
+  const [solicitante, setSolicitante] = useState('');
+  const [concepto, setConcepto] = useState('');
+  const [conceptoPersonalizado, setConceptoPersonalizado] = useState('');
+  const [razonSocial, setRazonSocial] = useState('');
+  const [moneda, setMoneda] = useState('US$');
+  const [importe, setImporte] = useState('');
+  const [cuentaCorriente, setCuentaCorriente] = useState('');
+  const [tipoOperacion, setTipoOperacion] = useState('');
+  const [asumeLogistics, setAsumeLogistics] = useState('No');
+  const [referenciaBl, setReferenciaBl] = useState('');
+  const [referenciaBk, setReferenciaBk] = useState('');
+  const [cliente, setCliente] = useState('');
+
+  const [error, setError] = useState<string | null>(null);
+  const [erroresCampo, setErroresCampo] = useState<Record<string, string>>({});
+  const [enviando, setEnviando] = useState(false);
+
+  // --- Carga de catalogos ---------------------------------------------------------------
+
+  useEffect(() => {
+    const control = new AbortController();
+    Promise.all([
+      api.get<Concepto[]>(`/api/v1/catalogos/areas/${areaGeneral.clave}/conceptos`, control.signal),
+      api.get<Ejecutivo[]>(
+        `/api/v1/catalogos/ejecutivos?areaClave=${encodeURIComponent(claveAprobacion)}`,
+        control.signal,
+      ),
+      api.get<ResultadoBusqueda<string>>('/api/v1/catalogos/lineas-budget?limite=100', control.signal),
+    ])
+      .then(([c, e, l]) => {
+        setConceptos(c);
+        setEjecutivos(e);
+        setLineasBudget(l.items);
+      })
+      .catch((e) => {
+        if ((e as Error).name !== 'AbortError') {
+          setError(e instanceof ErrorApi ? e.message : 'No se pudieron cargar los catálogos.');
+        }
+      });
+    return () => control.abort();
+  }, [areaGeneral.clave, claveAprobacion]);
+
+  // --- Autorrelleno ---------------------------------------------------------------------
+
+  const cuentaRegistrada = beneficiarioElegido?.cuentaBancaria ?? null;
+  const cuentaBloqueada = Boolean(cuentaRegistrada);
+
+  useEffect(() => {
+    // Con cuenta registrada manda el maestro. Sin ella, en el formulario reducido la Power
+    // App escribia literalmente "Según Oracle".
+    if (cuentaRegistrada) {
+      setCuentaCorriente(cuentaRegistrada);
+    } else if (!esCompleto) {
+      setCuentaCorriente('Según Oracle');
+    }
+  }, [cuentaRegistrada, esCompleto]);
+
+  // En FFWW el BK es una linea contable fija segun el tipo de operacion.
+  useEffect(() => {
+    if (!esFfww) return;
+    if (tipoOperacion === 'Marítimo') {
+      setReferenciaBk('6319.1002.OPE-18.0000.000000.186.0000.482.639902');
+    } else if (tipoOperacion === 'Aéreo') {
+      setReferenciaBk('6319.1002.OPE-18.0000.000000.186.0000.481.639902');
+    }
+  }, [esFfww, tipoOperacion]);
+
+  const conceptoElegido = conceptos.find((c) => c.etiqueta === concepto);
+  const permiteTextoLibre = conceptoElegido?.permiteTextoLibre ?? concepto === CONCEPTO_LIBRE;
+  const esExportacion = tipoOperacion === 'Exportación';
+
+  const tiposOperacion = esFfww
+    ? ['Marítimo', 'Aéreo']
+    : ['Importación', 'Exportación', 'No aplica'];
+
+  // --- Envio ----------------------------------------------------------------------------
+
+  function validarEnCliente(): Record<string, string> {
+    const fallos: Record<string, string> = {};
+    if (!solicitante) fallos.solicitante = 'Seleccione el ejecutivo';
+    if (!concepto) fallos.concepto = 'Seleccione el concepto';
+    if (permiteTextoLibre && !conceptoPersonalizado.trim()) {
+      fallos.conceptoPersonalizado = 'Describa el concepto';
+    }
+    if (!beneficiarioElegido) {
+      fallos.razonSocial = 'Elija un beneficiario de la lista';
+    }
+    const valor = Number(importe);
+    if (!importe || Number.isNaN(valor) || valor <= 0) {
+      fallos.importe = 'Indique un importe mayor que cero';
+    } else if (Math.round(valor * 100) !== valor * 100) {
+      fallos.importe = 'Máximo 2 decimales';
+    }
+    if (!referenciaBl.trim()) fallos.referenciaBl = 'Indique la referencia o BL';
+    if (esCompleto && !tipoOperacion) fallos.tipoOperacion = 'Indique el tipo de operación';
+    // Regla portada: en exportación el BK es obligatorio porque el Integral se busca por él.
+    if (esExportacion && !referenciaBk.trim()) {
+      fallos.referenciaBk = 'El BK es obligatorio en operaciones de exportación';
+    }
+    if (!cuentaCorriente.trim()) fallos.cuentaCorriente = 'Indique la cuenta o código de pago';
+    return fallos;
+  }
+
+  async function enviar(evento: React.FormEvent) {
+    evento.preventDefault();
+    setError(null);
+
+    const fallos = validarEnCliente();
+    setErroresCampo(fallos);
+    if (Object.keys(fallos).length > 0) return;
+
+    const peticion: SolicitudRequest = {
+      areaGeneral: areaGeneral.clave,
+      area: areaEtiqueta,
+      solicitante,
+      concepto,
+      conceptoPersonalizado: permiteTextoLibre ? conceptoPersonalizado.trim() : undefined,
+      razonSocial: beneficiarioElegido!.titulo,
+      moneda,
+      importe: Number(importe),
+      cuentaCorriente: cuentaBloqueada ? undefined : cuentaCorriente.trim(),
+      tipoOperacion: tipoOperacion || undefined,
+      asumeLogistics,
+      referenciaBl: referenciaBl.trim(),
+      referenciaBk: referenciaBk.trim() || undefined,
+      cliente: cliente.trim() || undefined,
+    };
+
+    setEnviando(true);
+    try {
+      alRegistrar(
+        await api.post<SolicitudRespuesta>('/api/v1/solicitudes', peticion, tokenTurnstile),
+      );
+    } catch (e) {
+      if (e instanceof ErrorApi) {
+        setError(e.message);
+        if (e.campos) setErroresCampo(e.campos);
+      } else {
+        setError('No se pudo registrar la solicitud.');
+      }
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  const campo = (nombre: string) => erroresCampo[nombre];
+
+  return (
+    <form onSubmit={enviar} className="tarjeta formulario-solicitud">
+      <header className="cabecera-formulario">
+        <div>
+          <h2>Solicitud de anticipo</h2>
+          <p className="texto-ayuda">
+            {areaGeneral.etiqueta}
+            {areaEtiqueta && areaEtiqueta !== areaGeneral.etiqueta ? ` · ${areaEtiqueta}` : ''}
+          </p>
+        </div>
+      </header>
+
+      {error && (
+        <div className="aviso aviso-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      <div className="rejilla-campos">
+        <Campo etiqueta="1. Ejecutivo de servicio" error={campo('solicitante')} requerido>
+          <select value={solicitante} onChange={(e) => setSolicitante(e.target.value)}>
+            <option value="">Seleccione…</option>
+            {ejecutivos.map((e) => (
+              <option key={e.id} value={e.nombre}>
+                {e.nombre}
+              </option>
+            ))}
+          </select>
+        </Campo>
+
+        <Campo etiqueta="2. Concepto" error={campo('concepto')} requerido>
+          <select value={concepto} onChange={(e) => setConcepto(e.target.value)}>
+            <option value="">Seleccione…</option>
+            {conceptos.map((c) => (
+              <option key={c.id} value={c.etiqueta}>
+                {c.etiqueta}
+              </option>
+            ))}
+          </select>
+        </Campo>
+
+        {permiteTextoLibre && (
+          <Campo
+            etiqueta="Describa el concepto"
+            error={campo('conceptoPersonalizado')}
+            requerido
+            ancho
+          >
+            <input
+              value={conceptoPersonalizado}
+              onChange={(e) => setConceptoPersonalizado(e.target.value)}
+              maxLength={120}
+              placeholder="Detalle del pago"
+            />
+          </Campo>
+        )}
+
+        <Campo etiqueta="3. Razón social del beneficiario" error={campo('razonSocial')} requerido ancho>
+          <BuscadorCatalogo<Beneficiario>
+            ruta="/api/v1/catalogos/beneficiarios"
+            valor={razonSocial}
+            alCambiar={(texto, elemento) => {
+              setRazonSocial(texto);
+              setBeneficiarioElegido(elemento);
+            }}
+            textoDe={(b) => b.titulo}
+            detalleDe={(b) =>
+              [b.ruc, b.cuentaBancaria ? `Cuenta: ${b.cuentaBancaria}` : null]
+                .filter(Boolean)
+                .join(' · ') || null
+            }
+            marcador="Escriba el nombre o el RUC…"
+          />
+        </Campo>
+
+        <Campo etiqueta="4. RUC del beneficiario" ayuda="Lo completa el sistema">
+          <input value={beneficiarioElegido?.ruc ?? ''} readOnly disabled />
+        </Campo>
+
+        <Campo etiqueta="5. Moneda" requerido>
+          <select value={moneda} onChange={(e) => setMoneda(e.target.value)}>
+            <option value="US$">US$</option>
+            <option value="S/">S/</option>
+          </select>
+        </Campo>
+
+        <Campo
+          etiqueta="6. Importe (incluido IGV)"
+          error={campo('importe')}
+          ayuda="Use punto para los decimales"
+          requerido
+        >
+          <input
+            type="number"
+            step="0.01"
+            min="0.01"
+            value={importe}
+            onChange={(e) => setImporte(e.target.value)}
+            placeholder="0.00"
+          />
+        </Campo>
+
+        <Campo
+          etiqueta="7. Número de cuenta o código de pago"
+          error={campo('cuentaCorriente')}
+          ayuda={cuentaBloqueada ? 'Cuenta registrada del beneficiario' : undefined}
+          requerido
+          ancho
+        >
+          <input
+            value={cuentaCorriente}
+            onChange={(e) => setCuentaCorriente(e.target.value)}
+            readOnly={cuentaBloqueada}
+            disabled={cuentaBloqueada}
+          />
+        </Campo>
+
+        {esCompleto && (
+          <Campo etiqueta="8. Tipo de operación" error={campo('tipoOperacion')} requerido>
+            <select value={tipoOperacion} onChange={(e) => setTipoOperacion(e.target.value)}>
+              <option value="">Seleccione…</option>
+              {tiposOperacion.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </Campo>
+        )}
+
+        <Campo etiqueta="9. ¿Asume Logistics?" requerido>
+          <select value={asumeLogistics} onChange={(e) => setAsumeLogistics(e.target.value)}>
+            <option value="No">No</option>
+            <option value="Si">Sí</option>
+          </select>
+        </Campo>
+
+        <Campo
+          etiqueta={esCompleto ? '10. BL' : '10. Referencia / tipo de pago'}
+          error={campo('referenciaBl')}
+          ayuda={esCompleto ? "Concatene con ' - ' si son varios" : undefined}
+          requerido
+          ancho
+        >
+          <input
+            value={referenciaBl}
+            onChange={(e) => setReferenciaBl(e.target.value)}
+            maxLength={255}
+          />
+        </Campo>
+
+        {esCompleto ? (
+          <Campo
+            etiqueta="11. BK"
+            error={campo('referenciaBk')}
+            ayuda={
+              esExportacion
+                ? 'Obligatorio: el Integral se busca por el BK en exportaciones'
+                : esFfww
+                  ? 'Línea contable asignada automáticamente'
+                  : undefined
+            }
+            requerido={esExportacion}
+            ancho
+          >
+            <input
+              value={referenciaBk}
+              onChange={(e) => setReferenciaBk(e.target.value)}
+              readOnly={esFfww}
+              disabled={esFfww}
+              maxLength={255}
+            />
+          </Campo>
+        ) : (
+          <Campo etiqueta="10. Línea de Budget" ancho>
+            <select value={referenciaBk} onChange={(e) => setReferenciaBk(e.target.value)}>
+              <option value="">Seleccione…</option>
+              {lineasBudget.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </Campo>
+        )}
+
+        {!esFfww && (
+          <Campo etiqueta="12. Cliente" error={campo('cliente')} ancho>
+            <BuscadorCatalogo<string>
+              ruta="/api/v1/catalogos/clientes"
+              valor={cliente}
+              alCambiar={(texto) => setCliente(texto)}
+              textoDe={(c) => c}
+              marcador="Escriba para buscar entre los clientes…"
+            />
+          </Campo>
+        )}
+      </div>
+
+      <p className="texto-ayuda nota-derivados">
+        La fecha, su correo y la cadena de aprobadores los asigna el sistema al registrar.
+      </p>
+
+      <div className="acciones">
+        <button type="submit" className="boton boton-primario" disabled={enviando}>
+          {enviando ? 'Registrando…' : 'Enviar solicitud'}
+        </button>
+        <button
+          type="button"
+          className="boton boton-secundario"
+          onClick={alCancelar}
+          disabled={enviando}
+        >
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Envoltura de campo con etiqueta, ayuda y mensaje de error. */
+function Campo({
+  etiqueta,
+  error,
+  ayuda,
+  requerido,
+  ancho,
+  children,
+}: {
+  etiqueta: string;
+  error?: string;
+  ayuda?: string;
+  requerido?: boolean;
+  ancho?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={`campo${ancho ? ' campo-ancho' : ''}${error ? ' campo-con-error' : ''}`}>
+      <label>
+        {etiqueta}
+        {requerido && <span className="obligatorio"> *</span>}
+      </label>
+      {children}
+      {ayuda && !error && <span className="texto-ayuda">{ayuda}</span>}
+      {error && <span className="mensaje-error">{error}</span>}
+    </div>
+  );
+}

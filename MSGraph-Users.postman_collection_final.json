@@ -1,0 +1,180 @@
+{
+  "info": {
+    "_postman_id": "b7f0a1e4-1c2d-4e3f-9a6b-graphusers001",
+    "name": "MS Graph - Usuarios (claims + id interno)",
+    "description": "Colección para autenticar contra Azure AD (Entra ID) vía client credentials y consultar el endpoint /users de Microsoft Graph, incluyendo el id interno (GUID inmutable) del usuario.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "tenant_id", "value": "TU_TENANT_ID_AQUI" },
+    { "key": "client_id", "value": "TU_CLIENT_ID_AQUI" },
+    { "key": "client_secret", "value": "TU_CLIENT_SECRET_AQUI", "type": "secret" },
+    { "key": "access_token", "value": "" },
+    { "key": "user_upn_or_email", "value": "ejemplo@tudominio.com" },
+    { "key": "company_filter", "value": "DP World Logistics" },
+    { "key": "search_display_name", "value": "Renata" }
+  ],
+  "item": [
+    {
+      "name": "1. Obtener Access Token (Client Credentials)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.access_token) {",
+              "    pm.collectionVariables.set('access_token', json.access_token);",
+              "    console.log('Token guardado en la variable access_token');",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/x-www-form-urlencoded" }
+        ],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            { "key": "grant_type", "value": "client_credentials" },
+            { "key": "client_id", "value": "{{client_id}}" },
+            { "key": "client_secret", "value": "{{client_secret}}" },
+            { "key": "scope", "value": "https://graph.microsoft.com/.default" }
+          ]
+        },
+        "url": {
+          "raw": "https://login.microsoftonline.com/{{tenant_id}}/oauth2/v2.0/token",
+          "protocol": "https",
+          "host": ["login", "microsoftonline", "com"],
+          "path": ["{{tenant_id}}", "oauth2", "v2.0", "token"]
+        }
+      }
+    },
+    {
+      "name": "2. Listar usuarios (id, UPN, mail, etc.)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{access_token}}" }
+        ],
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/users?$select=id,displayName,mail,userPrincipalName,mailNickname,onPremisesImmutableId,employeeId,accountEnabled,companyName&$top=999",
+          "protocol": "https",
+          "host": ["graph", "microsoft", "com"],
+          "path": ["v1.0", "users"],
+          "query": [
+            { "key": "$select", "value": "id,displayName,mail,userPrincipalName,mailNickname,onPremisesImmutableId,employeeId,accountEnabled,companyName" },
+            { "key": "$top", "value": "999" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "3. Buscar un usuario puntual por correo/UPN",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{access_token}}" }
+        ],
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/users/{{user_upn_or_email}}?$select=id,displayName,mail,userPrincipalName,mailNickname,onPremisesImmutableId,employeeId,accountEnabled,jobTitle,department",
+          "protocol": "https",
+          "host": ["graph", "microsoft", "com"],
+          "path": ["v1.0", "users", "{{user_upn_or_email}}"],
+          "query": [
+            { "key": "$select", "value": "id,displayName,mail,userPrincipalName,mailNickname,onPremisesImmutableId,employeeId,accountEnabled,jobTitle,department" }
+          ]
+        }
+      }
+    },
+    {
+      "name": "4. Filtrar usuarios por empresa (companyName)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{access_token}}" },
+          { "key": "ConsistencyLevel", "value": "eventual" }
+        ],
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/users?$filter=companyName eq '{{company_filter}}'&$select=id,displayName,mail,userPrincipalName,companyName,jobTitle,department,accountEnabled&$count=true&$top=999",
+          "protocol": "https",
+          "host": ["graph", "microsoft", "com"],
+          "path": ["v1.0", "users"],
+          "query": [
+            { "key": "$filter", "value": "companyName eq '{{company_filter}}'" },
+            { "key": "$select", "value": "id,displayName,mail,userPrincipalName,companyName,jobTitle,department,accountEnabled" },
+            { "key": "$count", "value": "true" },
+            { "key": "$top", "value": "999" }
+          ]
+        },
+        "description": "El header 'ConsistencyLevel: eventual' + '$count=true' son obligatorios para poder filtrar por companyName, ya que no es una propiedad filtrable por defecto en Graph (requiere advanced query). Sin ese header recibirás un 400 Bad Request."
+      }
+    },
+    {
+      "name": "5. Emular 'Search for users (V2)' (Power Automate) por Display Name",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{access_token}}" }
+        ],
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/users?$filter=startswith(displayName,'{{search_display_name}}')&$select=id,accountEnabled,businessPhones,companyName,country,department,displayName,givenName,jobTitle,mail,mailNickname,surname,userPrincipalName",
+          "protocol": "https",
+          "host": ["graph", "microsoft", "com"],
+          "path": ["v1.0", "users"],
+          "query": [
+            { "key": "$filter", "value": "startswith(displayName,'{{search_display_name}}')" },
+            { "key": "$select", "value": "id,accountEnabled,businessPhones,companyName,country,department,displayName,givenName,jobTitle,mail,mailNickname,surname,userPrincipalName" }
+          ]
+        },
+        "description": "Equivalente directo del action 'Search for users (V2)' del conector Office 365 Users cuando el input es el Search term = Display Name. El conector internamente hace este mismo tipo de filtro startswith sobre displayName (y también busca en givenName, surname, mail, mailNickname, userPrincipalName si se lo pides con OR). El $select reproduce el set de campos que Power Automate te devuelve por default (Id, AccountEnabled, BusinessPhones, CompanyName, Country, Department, DisplayName, GivenName, JobTitle, Mail, MailNickname, Surname, UserPrincipalName).\n\nOJO: Graph devuelve los nombres de campo en camelCase (id, displayName, companyName...), NO en PascalCase (Id, DisplayName, CompanyName...) como los ves en la salida de Power Automate — eso es una normalización que hace el conector, no Graph. Si necesitas exactamente el mismo casing, transforma el JSON en tu app/script consumidor."
+      }
+    },
+    {
+      "name": "6. Buscar por Empresa (DP World Logistics) + Display Name",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{access_token}}" },
+          { "key": "ConsistencyLevel", "value": "eventual" }
+        ],
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/users?$filter=companyName eq '{{company_filter}}' and startswith(displayName,'{{search_display_name}}')&$select=id,accountEnabled,businessPhones,companyName,country,department,displayName,givenName,jobTitle,mail,mailNickname,surname,userPrincipalName&$count=true&$top=999",
+          "protocol": "https",
+          "host": ["graph", "microsoft", "com"],
+          "path": ["v1.0", "users"],
+          "query": [
+            { "key": "$filter", "value": "companyName eq '{{company_filter}}' and startswith(displayName,'{{search_display_name}}')" },
+            { "key": "$select", "value": "id,accountEnabled,businessPhones,companyName,country,department,displayName,givenName,jobTitle,mail,mailNickname,surname,userPrincipalName" },
+            { "key": "$count", "value": "true" },
+            { "key": "$top", "value": "999" }
+          ]
+        },
+        "description": "Combina ambos filtros con 'and': companyName eq '{{company_filter}}' (fijo, DP World Logistics) y startswith(displayName,'{{search_display_name}}') (dinámico, tu input). Como companyName requiere advanced query, el header 'ConsistencyLevel: eventual' es obligatorio para toda la petición, aunque el otro filtro (startswith en displayName) por sí solo no lo necesitaría. Sin ese header: 400 Bad Request."
+      }
+    },
+    {
+      "name": "7. Ver claims completos del token (decodificado)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{access_token}}" }
+        ],
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/me?$select=id,displayName,mail,userPrincipalName",
+          "protocol": "https",
+          "host": ["graph", "microsoft", "com"],
+          "path": ["v1.0", "me"],
+          "query": [
+            { "key": "$select", "value": "id,displayName,mail,userPrincipalName" }
+          ]
+        },
+        "description": "Solo funciona con flujo delegado (usuario logueado), no con client credentials puro. Úsalo si cambias a Authorization Code flow."
+      }
+    }
+  ]
+}

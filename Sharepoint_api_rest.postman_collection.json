@@ -1,0 +1,1498 @@
+{
+  "info": {
+    "_postman_id": "8dcb57c7-5800-4d9b-a7b2-e60665f3280f",
+    "name": "Sharepoint_api_rest",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "56178713",
+    "_collection_link": "https://go.postman.co/collection/56178713-8dcb57c7-5800-4d9b-a7b2-e60665f3280f?source=collection_link"
+  },
+  "item": [
+    {
+      "name": "prueba_refresh_token",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "// 1. Convertir la respuesta a formato JSON\r",
+              "var jsonData = pm.response.json();\r",
+              "\r",
+              "// 2. Actualizar el access_token para tu segundo request\r",
+              "if (jsonData.access_token) {\r",
+              "    pm.collectionVariables.set(\"graph_token\", jsonData.access_token);\r",
+              "    console.log(\"Access token guardado exitosamente en {{graph_token}}\");\r",
+              "} else {\r",
+              "    console.error(\"No se encontró 'access_token' en la respuesta.\");\r",
+              "}\r",
+              "\r",
+              "// 3. Actualizar el refresh_token para futuras renovaciones en este mismo request\r",
+              "if (jsonData.refresh_token) {\r",
+              "    pm.collectionVariables.set(\"refreshtoken\", jsonData.refresh_token);\r",
+              "    console.log(\"Refresh token actualizado exitosamente en {{refreshtoken}}\");\r",
+              "} else {\r",
+              "    console.warn(\"No se encontró un nuevo 'refresh_token' en la respuesta.\");\r",
+              "}"
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "client_id",
+              "value": "14d82eec-204b-4c2f-b7e8-296a70dab67e",
+              "type": "text",
+              "uuid": "0cbd2d4f-049d-492a-bf77-9fc58cdd8347"
+            },
+            {
+              "key": "grant_type",
+              "value": "refresh_token",
+              "type": "text",
+              "uuid": "01d2cbca-40a3-4985-8980-785f2eef108b"
+            },
+            {
+              "key": "scope",
+              "value": "https://graph.microsoft.com/.default",
+              "type": "text",
+              "uuid": "bd2f407a-77b2-4648-b8d1-827f48fa9342"
+            },
+            {
+              "key": "refresh_token",
+              "value": "{{refreshtoken}}",
+              "type": "text",
+              "uuid": "863130d4-3f8a-4fd3-9a1f-be97f9965396"
+            }
+          ]
+        },
+        "url": {
+          "raw": "https://login.microsoftonline.com/dpworld.onmicrosoft.com/oauth2/v2.0/token",
+          "protocol": "https",
+          "host": [
+            "login",
+            "microsoftonline",
+            "com"
+          ],
+          "path": [
+            "dpworld.onmicrosoft.com",
+            "oauth2",
+            "v2.0",
+            "token"
+          ]
+        }
+      },
+      "response": [
+        {
+          "name": "prueba_refresh_token",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "client_id",
+                  "value": "14d82eec-204b-4c2f-b7e8-296a70dab67e",
+                  "type": "text",
+                  "uuid": "0cbd2d4f-049d-492a-bf77-9fc58cdd8347"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "refresh_token",
+                  "type": "text",
+                  "uuid": "01d2cbca-40a3-4985-8980-785f2eef108b"
+                },
+                {
+                  "key": "scope",
+                  "value": "https://graph.microsoft.com/.default",
+                  "type": "text",
+                  "uuid": "bd2f407a-77b2-4648-b8d1-827f48fa9342"
+                },
+                {
+                  "key": "refresh_token",
+                  "value": "1.AXMAm2zRKyF-dEKcBnkZ92R7u-wu2BRLIC9Mt-gpanDatn4AALdzAA.BQABAwEAAAADAOz_BQD0_0V2b1N0c0FydGlmYWN0cwIAAAAAAK3kRx7aYFVjYJOx7psfPYGJLbTMgl6ymZrAa7wkDzsw3jxz2BuVvLZ0R4s6uwt1H_z0VHxQKWUxxH0hPRRIy5FtZ50q6pStQ4KA_YA8dgXx5gMd_kg1Rsf9Bec3P-XriZHIjNqWI7XyC1cXaQDRmsQCd0rywfFGLVnRMafUdKTNjK7PAlqQBQChfksWcL1lKvenZsfu74qO9Pcm1UVs2bSkTvoSPq33FiMz4Z16UteusiMdGhhVsPE_gRS4Qsgr5gFTRT75bPfz_uZ2D0tgvPm4wm5b_kirY51i2j8KcKigB0cEeVWX0Vw3xCkQGXeehZ79Q8Bv_6SLmR3Ct7Sju8lRl5J8WERxLMPtTtWhRF7RTPu1TRZiAce-pc0fjPjoU12BmX_8JYtY7Pa11fchfcZGxdGlPEFFnCxAgOsrBF5uKkSGfHDsRSdjlwENtsKUkCb8J0hMMOIYqx-felsq4RlxPvLwxP02b5BrCAmmFzRGPTP5p9qx1IjKWm5VDBXGrr_NMcYShk2WIcLBg57oSWN7ZVwi8AnitrPDNDu6E5fGAu7UD_OKl3c9148v_GoCr0k7xllVgwoye87YM3D7yL4rXPjeLhf8pHdmlnwI0UdDU5VVeRGXiRc23eke_kmwce3mbV43ROYzKsDjsSaVgwtLI-njug4pSDrShwbviEckGtoGJb9ZijTpuPQZs7t9Yxh12bBhbGRVcAdxqUYL5RSlR476wpsBIJMTCfoJQh4WpfCxt-JlF1c2zagp_rx_ucBWdUqD9Eroz4lAMq_NUgzNt3yaEYD4x2RtVo5h66nlGBveHv9WuC3_SFaMYIwIxXHS5kyRqxQZpEB6BxrQWMRtMFkzabfmzAW6lZbkwF2OgjJgDVHBJT8cd5MZsw_hHiBPbEIh17AixuBs-oWUa8-T7J4y22PNOR9c8IcdMoZYtoLn_x2TbgrB_cT1ixph-0ndCRJKQijVje6WhM2v1R9np4f3enM9EZr3g0M54wwbjTsZVItgkgblaBymot8E6VeR3RhpuKey8ZXT_DZeQDDJ53lfFd2xXuKbskdyQX9cRQ0SXGQN14SFGNCEmQbwmZdN84btbAG0oRSDG9CHTMYFIrfthJB6SEg71-Txd3S_Dn-Oi6z_hp85YkcYZU5i1xxsJVCzRgTMXxMVqsg33ALt3eNU0b1xU_ORN7ADWgdMVIlNiFB8Cl7S2dSJso5purE67LOz7lNRLMWkSwKC-cI1fITwst9l_x9gL5C46kFd0hBeqjLB8yomRFCW-KAQ8Mq8tvtNzqCxIPv0len7DwwcSYKxeD6WofmHehJK17E_IU-AyOSAvFKVLt27j75js7pJHr5-hTIO8HyfphqQ66RKep4LNqYWHjyZ4CXtozt30aHp3xgwx-Tl90gZgIqIl89X3pBfdDmFU9VuJO_cCx8cCJXROXdgVfzeKVlWG08agrlKG9B0xiYufze12PtF0Q2KqCDdA8R9T-TfsVVHyskLYaWN2eQ0f6v8WwRn9d1ljcRjdHQEjzlj9ZPkS1Sjq28EuXDZbA",
+                  "type": "text",
+                  "uuid": "863130d4-3f8a-4fd3-9a1f-be97f9965396"
+                }
+              ]
+            },
+            "url": {
+              "raw": "https://login.microsoftonline.com/dpworld.onmicrosoft.com/oauth2/v2.0/token",
+              "protocol": "https",
+              "host": [
+                "login",
+                "microsoftonline",
+                "com"
+              ],
+              "path": [
+                "dpworld.onmicrosoft.com",
+                "oauth2",
+                "v2.0",
+                "token"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "Text",
+          "header": [
+            {
+              "key": "Cache-Control",
+              "value": "no-store, no-cache"
+            },
+            {
+              "key": "Pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            },
+            {
+              "key": "Expires",
+              "value": "-1"
+            },
+            {
+              "key": "Strict-Transport-Security",
+              "value": "max-age=31536000; includeSubDomains"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "x-ms-clientdata",
+              "value": "e|||microsoftonline.com|none"
+            },
+            {
+              "key": "P3P",
+              "value": "CP=\"DSP CUR OTPi IND OTRi ONL FIN\""
+            },
+            {
+              "key": "x-ms-request-id",
+              "value": "eca98a15-79e0-435d-8eeb-fa2540a83300"
+            },
+            {
+              "key": "x-ms-ests-server",
+              "value": "2.1.24676.5 - NEULR1 ProdSlices"
+            },
+            {
+              "key": "x-ms-srs",
+              "value": "1.P"
+            },
+            {
+              "key": "Content-Security-Policy-Report-Only",
+              "value": "object-src 'none'; base-uri 'self'; script-src 'self' 'nonce-7GPeQvFscwM6BxOhVy9gjQ' 'unsafe-inline' 'unsafe-eval' https://*.msauth.net https://*.msftauth.net https://*.msftauthimages.net https://*.msauthimages.net https://*.msidentity.com https://*.microsoftonline-p.com https://*.microsoftazuread-sso.com https://*.azureedge.net https://*.outlook.com https://*.office.com https://*.office365.com https://*.microsoft.com https://*.bing.com 'report-sample'; report-uri https://csp.microsoft.com/report/ESTS-UX-All"
+            },
+            {
+              "key": "X-XSS-Protection",
+              "value": "0"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "fpc=AqpGdBFz6ZNDj0XDVYDhA3S6kH7qAQAAADyrz-EOAAAA; expires=Sat, 25-Jul-2026 23:05:33 GMT; path=/; secure; HttpOnly; SameSite=None"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "x-ms-gateway-slice=estsfd; path=/; secure; samesite=none; httponly"
+            },
+            {
+              "key": "Date",
+              "value": "Thu, 25 Jun 2026 23:05:32 GMT"
+            },
+            {
+              "key": "Content-Length",
+              "value": "9175"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"token_type\": \"Bearer\",\n    \"scope\": \"openid profile email https://graph.microsoft.com/Application.Read.All https://graph.microsoft.com/Application.ReadWrite.All https://graph.microsoft.com/AppRoleAssignment.ReadWrite.All https://graph.microsoft.com/AuditLog.Read.All https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/DelegatedAdminRelationship.Read.All https://graph.microsoft.com/DelegatedPermissionGrant.ReadWrite.All https://graph.microsoft.com/Device.ReadWrite.All https://graph.microsoft.com/DeviceManagementApps.Read.All https://graph.microsoft.com/DeviceManagementApps.ReadWrite.All https://graph.microsoft.com/DeviceManagementConfiguration.ReadWrite.All https://graph.microsoft.com/DeviceManagementManagedDevices.ReadWrite.All https://graph.microsoft.com/DeviceManagementRBAC.Read.All https://graph.microsoft.com/Directory.AccessAsUser.All https://graph.microsoft.com/Directory.Read.All https://graph.microsoft.com/Directory.ReadWrite.All https://graph.microsoft.com/Domain.ReadWrite.All https://graph.microsoft.com/Group.Read.All https://graph.microsoft.com/Group.ReadWrite.All https://graph.microsoft.com/GroupMember.ReadWrite.All https://graph.microsoft.com/Organization.Read.All https://graph.microsoft.com/Policy.Read.All https://graph.microsoft.com/Policy.Read.ConditionalAccess https://graph.microsoft.com/Policy.ReadWrite.AuthenticationMethod https://graph.microsoft.com/Policy.ReadWrite.ConditionalAccess https://graph.microsoft.com/Reports.Read.All https://graph.microsoft.com/RoleManagement.ReadWrite.Directory https://graph.microsoft.com/SecurityEvents.ReadWrite.All https://graph.microsoft.com/Sites.FullControl.All https://graph.microsoft.com/Sites.Read.All https://graph.microsoft.com/User.DeleteRestore.All https://graph.microsoft.com/User.Read https://graph.microsoft.com/User.Read.All https://graph.microsoft.com/User.ReadWrite.All https://graph.microsoft.com/UserAuthenticationMethod.Read.All https://graph.microsoft.com/UserAuthenticationMethod.ReadWrite https://graph.microsoft.com/UserAuthenticationMethod.ReadWrite.All https://graph.microsoft.com/User-OnPremisesSyncBehavior.ReadWrite.All https://graph.microsoft.com/.default\",\n    \"expires_in\": 5337,\n    \"ext_expires_in\": 5337,\n    \"access_token\": \"eyJ0eXAiOiJKV1QiLCJub25jZSI6Ik1fMmJuREtVcFNNTzc0SGFqM0VOTVV4dnVaU2RwUWVGbzhZNVM5c1lUaEkiLCJhbGciOiJSUzI1NiIsIng1dCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSIsImtpZCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSJ9.eyJhdWQiOiJodHRwczovL2dyYXBoLm1pY3Jvc29mdC5jb20iLCJpc3MiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC8yYmQxNmM5Yi03ZTIxLTQyNzQtOWMwNi03OTE5Zjc2NDdiYmIvIiwiaWF0IjoxNzgyNDI4NDMzLCJuYmYiOjE3ODI0Mjg0MzMsImV4cCI6MTc4MjQzNDA3MSwiYWNjdCI6MCwiYWNyIjoiMSIsImFjcnMiOlsicDEiLCJwZmRyIl0sImFpbyI6IkFYUUFpLzhjQUFBQUpwckhlY3E0MDl4bENyaXFJdkljR1ZCT1FRUDZWVWlBdFhpUFJZK2pwbGZvblh1YVBUYjFwRUtVbmhGUm5nREJ3UXNvRFc5dmdHRks0NlhPd3RoWURlcS9samhOa1EvYS9IV1NhN3dTUEJwU2tpdTBFUG1NWUliOU5udGFOempabDNKT0tudWdWQS95bThlSnJWUHNUZz09IiwiYW1yIjpbInB3ZCIsInJzYSIsIm1mYSJdLCJhcHBfZGlzcGxheW5hbWUiOiJNaWNyb3NvZnQgR3JhcGggQ29tbWFuZCBMaW5lIFRvb2xzIiwiYXBwaWQiOiIxNGQ4MmVlYy0yMDRiLTRjMmYtYjdlOC0yOTZhNzBkYWI2N2UiLCJhcHBpZGFjciI6IjAiLCJkZXZpY2VpZCI6ImI3NDVhOGU3LWFmMGItNDMwNC04N2NjLTgzMDIzNGM2MGFiYSIsImZhbWlseV9uYW1lIjoiUG9tYSIsImdpdmVuX25hbWUiOiJGcmF5IiwiaWR0eXAiOiJ1c2VyIiwiaXBhZGRyIjoiMjAwLjM3LjIwNi4yMjYiLCJuYW1lIjoiRnJheSBQb21hIiwib2lkIjoiOWQyOGYwZGUtN2NmMS00MTc3LWIwNDAtNjY4ZmFkZTRjOWQ0Iiwib25wcmVtX3NpZCI6IlMtMS01LTIxLTIzNzk0NzYxMTgtMzg5MTMxMjMyMS0zNzA0MDgxMTE5LTM5MDc2IiwicGxhdGYiOiIzIiwicHVpZCI6IjEwMDMyMDA0MUIxMjU3MDkiLCJyaCI6IjEuQVhNQW0yelJLeUYtZEVLY0Jua1o5MlI3dXdNQUFBQUFBQUFBd0FBQUFBQUFBQUFBQUxkekFBLiIsInNjcCI6IkFwcGxpY2F0aW9uLlJlYWQuQWxsIEFwcGxpY2F0aW9uLlJlYWRXcml0ZS5BbGwgQXBwUm9sZUFzc2lnbm1lbnQuUmVhZFdyaXRlLkFsbCBBdWRpdExvZy5SZWFkLkFsbCBDb250YWN0cy5SZWFkV3JpdGUgRGVsZWdhdGVkQWRtaW5SZWxhdGlvbnNoaXAuUmVhZC5BbGwgRGVsZWdhdGVkUGVybWlzc2lvbkdyYW50LlJlYWRXcml0ZS5BbGwgRGV2aWNlLlJlYWRXcml0ZS5BbGwgRGV2aWNlTWFuYWdlbWVudEFwcHMuUmVhZC5BbGwgRGV2aWNlTWFuYWdlbWVudEFwcHMuUmVhZFdyaXRlLkFsbCBEZXZpY2VNYW5hZ2VtZW50Q29uZmlndXJhdGlvbi5SZWFkV3JpdGUuQWxsIERldmljZU1hbmFnZW1lbnRNYW5hZ2VkRGV2aWNlcy5SZWFkV3JpdGUuQWxsIERldmljZU1hbmFnZW1lbnRSQkFDLlJlYWQuQWxsIERpcmVjdG9yeS5BY2Nlc3NBc1VzZXIuQWxsIERpcmVjdG9yeS5SZWFkLkFsbCBEaXJlY3RvcnkuUmVhZFdyaXRlLkFsbCBEb21haW4uUmVhZFdyaXRlLkFsbCBHcm91cC5SZWFkLkFsbCBHcm91cC5SZWFkV3JpdGUuQWxsIEdyb3VwTWVtYmVyLlJlYWRXcml0ZS5BbGwgb3BlbmlkIE9yZ2FuaXphdGlvbi5SZWFkLkFsbCBQb2xpY3kuUmVhZC5BbGwgUG9saWN5LlJlYWQuQ29uZGl0aW9uYWxBY2Nlc3MgUG9saWN5LlJlYWRXcml0ZS5BdXRoZW50aWNhdGlvbk1ldGhvZCBQb2xpY3kuUmVhZFdyaXRlLkNvbmRpdGlvbmFsQWNjZXNzIHByb2ZpbGUgUmVwb3J0cy5SZWFkLkFsbCBSb2xlTWFuYWdlbWVudC5SZWFkV3JpdGUuRGlyZWN0b3J5IFNlY3VyaXR5RXZlbnRzLlJlYWRXcml0ZS5BbGwgU2l0ZXMuRnVsbENvbnRyb2wuQWxsIFNpdGVzLlJlYWQuQWxsIFVzZXIuRGVsZXRlUmVzdG9yZS5BbGwgVXNlci5SZWFkIFVzZXIuUmVhZC5BbGwgVXNlci5SZWFkV3JpdGUuQWxsIFVzZXJBdXRoZW50aWNhdGlvbk1ldGhvZC5SZWFkLkFsbCBVc2VyQXV0aGVudGljYXRpb25NZXRob2QuUmVhZFdyaXRlIFVzZXJBdXRoZW50aWNhdGlvbk1ldGhvZC5SZWFkV3JpdGUuQWxsIFVzZXItT25QcmVtaXNlc1N5bmNCZWhhdmlvci5SZWFkV3JpdGUuQWxsIGVtYWlsIiwic2lkIjoiMDA1ZjY1ZmEtNTc0Yi05NmQ3LWQyY2QtZDZmMDFjNDFlMTliIiwic2lnbmluX3N0YXRlIjpbImlua25vd25udHdrIiwia21zaSJdLCJzdWIiOiJEUlVScVJpWHhZNzVXSWNVbEQ2YzlDVlM1VDdFTktaT3ZVQlhRQ2c3eGRNIiwidGVuYW50X3JlZ2lvbl9zY29wZSI6IkVVIiwidGlkIjoiMmJkMTZjOWItN2UyMS00Mjc0LTljMDYtNzkxOWY3NjQ3YmJiIiwidW5pcXVlX25hbWUiOiJmcG9tYUBwZS5kcHdvcmxkLmNvbSIsInVwbiI6ImZwb21hQHBlLmRwd29ybGQuY29tIiwidXRpIjoiRllxcDdPQjVYVU9PNl9vbFFLZ3pBQSIsInZlciI6IjEuMCIsIndpZHMiOlsiYjc5ZmJmNGQtM2VmOS00Njg5LTgxNDMtNzZiMTk0ZTg1NTA5Il0sInhtc19hY2QiOjE1NjYzMjAxODMsInhtc19hY3RfZmN0IjoiNyAzIiwieG1zX2Z0ZCI6ImtRNU1yWVQzTHZFMG5PNFVpb1BoMEJ0YUltUTJTY2gtcDZiS0IyaEt3VWtCWlhWeWIzQmxibTl5ZEdndFpITnRjdyIsInhtc19pZHJlbCI6IjEgMjAiLCJ4bXNfcGZ0ZXhwIjoxNzgyNTIwNDcxLCJ4bXNfc3QiOnsic3ViIjoieXVlck5sckJEeWYtNE5mZFNnZUp3YklJeW83dUl4OWU3X3BMdXRjUGJyWSJ9LCJ4bXNfc3ViX2ZjdCI6IjMgNCIsInhtc190Y2R0IjoxMzg2MTcwNDc3LCJ4bXNfdG50X2ZjdCI6IjMgMiJ9.Vns-UTYPf3z6le21APCIO44FpD83SuagKJ6MdIJXwud7gBQ-cHhvAKaMrSlGfa0LWOlIp4ZqfjgR3ZkzH3V8s0-E0Jes46D9Qpz5GEl6zBiyXYToNNz7lUBmIwuN5DUb4AQ7cw6p2AKQXeCieHM_bDoHOfCfkcUX7U1Q2FQHHDi6qmgrDSHIzkF_rg33-Bugk6WjRX62ca-kqNW6TJbgSKKd4T75F67-qY3gR4DcdwlV-VY0WdV-NgW_ZugYvdFQHxztuMUkqO-WGPsiGX5iWOJZj72Hf88zL8UKa95UfUOH170b6IJRTO4fPSlrJoQJbxKHIi7dOkCQEb__S8qHMA\",\n    \"refresh_token\": \"1.AXMAm2zRKyF-dEKcBnkZ92R7u-wu2BRLIC9Mt-gpanDatn4AALdzAA.BQABAwEAAAADAOz_BQD0_0V2b1N0c0FydGlmYWN0cwIAAAAAAEXb3DjFGPlE5P7OSgD4AlkTrxY1g_rnhHNgFrME-C9G98BkajuAOLSOCQr0efmAVqJu8te5rJO7nlAeItyjomDOTCLRsqy6CwL-m4M_ekHW_GBcdNM6N85E0hAY9261NjsqsJNtOlDk6oGMTBUDOsC_uOTAVRkDjU67w6v5wdxW07UrXlaNo5eR6z0e3hJ8-C7ukNncOP077uop9aZtbbag9cLLKW9VCRemWluum0rs0j6nFg5Ne4kPbrkF5_-skTtKIUSz-o-a_6OhxcGXJdQcGd-iVok8ffqDrtupEx7J1xh7V9OIbmY6g7KKBUsTz0UgZjWSRnZWmHgVu1R96lmCblQQyUSfy0q24JPa2Oq7tnp2Yf4n93-SAsnP9E9qCgEXS1eeXmLVpaDwsvFP_fnn15OJ6YNc5A8iWgeAoDUBjkgomW3X1sLtfRv84Cem8P7xtszZYoQzFh6aaLjciNva9pxm2mmdKxt9I9UmVbYQH3vQY6lBZ-WG-DQnq3TQcf9Xm6J5H3Hzy5Wr2bJBZ4OK3WuT5wcFs6pvMf-eBVE0IPWfmYK61LlviY6uc_ePHtpA0T6PVdUAGkiEBTkUqMznOjNTXQP-x8T_7UhoVMGq3EO-OIV02JGUKhhgARQNpCeV3h-7yawN8UgzpUtkQAM1jhwXm3cQT3VzbeAJ04lO-ZYWLWTcOx0aLomIp3aoQVG1iPBSltDLZVjliRCNWCGtpO59UaFirGFvrveSlju5XtFzmCrqxrOXtSK00ngRBg_n4YgvCpMozxiv5DCa4Xo5fywnXPCR7F7Aue7cfkqjisnvg8Kw6wmFVbEI3qcUjRD9if8cJZFMgMPueVUo_2ncMi19nUvT94FaByMjWclA6h_YFrYkwxQ-xxCnaAtgwVsg3u8zMf_n-TGcBGaEwvOhWiwK7HRMM86luSNpHQBz-njbQAi7vnG7Ie5yp_pQPLYX7H0gd905m2VX6n-d_Kupu7ihHmqrFPZwUyX75wqFpQuAZwYHM88LaGA-8mFmxMz-7e2KIMk6xATzFCvolI3-n15UrNb-aWyCKuMp9mPjvqzPMpcHH0XJnQBLqIPWIVxznwI_utj9S4JO36muAFLLy56u2t6HkRJLLNSS8qBc5s4iJCsKn-W9bgA_PyHkIfMdlYG1vOlGNyfklAs3AD94_VzZ4uI4B2E9mlaVg6FYg9svYsDfzhwc6CBYGUYoyftX0asfyUbmXRxR1GEy_P5YnSpbINka3BtJ32cDcCVk7vf2j6dfHy56XH4bT_NNjJz30DDDpJfJG2b0JsLNLGkNDagpuZeR316_b7DFAjVdJK_SrnigGV3o8iEDqDWhN8aD6yGzehv-BmNsVxzeJcK2ptm1pzhTBqrgV-7px0q2vRHm6EXKI3WBUNPqdy4ez-qbrqshuWYvZN9t6wiSSFndsVR7E-v4o826OConvcW8uk21GV3bKVgtFnkumFVjUyWzK30TOM6iaD9ClJyzee4GemwAX33q7FI2wyh3kpJlAjBdQxM9iiG3PHJfG0fkNKfkuaS6USoBfK-Pi-PEYRORWUyCxQ\",\n    \"id_token\": \"eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsImtpZCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSJ9.eyJhdWQiOiIxNGQ4MmVlYy0yMDRiLTRjMmYtYjdlOC0yOTZhNzBkYWI2N2UiLCJpc3MiOiJodHRwczovL2xvZ2luLm1pY3Jvc29mdG9ubGluZS5jb20vMmJkMTZjOWItN2UyMS00Mjc0LTljMDYtNzkxOWY3NjQ3YmJiL3YyLjAiLCJpYXQiOjE3ODI0Mjg0MzMsIm5iZiI6MTc4MjQyODQzMywiZXhwIjoxNzgyNDMyMzMzLCJuYW1lIjoiRnJheSBQb21hIiwibm9uY2UiOiI0M2E0NTRhMmRmM2ZmMjgwZjg0YzBiMTE4N2Q5YjUzZDY3M2NiZWVkNGU3NGE0ZDc5NGI4YTAxMmFkMjYxYTQ2Iiwib2lkIjoiOWQyOGYwZGUtN2NmMS00MTc3LWIwNDAtNjY4ZmFkZTRjOWQ0IiwicHJlZmVycmVkX3VzZXJuYW1lIjoiZnBvbWFAcGUuZHB3b3JsZC5jb20iLCJyaCI6IjEuQVhNQW0yelJLeUYtZEVLY0Jua1o5MlI3dS13dTJCUkxJQzlNdC1ncGFuRGF0bjRBQUxkekFBLiIsInNpZCI6IjAwNWY2NWZhLTU3NGItOTZkNy1kMmNkLWQ2ZjAxYzQxZTE5YiIsInN1YiI6Inl1ZXJObHJCRHlmLTROZmRTZ2VKd2JJSXlvN3VJeDllN19wTHV0Y1BiclkiLCJ0aWQiOiIyYmQxNmM5Yi03ZTIxLTQyNzQtOWMwNi03OTE5Zjc2NDdiYmIiLCJ1dGkiOiJGWXFwN09CNVhVT082X29sUUtnekFBIiwidmVyIjoiMi4wIn0.jPZ5eQzoXA2DYItMVr2Pf2gqcYuDTsx4K4oSZ7zmPM2a9JHvaA7FFNgcY4rgY9OBzjqu2ybcbgy3jxZ7SHwBalbAwgwslPQi4IScgaqfrD1WnSHxXETFvuNVnL7u5bRMwqra8qC5XyfvP8_RoghaCodJKOBXcRm3EhvzoRF4s610QY7bEPhW3W4kqeBKr4zxpX8rm0URKoWRbTYSXtMRmrIP1-yDMyHmPt3JU3_a44LHE1EqvaayquFNxpx4mHm53I0RrI7rlzN7xjrwD5hX_pLBhaZQu1cVC_CfiJXyJYth4I2iv6uXEReJWI6kaXnWL07DL9g1vLDqTE2D24-AyA\"\n}"
+        },
+        {
+          "name": "prueba_refresh_token_2",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "client_id",
+                  "value": "14d82eec-204b-4c2f-b7e8-296a70dab67e",
+                  "type": "text",
+                  "uuid": "0cbd2d4f-049d-492a-bf77-9fc58cdd8347"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "refresh_token",
+                  "type": "text",
+                  "uuid": "01d2cbca-40a3-4985-8980-785f2eef108b"
+                },
+                {
+                  "key": "scope",
+                  "value": "https://graph.microsoft.com/.default",
+                  "type": "text",
+                  "uuid": "bd2f407a-77b2-4648-b8d1-827f48fa9342"
+                },
+                {
+                  "key": "refresh_token",
+                  "value": "{{refreshtoken}}",
+                  "type": "text",
+                  "uuid": "863130d4-3f8a-4fd3-9a1f-be97f9965396"
+                }
+              ]
+            },
+            "url": {
+              "raw": "https://login.microsoftonline.com/dpworld.onmicrosoft.com/oauth2/v2.0/token",
+              "protocol": "https",
+              "host": [
+                "login",
+                "microsoftonline",
+                "com"
+              ],
+              "path": [
+                "dpworld.onmicrosoft.com",
+                "oauth2",
+                "v2.0",
+                "token"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "Text",
+          "header": [
+            {
+              "key": "Cache-Control",
+              "value": "no-store, no-cache"
+            },
+            {
+              "key": "Pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            },
+            {
+              "key": "Expires",
+              "value": "-1"
+            },
+            {
+              "key": "Strict-Transport-Security",
+              "value": "max-age=31536000; includeSubDomains"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "x-ms-clientdata",
+              "value": "e|||microsoftonline.com|none"
+            },
+            {
+              "key": "P3P",
+              "value": "CP=\"DSP CUR OTPi IND OTRi ONL FIN\""
+            },
+            {
+              "key": "x-ms-request-id",
+              "value": "b0d5d6c2-545d-4f55-8eef-4406ea290c00"
+            },
+            {
+              "key": "x-ms-ests-server",
+              "value": "2.1.24800.5 - WEULR1 ProdSlices"
+            },
+            {
+              "key": "x-ms-srs",
+              "value": "1.P"
+            },
+            {
+              "key": "Content-Security-Policy-Report-Only",
+              "value": "object-src 'none'; base-uri 'self'; script-src 'self' 'nonce-FYmNzvkonM9x3cXVGC6cCg' 'unsafe-inline' 'unsafe-eval' https://*.msauth.net https://*.msftauth.net https://*.msftauthimages.net https://*.msauthimages.net https://*.msidentity.com https://*.microsoftonline-p.com https://*.microsoftazuread-sso.com https://*.azureedge.net https://*.outlook.com https://*.office.com https://*.office365.com https://*.microsoft.com https://*.bing.com 'report-sample'; report-uri https://csp.microsoft.com/report/ESTS-UX-All"
+            },
+            {
+              "key": "X-XSS-Protection",
+              "value": "0"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "fpc=At6iY9uVxIpElm6DojqhvB26kH7qAQAAAMtL5uEOAAAA; expires=Wed, 12-Aug-2026 03:00:28 GMT; path=/; secure; HttpOnly; SameSite=None"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "x-ms-gateway-slice=estsfd; path=/; secure; samesite=none; httponly"
+            },
+            {
+              "key": "Date",
+              "value": "Mon, 13 Jul 2026 03:00:27 GMT"
+            },
+            {
+              "key": "Content-Length",
+              "value": "9429"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"token_type\": \"Bearer\",\n    \"scope\": \"openid profile email https://graph.microsoft.com/Application.Read.All https://graph.microsoft.com/Application.ReadWrite.All https://graph.microsoft.com/AppRoleAssignment.ReadWrite.All https://graph.microsoft.com/AuditLog.Read.All https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/DelegatedAdminRelationship.Read.All https://graph.microsoft.com/DelegatedPermissionGrant.ReadWrite.All https://graph.microsoft.com/Device.ReadWrite.All https://graph.microsoft.com/DeviceManagementApps.Read.All https://graph.microsoft.com/DeviceManagementApps.ReadWrite.All https://graph.microsoft.com/DeviceManagementConfiguration.ReadWrite.All https://graph.microsoft.com/DeviceManagementManagedDevices.ReadWrite.All https://graph.microsoft.com/DeviceManagementRBAC.Read.All https://graph.microsoft.com/DeviceManagementServiceConfig.ReadWrite.All https://graph.microsoft.com/Directory.AccessAsUser.All https://graph.microsoft.com/Directory.Read.All https://graph.microsoft.com/Directory.ReadWrite.All https://graph.microsoft.com/Domain.ReadWrite.All https://graph.microsoft.com/Group.Read.All https://graph.microsoft.com/Group.ReadWrite.All https://graph.microsoft.com/GroupMember.ReadWrite.All https://graph.microsoft.com/LicenseAssignment.ReadWrite.All https://graph.microsoft.com/Organization.Read.All https://graph.microsoft.com/Policy.Read.All https://graph.microsoft.com/Policy.Read.ConditionalAccess https://graph.microsoft.com/Policy.ReadWrite.AuthenticationMethod https://graph.microsoft.com/Policy.ReadWrite.ConditionalAccess https://graph.microsoft.com/Reports.Read.All https://graph.microsoft.com/RoleManagement.ReadWrite.Directory https://graph.microsoft.com/SecurityEvents.ReadWrite.All https://graph.microsoft.com/Sites.FullControl.All https://graph.microsoft.com/Sites.Read.All https://graph.microsoft.com/User.DeleteRestore.All https://graph.microsoft.com/User.Read https://graph.microsoft.com/User.Read.All https://graph.microsoft.com/User.ReadWrite.All https://graph.microsoft.com/UserAuthenticationMethod.Read.All https://graph.microsoft.com/UserAuthenticationMethod.ReadWrite https://graph.microsoft.com/UserAuthenticationMethod.ReadWrite.All https://graph.microsoft.com/User-OnPremisesSyncBehavior.ReadWrite.All https://graph.microsoft.com/.default\",\n    \"expires_in\": 3979,\n    \"ext_expires_in\": 3979,\n    \"access_token\": \"eyJ0eXAiOiJKV1QiLCJub25jZSI6IjNkSkxXRnBCSDYwMS04NThRZmttRFdOakc2cWZCYnNiN2h6NlA1OFR2UHciLCJhbGciOiJSUzI1NiIsIng1dCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSIsImtpZCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSJ9.eyJhdWQiOiJodHRwczovL2dyYXBoLm1pY3Jvc29mdC5jb20iLCJpc3MiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC8yYmQxNmM5Yi03ZTIxLTQyNzQtOWMwNi03OTE5Zjc2NDdiYmIvIiwiaWF0IjoxNzgzOTExMzI4LCJuYmYiOjE3ODM5MTEzMjgsImV4cCI6MTc4MzkxNTYwOCwiYWNjdCI6MCwiYWNyIjoiMSIsImFjcnMiOlsicDEiLCJwZmRyIl0sImFpbyI6IkFYUUFpLzhjQUFBQWN5Q1RwSEpDeGhNeGNUZVlhWWFVMWVvdDBQd3Z3eUhCRjd3ZWNPMVc3Z0dCTjFCUFFSeTRTb0NkQ1NBMmdQUkVHNW5kMU9HcCtDUnE4WDAydVAxNmhmZnZMdXgrdG8vekMzVy84cDFmeVZINjkrcGlsc3c1cnVSUmV0Q2JnTTZ1eG9Ia01US3VsTFJRZWFZVDVtQWpFdz09IiwiYW1yIjpbInB3ZCIsInJzYSIsIm1mYSJdLCJhcHBfZGlzcGxheW5hbWUiOiJNaWNyb3NvZnQgR3JhcGggQ29tbWFuZCBMaW5lIFRvb2xzIiwiYXBwaWQiOiIxNGQ4MmVlYy0yMDRiLTRjMmYtYjdlOC0yOTZhNzBkYWI2N2UiLCJhcHBpZGFjciI6IjAiLCJkZXZpY2VpZCI6ImI3NDVhOGU3LWFmMGItNDMwNC04N2NjLTgzMDIzNGM2MGFiYSIsImZhbWlseV9uYW1lIjoiUG9tYSIsImdpdmVuX25hbWUiOiJGcmF5IiwiaWR0eXAiOiJ1c2VyIiwiaXBhZGRyIjoiMjgwMDoyMDA6ZTIwMDpiYzY6NWRlMzphODRkOmU0M2E6MTcyNSIsIm5hbWUiOiJGcmF5IFBvbWEiLCJvaWQiOiI5ZDI4ZjBkZS03Y2YxLTQxNzctYjA0MC02NjhmYWRlNGM5ZDQiLCJvbnByZW1fc2lkIjoiUy0xLTUtMjEtMjM3OTQ3NjExOC0zODkxMzEyMzIxLTM3MDQwODExMTktMzkwNzYiLCJwbGF0ZiI6IjMiLCJwdWlkIjoiMTAwMzIwMDQxQjEyNTcwOSIsInJoIjoiMS5BWE1BbTJ6Ukt5Ri1kRUtjQm5rWjkyUjd1d01BQUFBQUFBQUF3QUFBQUFBQUFBQUFBTGR6QUEuIiwic2NwIjoiQXBwbGljYXRpb24uUmVhZC5BbGwgQXBwbGljYXRpb24uUmVhZFdyaXRlLkFsbCBBcHBSb2xlQXNzaWdubWVudC5SZWFkV3JpdGUuQWxsIEF1ZGl0TG9nLlJlYWQuQWxsIENvbnRhY3RzLlJlYWRXcml0ZSBEZWxlZ2F0ZWRBZG1pblJlbGF0aW9uc2hpcC5SZWFkLkFsbCBEZWxlZ2F0ZWRQZXJtaXNzaW9uR3JhbnQuUmVhZFdyaXRlLkFsbCBEZXZpY2UuUmVhZFdyaXRlLkFsbCBEZXZpY2VNYW5hZ2VtZW50QXBwcy5SZWFkLkFsbCBEZXZpY2VNYW5hZ2VtZW50QXBwcy5SZWFkV3JpdGUuQWxsIERldmljZU1hbmFnZW1lbnRDb25maWd1cmF0aW9uLlJlYWRXcml0ZS5BbGwgRGV2aWNlTWFuYWdlbWVudE1hbmFnZWREZXZpY2VzLlJlYWRXcml0ZS5BbGwgRGV2aWNlTWFuYWdlbWVudFJCQUMuUmVhZC5BbGwgRGV2aWNlTWFuYWdlbWVudFNlcnZpY2VDb25maWcuUmVhZFdyaXRlLkFsbCBEaXJlY3RvcnkuQWNjZXNzQXNVc2VyLkFsbCBEaXJlY3RvcnkuUmVhZC5BbGwgRGlyZWN0b3J5LlJlYWRXcml0ZS5BbGwgRG9tYWluLlJlYWRXcml0ZS5BbGwgR3JvdXAuUmVhZC5BbGwgR3JvdXAuUmVhZFdyaXRlLkFsbCBHcm91cE1lbWJlci5SZWFkV3JpdGUuQWxsIExpY2Vuc2VBc3NpZ25tZW50LlJlYWRXcml0ZS5BbGwgb3BlbmlkIE9yZ2FuaXphdGlvbi5SZWFkLkFsbCBQb2xpY3kuUmVhZC5BbGwgUG9saWN5LlJlYWQuQ29uZGl0aW9uYWxBY2Nlc3MgUG9saWN5LlJlYWRXcml0ZS5BdXRoZW50aWNhdGlvbk1ldGhvZCBQb2xpY3kuUmVhZFdyaXRlLkNvbmRpdGlvbmFsQWNjZXNzIHByb2ZpbGUgUmVwb3J0cy5SZWFkLkFsbCBSb2xlTWFuYWdlbWVudC5SZWFkV3JpdGUuRGlyZWN0b3J5IFNlY3VyaXR5RXZlbnRzLlJlYWRXcml0ZS5BbGwgU2l0ZXMuRnVsbENvbnRyb2wuQWxsIFNpdGVzLlJlYWQuQWxsIFVzZXIuRGVsZXRlUmVzdG9yZS5BbGwgVXNlci5SZWFkIFVzZXIuUmVhZC5BbGwgVXNlci5SZWFkV3JpdGUuQWxsIFVzZXJBdXRoZW50aWNhdGlvbk1ldGhvZC5SZWFkLkFsbCBVc2VyQXV0aGVudGljYXRpb25NZXRob2QuUmVhZFdyaXRlIFVzZXJBdXRoZW50aWNhdGlvbk1ldGhvZC5SZWFkV3JpdGUuQWxsIFVzZXItT25QcmVtaXNlc1N5bmNCZWhhdmlvci5SZWFkV3JpdGUuQWxsIGVtYWlsIiwic2lkIjoiMDA1ZjY1ZmEtNTc0Yi05NmQ3LWQyY2QtZDZmMDFjNDFlMTliIiwic2lnbmluX3N0YXRlIjpbImttc2kiXSwic3ViIjoiRFJVUnFSaVh4WTc1V0ljVWxENmM5Q1ZTNVQ3RU5LWk92VUJYUUNnN3hkTSIsInRlbmFudF9yZWdpb25fc2NvcGUiOiJFVSIsInRpZCI6IjJiZDE2YzliLTdlMjEtNDI3NC05YzA2LTc5MTlmNzY0N2JiYiIsInVuaXF1ZV9uYW1lIjoiZnBvbWFAcGUuZHB3b3JsZC5jb20iLCJ1cG4iOiJmcG9tYUBwZS5kcHdvcmxkLmNvbSIsInV0aSI6Ind0YlZzRjFVVlUtTzcwUUc2aWtNQUEiLCJ2ZXIiOiIxLjAiLCJ3aWRzIjpbImI3OWZiZjRkLTNlZjktNDY4OS04MTQzLTc2YjE5NGU4NTUwOSJdLCJ4bXNfYWNkIjoxNTY2MzIwMTgzLCJ4bXNfYWN0X2ZjdCI6IjMgNyIsInhtc19mdGQiOiJJcjFQb0lpVG91Wklla19TNUE0R2FYRWx0emJNTlpHSXlBbjVfNld5Vm5jQlpYVnliM0JsZDJWemRDMWtjMjF6IiwieG1zX2lkcmVsIjoiMSAyNiIsInhtc19wZnRleHAiOjE3ODQwMDIwMDgsInhtc19zdCI6eyJzdWIiOiJ5dWVyTmxyQkR5Zi00TmZkU2dlSndiSUl5bzd1SXg5ZTdfcEx1dGNQYnJZIn0sInhtc19zdWJfZmN0IjoiMyA2IiwieG1zX3RjZHQiOjEzODYxNzA0NzcsInhtc190bnRfZmN0IjoiMyAxMiJ9.C4SnxlHU93wAqrkh3KACfVAl61Gy1f8AU3iJNcjVVubvzGvbIXfd3cPGjjPDY_neLAJaFXjVh3jtj7dWL0XcWncSUohfj0YzKw2tAoLtIIR7JxxATSMWeShMTzKVtsQj1rvnqoQSnNyW7hEuHPcpYpLolJE9RCpwXj6O1rfHl8O_2qzsW_G8Q_gjcsqOW6-VlgcZIXqpW6fIfuBdpvXEsIM3Q5VEmpXGQhKFgag3AdjKPXOxbTICamCcWHJgjPgOR0Z-pwOcpyQf_7dVkmmBMDKCUk73GNLcRbVrjhW44fT6-q05DKvNlKybUlV7Pq5e927rOAiOBUmEmVrQfSptLg\",\n    \"refresh_token\": \"1.AXMAm2zRKyF-dEKcBnkZ92R7u-wu2BRLIC9Mt-gpanDatn4AALdzAA.BQABAwEAAAADAOz_BQD0_0V2b1N0c0FydGlmYWN0cwIAAAAAANaSWzHfrnzrKN8J0yde88d7diRBhhC5qv5UNcIaIOd2Bw79zOOjDLodlycpsdPJtY-9s6-EJRKH1Kcx-JZcbyuKA0lsas15zdIamRwzzomr96LhFHyxxn3XNg62m5d6lEX4XqA_ZnKWAffDqSgXZU6lfMDOxkBJwG3NlWg6AOJPpNU0-5vmUX8N5QivBDoYyITck8-p-wEt_CSJ2K4MczY8PiVIoZNtqvBzVZRfgczxgkL6MzqY-W4Vklec5v7n2FDgZ5sm9f2R7zw7mmFhKTAsRDJ42yCOsbFPC_BPU1nK61Ml9OMA1TIvzMGYXSrl8LLLAxYykqZ8j3ceV5QosV2GCPEGQlMwycPIxcTXF62rB0luBnDStbiR85vNyhSCM79butYcMwn6M8bgATT00z3uWsg-1q9cbUYPK7B54S98uU7jK4ZDWYTId9gjKmdZUjiNgTqQlpP24GaiZlBH9UC93PfDgS5GBt29k24hgiYgphbR1O5VhYnEOy9HNMc_OTZRecSzCBf2uIWtMQWpWexOCDVZHP6_6F40R6eL1JOOLIHF0VZxj_RwH3_n7WvnHDW9oFioWPKICFh9PbNAIO9ovrgNrRIZvCD0Q1sqMfrv3TAWBOZA9ZaPhzOBolVMAHWTA9V3z37yhdLE1_nn8-iBfkZlui7o1EvFORYCMkSFi4nGp6ZdieouZ4mfLYu9u57NvZuZcjbS9pMbOOP9IdR9uhkJOWBcIIjURcJjmCGvJxiGnMuiXPWwkJg8TKbQoA5JGcgPu6-P-Fanb0VVpnyy0iOFOLQwwFrdBa2QK2qWHtckh9tyf39Rs3Z3lALqnqxC7kT3PMU90iUq4yEtdlJdBxb7QgEi579bQxx61qLO8MlzJvfFEkAtHUyyVxGZhMGIMRHMQQhOkF_35uT55VvICNJLbfa4xRcXOeF8dtC92MBEJlZXyE7pIx827VQUioOTazZGIuOgdrtYyWNT0sjucArrWiwN1ori42Vudi-AzkHsf_UBIL0SlOMglDhxnHCm7wPVQWkYVP02OuP2hhbdyip6_rNKvIYFOSFnSm0oh6ARk6r4FOZED0V7DSIcRKv03L4cwJk4sOa23CH7UfEIQV3Pq_7Bbv7_axT8sxBh_r4HHRldb809Ql5viIr9lohHvfw7GFFKQTFZ2Rk-pGu3bJGcOksB8zBM9kkgCBuEBzwrGp6K33Pdqj19cNrIPgNHcj_EY8ZQTil0zt-JUUAqSlCi4v_OaBGAATXGqGaOhAaGtCPusw1WnXGIXi_oLCQ7yXqUpxctmmYWB075Qqte4m97vp2oTfL5xedI6g2uUmJiZHHFbNA3BspFx2-ve1eSZSMiX5G1D_TUcjhegd0Y8DOUlmh-eJedY_KY-fJuw2tBLoRrE8Oz7M_3TGuOcrxScQppwOWZRWP-9kKzXHvlHxL59nAj7Ke-h17Tarrs0Op1Eo5FlrXuXD3xdspZSudU7bn8gwlQsaFHETTIC2JabkFEIRWLCf2JB2w7B6gZYoXgnXH231PA70j4_RYaU0l_PS6fBaGkdX8LvK0kYOfGyZLQSOHfiTXBm3ky\",\n    \"id_token\": \"eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsImtpZCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSJ9.eyJhdWQiOiIxNGQ4MmVlYy0yMDRiLTRjMmYtYjdlOC0yOTZhNzBkYWI2N2UiLCJpc3MiOiJodHRwczovL2xvZ2luLm1pY3Jvc29mdG9ubGluZS5jb20vMmJkMTZjOWItN2UyMS00Mjc0LTljMDYtNzkxOWY3NjQ3YmJiL3YyLjAiLCJpYXQiOjE3ODM5MTEzMjgsIm5iZiI6MTc4MzkxMTMyOCwiZXhwIjoxNzgzOTE1MjI4LCJuYW1lIjoiRnJheSBQb21hIiwibm9uY2UiOiI0M2E0NTRhMmRmM2ZmMjgwZjg0YzBiMTE4N2Q5YjUzZDY3M2NiZWVkNGU3NGE0ZDc5NGI4YTAxMmFkMjYxYTQ2Iiwib2lkIjoiOWQyOGYwZGUtN2NmMS00MTc3LWIwNDAtNjY4ZmFkZTRjOWQ0IiwicHJlZmVycmVkX3VzZXJuYW1lIjoiZnBvbWFAcGUuZHB3b3JsZC5jb20iLCJyaCI6IjEuQVhNQW0yelJLeUYtZEVLY0Jua1o5MlI3dS13dTJCUkxJQzlNdC1ncGFuRGF0bjRBQUxkekFBLiIsInNpZCI6IjAwNWY2NWZhLTU3NGItOTZkNy1kMmNkLWQ2ZjAxYzQxZTE5YiIsInN1YiI6Inl1ZXJObHJCRHlmLTROZmRTZ2VKd2JJSXlvN3VJeDllN19wTHV0Y1BiclkiLCJ0aWQiOiIyYmQxNmM5Yi03ZTIxLTQyNzQtOWMwNi03OTE5Zjc2NDdiYmIiLCJ1dGkiOiJ3dGJWc0YxVVZVLU83MFFHNmlrTUFBIiwidmVyIjoiMi4wIn0.RbRPI2Dsx1t5jaXnJ-eWahzTv-mQo-D-HRJw350I9pGIDB8EmxqFiefP6QXHB9XFLi7ZD0mBdVWUVWvL1mZ-RCUz0XBHT5ASexmqO1GEPMkmRq1obE4mMBuS2gCY8akaiEV9-Nq0ttb1YDH1VZ29jb0vux5R-9TiRCJIhGai-HwAZK1tkJDvVY6jurpgWMEb9Ie5qeJtTqEYKId3rmzoM4_oGykXNxYCFzObVPHCNAWb1PWMLwoti3XpnAnQEIMM3Mavh_HuJHKbphR0SFPqetZHKeBLLclRPMITBX3dbVU6_CcOllq1YEtBiH--OEtJ-wDVazrnKrnLiWKqrXfJaA\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Añadir un item a una lista de sharepoint",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{graph_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"fields\": {\r\n    \"Title\": \"IAN TAYLOR PERU S.A.C.\",\r\n    \"Solicitante\": \"Fray Poma\",\r\n    \"Concepto\": \"Visto Bueno\",\r\n    \"RazonSocial\": \"IAN TAYLOR PERU S.A.C.\",\r\n    \"RucBeneficiario\": \"20345286081\",\r\n    \"Moneda\": \"US$\",\r\n    \"Importe\": 100,\r\n    \"CuentaCorriente\": \"000-111\",\r\n    \"Tipodeoperaci_x00f3_n\": \"Importación\",\r\n    \"Asume_Logistics\": \"No\",\r\n    \"Referencia\": \"LIME12345\",\r\n    \"Cliente\": \"PORCELANATO LATINO\",\r\n    \"Fecha\": \"2026-07-27T19:00:30Z\",\r\n    \"Email_usuario\": \"fpoma@pe.dpworld.com\",\r\n    \"Area_general\": \"Servicios Logísticos Integrales\",\r\n    \"Area\": \"Dry\",\r\n    \"Email_agencia\": \"fpoma@pe.dpworld.com\"\r\n  }\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/sites/dpworld.sharepoint.com,abd7b511-a18b-46ec-83c4-abc12b8dad9a,d9cae10e-a935-474b-b79d-c5fa23c32de1/lists/6dea9127-f4fc-413a-8856-a3db36c95521/items",
+          "protocol": "https",
+          "host": [
+            "graph",
+            "microsoft",
+            "com"
+          ],
+          "path": [
+            "v1.0",
+            "sites",
+            "dpworld.sharepoint.com,abd7b511-a18b-46ec-83c4-abc12b8dad9a,d9cae10e-a935-474b-b79d-c5fa23c32de1",
+            "lists",
+            "6dea9127-f4fc-413a-8856-a3db36c95521",
+            "items"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Editar un item a una lista de sharepoint",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{graph_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n    \"Integral\": \"E26-123456\",\r\n    \"C_x00f3_digoAnticipo\": \"VB4580-07-26\",\r\n    \"AprobadoresLookupId@odata.type\": \"Collection(Edm.Int32)\",\r\n    \"AprobadoresLookupId\": [\r\n        1256,\r\n        473,\r\n        586\r\n    ],\r\n    \"Asignado_aLookupId\": 1256\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/sites/dpworld.sharepoint.com,abd7b511-a18b-46ec-83c4-abc12b8dad9a,d9cae10e-a935-474b-b79d-c5fa23c32de1/lists/6dea9127-f4fc-413a-8856-a3db36c95521/items/4580/fields",
+          "protocol": "https",
+          "host": [
+            "graph",
+            "microsoft",
+            "com"
+          ],
+          "path": [
+            "v1.0",
+            "sites",
+            "dpworld.sharepoint.com,abd7b511-a18b-46ec-83c4-abc12b8dad9a,d9cae10e-a935-474b-b79d-c5fa23c32de1",
+            "lists",
+            "6dea9127-f4fc-413a-8856-a3db36c95521",
+            "items",
+            "4580",
+            "fields"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "prueba_refresh_token adjuntos",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "// 1. Convertir la respuesta a formato JSON\r",
+              "var jsonData = pm.response.json();\r",
+              "\r",
+              "// 2. Actualizar el access_token para tu segundo request\r",
+              "if (jsonData.access_token) {\r",
+              "    pm.collectionVariables.set(\"graph_token_adjunto\", jsonData.access_token);\r",
+              "    console.log(\"Access token guardado exitosamente en {{graph_token_adjunto}}\");\r",
+              "} else {\r",
+              "    console.error(\"No se encontró 'access_token' en la respuesta.\");\r",
+              "}\r",
+              "\r",
+              "// 3. Actualizar el refresh_token para futuras renovaciones en este mismo request\r",
+              "if (jsonData.refresh_token) {\r",
+              "    pm.collectionVariables.set(\"refreshtoken_adjunto\", jsonData.refresh_token);\r",
+              "    console.log(\"Refresh token actualizado exitosamente en {{refreshtoken_adjunto}}\");\r",
+              "} else {\r",
+              "    console.warn(\"No se encontró un nuevo 'refresh_token' en la respuesta.\");\r",
+              "}"
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "client_id",
+              "value": "14d82eec-204b-4c2f-b7e8-296a70dab67e",
+              "type": "text",
+              "uuid": "0cbd2d4f-049d-492a-bf77-9fc58cdd8347"
+            },
+            {
+              "key": "grant_type",
+              "value": "refresh_token",
+              "type": "text",
+              "uuid": "01d2cbca-40a3-4985-8980-785f2eef108b"
+            },
+            {
+              "key": "scope",
+              "value": "https://dpworld.sharepoint.com/.default",
+              "type": "text",
+              "uuid": "bd2f407a-77b2-4648-b8d1-827f48fa9342"
+            },
+            {
+              "key": "refresh_token",
+              "value": "{{refreshtoken_adjunto}}",
+              "type": "text",
+              "uuid": "863130d4-3f8a-4fd3-9a1f-be97f9965396"
+            }
+          ]
+        },
+        "url": {
+          "raw": "https://login.microsoftonline.com/dpworld.onmicrosoft.com/oauth2/v2.0/token",
+          "protocol": "https",
+          "host": [
+            "login",
+            "microsoftonline",
+            "com"
+          ],
+          "path": [
+            "dpworld.onmicrosoft.com",
+            "oauth2",
+            "v2.0",
+            "token"
+          ]
+        }
+      },
+      "response": [
+        {
+          "name": "prueba_refresh_token",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "client_id",
+                  "value": "14d82eec-204b-4c2f-b7e8-296a70dab67e",
+                  "type": "text",
+                  "uuid": "0cbd2d4f-049d-492a-bf77-9fc58cdd8347"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "refresh_token",
+                  "type": "text",
+                  "uuid": "01d2cbca-40a3-4985-8980-785f2eef108b"
+                },
+                {
+                  "key": "scope",
+                  "value": "https://graph.microsoft.com/.default",
+                  "type": "text",
+                  "uuid": "bd2f407a-77b2-4648-b8d1-827f48fa9342"
+                },
+                {
+                  "key": "refresh_token",
+                  "value": "1.AXMAm2zRKyF-dEKcBnkZ92R7u-wu2BRLIC9Mt-gpanDatn4AALdzAA.BQABAwEAAAADAOz_BQD0_0V2b1N0c0FydGlmYWN0cwIAAAAAAK3kRx7aYFVjYJOx7psfPYGJLbTMgl6ymZrAa7wkDzsw3jxz2BuVvLZ0R4s6uwt1H_z0VHxQKWUxxH0hPRRIy5FtZ50q6pStQ4KA_YA8dgXx5gMd_kg1Rsf9Bec3P-XriZHIjNqWI7XyC1cXaQDRmsQCd0rywfFGLVnRMafUdKTNjK7PAlqQBQChfksWcL1lKvenZsfu74qO9Pcm1UVs2bSkTvoSPq33FiMz4Z16UteusiMdGhhVsPE_gRS4Qsgr5gFTRT75bPfz_uZ2D0tgvPm4wm5b_kirY51i2j8KcKigB0cEeVWX0Vw3xCkQGXeehZ79Q8Bv_6SLmR3Ct7Sju8lRl5J8WERxLMPtTtWhRF7RTPu1TRZiAce-pc0fjPjoU12BmX_8JYtY7Pa11fchfcZGxdGlPEFFnCxAgOsrBF5uKkSGfHDsRSdjlwENtsKUkCb8J0hMMOIYqx-felsq4RlxPvLwxP02b5BrCAmmFzRGPTP5p9qx1IjKWm5VDBXGrr_NMcYShk2WIcLBg57oSWN7ZVwi8AnitrPDNDu6E5fGAu7UD_OKl3c9148v_GoCr0k7xllVgwoye87YM3D7yL4rXPjeLhf8pHdmlnwI0UdDU5VVeRGXiRc23eke_kmwce3mbV43ROYzKsDjsSaVgwtLI-njug4pSDrShwbviEckGtoGJb9ZijTpuPQZs7t9Yxh12bBhbGRVcAdxqUYL5RSlR476wpsBIJMTCfoJQh4WpfCxt-JlF1c2zagp_rx_ucBWdUqD9Eroz4lAMq_NUgzNt3yaEYD4x2RtVo5h66nlGBveHv9WuC3_SFaMYIwIxXHS5kyRqxQZpEB6BxrQWMRtMFkzabfmzAW6lZbkwF2OgjJgDVHBJT8cd5MZsw_hHiBPbEIh17AixuBs-oWUa8-T7J4y22PNOR9c8IcdMoZYtoLn_x2TbgrB_cT1ixph-0ndCRJKQijVje6WhM2v1R9np4f3enM9EZr3g0M54wwbjTsZVItgkgblaBymot8E6VeR3RhpuKey8ZXT_DZeQDDJ53lfFd2xXuKbskdyQX9cRQ0SXGQN14SFGNCEmQbwmZdN84btbAG0oRSDG9CHTMYFIrfthJB6SEg71-Txd3S_Dn-Oi6z_hp85YkcYZU5i1xxsJVCzRgTMXxMVqsg33ALt3eNU0b1xU_ORN7ADWgdMVIlNiFB8Cl7S2dSJso5purE67LOz7lNRLMWkSwKC-cI1fITwst9l_x9gL5C46kFd0hBeqjLB8yomRFCW-KAQ8Mq8tvtNzqCxIPv0len7DwwcSYKxeD6WofmHehJK17E_IU-AyOSAvFKVLt27j75js7pJHr5-hTIO8HyfphqQ66RKep4LNqYWHjyZ4CXtozt30aHp3xgwx-Tl90gZgIqIl89X3pBfdDmFU9VuJO_cCx8cCJXROXdgVfzeKVlWG08agrlKG9B0xiYufze12PtF0Q2KqCDdA8R9T-TfsVVHyskLYaWN2eQ0f6v8WwRn9d1ljcRjdHQEjzlj9ZPkS1Sjq28EuXDZbA",
+                  "type": "text",
+                  "uuid": "863130d4-3f8a-4fd3-9a1f-be97f9965396"
+                }
+              ]
+            },
+            "url": {
+              "raw": "https://login.microsoftonline.com/dpworld.onmicrosoft.com/oauth2/v2.0/token",
+              "protocol": "https",
+              "host": [
+                "login",
+                "microsoftonline",
+                "com"
+              ],
+              "path": [
+                "dpworld.onmicrosoft.com",
+                "oauth2",
+                "v2.0",
+                "token"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "Text",
+          "header": [
+            {
+              "key": "Cache-Control",
+              "value": "no-store, no-cache"
+            },
+            {
+              "key": "Pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            },
+            {
+              "key": "Expires",
+              "value": "-1"
+            },
+            {
+              "key": "Strict-Transport-Security",
+              "value": "max-age=31536000; includeSubDomains"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "x-ms-clientdata",
+              "value": "e|||microsoftonline.com|none"
+            },
+            {
+              "key": "P3P",
+              "value": "CP=\"DSP CUR OTPi IND OTRi ONL FIN\""
+            },
+            {
+              "key": "x-ms-request-id",
+              "value": "eca98a15-79e0-435d-8eeb-fa2540a83300"
+            },
+            {
+              "key": "x-ms-ests-server",
+              "value": "2.1.24676.5 - NEULR1 ProdSlices"
+            },
+            {
+              "key": "x-ms-srs",
+              "value": "1.P"
+            },
+            {
+              "key": "Content-Security-Policy-Report-Only",
+              "value": "object-src 'none'; base-uri 'self'; script-src 'self' 'nonce-7GPeQvFscwM6BxOhVy9gjQ' 'unsafe-inline' 'unsafe-eval' https://*.msauth.net https://*.msftauth.net https://*.msftauthimages.net https://*.msauthimages.net https://*.msidentity.com https://*.microsoftonline-p.com https://*.microsoftazuread-sso.com https://*.azureedge.net https://*.outlook.com https://*.office.com https://*.office365.com https://*.microsoft.com https://*.bing.com 'report-sample'; report-uri https://csp.microsoft.com/report/ESTS-UX-All"
+            },
+            {
+              "key": "X-XSS-Protection",
+              "value": "0"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "fpc=AqpGdBFz6ZNDj0XDVYDhA3S6kH7qAQAAADyrz-EOAAAA; expires=Sat, 25-Jul-2026 23:05:33 GMT; path=/; secure; HttpOnly; SameSite=None"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "x-ms-gateway-slice=estsfd; path=/; secure; samesite=none; httponly"
+            },
+            {
+              "key": "Date",
+              "value": "Thu, 25 Jun 2026 23:05:32 GMT"
+            },
+            {
+              "key": "Content-Length",
+              "value": "9175"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"token_type\": \"Bearer\",\n    \"scope\": \"openid profile email https://graph.microsoft.com/Application.Read.All https://graph.microsoft.com/Application.ReadWrite.All https://graph.microsoft.com/AppRoleAssignment.ReadWrite.All https://graph.microsoft.com/AuditLog.Read.All https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/DelegatedAdminRelationship.Read.All https://graph.microsoft.com/DelegatedPermissionGrant.ReadWrite.All https://graph.microsoft.com/Device.ReadWrite.All https://graph.microsoft.com/DeviceManagementApps.Read.All https://graph.microsoft.com/DeviceManagementApps.ReadWrite.All https://graph.microsoft.com/DeviceManagementConfiguration.ReadWrite.All https://graph.microsoft.com/DeviceManagementManagedDevices.ReadWrite.All https://graph.microsoft.com/DeviceManagementRBAC.Read.All https://graph.microsoft.com/Directory.AccessAsUser.All https://graph.microsoft.com/Directory.Read.All https://graph.microsoft.com/Directory.ReadWrite.All https://graph.microsoft.com/Domain.ReadWrite.All https://graph.microsoft.com/Group.Read.All https://graph.microsoft.com/Group.ReadWrite.All https://graph.microsoft.com/GroupMember.ReadWrite.All https://graph.microsoft.com/Organization.Read.All https://graph.microsoft.com/Policy.Read.All https://graph.microsoft.com/Policy.Read.ConditionalAccess https://graph.microsoft.com/Policy.ReadWrite.AuthenticationMethod https://graph.microsoft.com/Policy.ReadWrite.ConditionalAccess https://graph.microsoft.com/Reports.Read.All https://graph.microsoft.com/RoleManagement.ReadWrite.Directory https://graph.microsoft.com/SecurityEvents.ReadWrite.All https://graph.microsoft.com/Sites.FullControl.All https://graph.microsoft.com/Sites.Read.All https://graph.microsoft.com/User.DeleteRestore.All https://graph.microsoft.com/User.Read https://graph.microsoft.com/User.Read.All https://graph.microsoft.com/User.ReadWrite.All https://graph.microsoft.com/UserAuthenticationMethod.Read.All https://graph.microsoft.com/UserAuthenticationMethod.ReadWrite https://graph.microsoft.com/UserAuthenticationMethod.ReadWrite.All https://graph.microsoft.com/User-OnPremisesSyncBehavior.ReadWrite.All https://graph.microsoft.com/.default\",\n    \"expires_in\": 5337,\n    \"ext_expires_in\": 5337,\n    \"access_token\": \"eyJ0eXAiOiJKV1QiLCJub25jZSI6Ik1fMmJuREtVcFNNTzc0SGFqM0VOTVV4dnVaU2RwUWVGbzhZNVM5c1lUaEkiLCJhbGciOiJSUzI1NiIsIng1dCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSIsImtpZCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSJ9.eyJhdWQiOiJodHRwczovL2dyYXBoLm1pY3Jvc29mdC5jb20iLCJpc3MiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC8yYmQxNmM5Yi03ZTIxLTQyNzQtOWMwNi03OTE5Zjc2NDdiYmIvIiwiaWF0IjoxNzgyNDI4NDMzLCJuYmYiOjE3ODI0Mjg0MzMsImV4cCI6MTc4MjQzNDA3MSwiYWNjdCI6MCwiYWNyIjoiMSIsImFjcnMiOlsicDEiLCJwZmRyIl0sImFpbyI6IkFYUUFpLzhjQUFBQUpwckhlY3E0MDl4bENyaXFJdkljR1ZCT1FRUDZWVWlBdFhpUFJZK2pwbGZvblh1YVBUYjFwRUtVbmhGUm5nREJ3UXNvRFc5dmdHRks0NlhPd3RoWURlcS9samhOa1EvYS9IV1NhN3dTUEJwU2tpdTBFUG1NWUliOU5udGFOempabDNKT0tudWdWQS95bThlSnJWUHNUZz09IiwiYW1yIjpbInB3ZCIsInJzYSIsIm1mYSJdLCJhcHBfZGlzcGxheW5hbWUiOiJNaWNyb3NvZnQgR3JhcGggQ29tbWFuZCBMaW5lIFRvb2xzIiwiYXBwaWQiOiIxNGQ4MmVlYy0yMDRiLTRjMmYtYjdlOC0yOTZhNzBkYWI2N2UiLCJhcHBpZGFjciI6IjAiLCJkZXZpY2VpZCI6ImI3NDVhOGU3LWFmMGItNDMwNC04N2NjLTgzMDIzNGM2MGFiYSIsImZhbWlseV9uYW1lIjoiUG9tYSIsImdpdmVuX25hbWUiOiJGcmF5IiwiaWR0eXAiOiJ1c2VyIiwiaXBhZGRyIjoiMjAwLjM3LjIwNi4yMjYiLCJuYW1lIjoiRnJheSBQb21hIiwib2lkIjoiOWQyOGYwZGUtN2NmMS00MTc3LWIwNDAtNjY4ZmFkZTRjOWQ0Iiwib25wcmVtX3NpZCI6IlMtMS01LTIxLTIzNzk0NzYxMTgtMzg5MTMxMjMyMS0zNzA0MDgxMTE5LTM5MDc2IiwicGxhdGYiOiIzIiwicHVpZCI6IjEwMDMyMDA0MUIxMjU3MDkiLCJyaCI6IjEuQVhNQW0yelJLeUYtZEVLY0Jua1o5MlI3dXdNQUFBQUFBQUFBd0FBQUFBQUFBQUFBQUxkekFBLiIsInNjcCI6IkFwcGxpY2F0aW9uLlJlYWQuQWxsIEFwcGxpY2F0aW9uLlJlYWRXcml0ZS5BbGwgQXBwUm9sZUFzc2lnbm1lbnQuUmVhZFdyaXRlLkFsbCBBdWRpdExvZy5SZWFkLkFsbCBDb250YWN0cy5SZWFkV3JpdGUgRGVsZWdhdGVkQWRtaW5SZWxhdGlvbnNoaXAuUmVhZC5BbGwgRGVsZWdhdGVkUGVybWlzc2lvbkdyYW50LlJlYWRXcml0ZS5BbGwgRGV2aWNlLlJlYWRXcml0ZS5BbGwgRGV2aWNlTWFuYWdlbWVudEFwcHMuUmVhZC5BbGwgRGV2aWNlTWFuYWdlbWVudEFwcHMuUmVhZFdyaXRlLkFsbCBEZXZpY2VNYW5hZ2VtZW50Q29uZmlndXJhdGlvbi5SZWFkV3JpdGUuQWxsIERldmljZU1hbmFnZW1lbnRNYW5hZ2VkRGV2aWNlcy5SZWFkV3JpdGUuQWxsIERldmljZU1hbmFnZW1lbnRSQkFDLlJlYWQuQWxsIERpcmVjdG9yeS5BY2Nlc3NBc1VzZXIuQWxsIERpcmVjdG9yeS5SZWFkLkFsbCBEaXJlY3RvcnkuUmVhZFdyaXRlLkFsbCBEb21haW4uUmVhZFdyaXRlLkFsbCBHcm91cC5SZWFkLkFsbCBHcm91cC5SZWFkV3JpdGUuQWxsIEdyb3VwTWVtYmVyLlJlYWRXcml0ZS5BbGwgb3BlbmlkIE9yZ2FuaXphdGlvbi5SZWFkLkFsbCBQb2xpY3kuUmVhZC5BbGwgUG9saWN5LlJlYWQuQ29uZGl0aW9uYWxBY2Nlc3MgUG9saWN5LlJlYWRXcml0ZS5BdXRoZW50aWNhdGlvbk1ldGhvZCBQb2xpY3kuUmVhZFdyaXRlLkNvbmRpdGlvbmFsQWNjZXNzIHByb2ZpbGUgUmVwb3J0cy5SZWFkLkFsbCBSb2xlTWFuYWdlbWVudC5SZWFkV3JpdGUuRGlyZWN0b3J5IFNlY3VyaXR5RXZlbnRzLlJlYWRXcml0ZS5BbGwgU2l0ZXMuRnVsbENvbnRyb2wuQWxsIFNpdGVzLlJlYWQuQWxsIFVzZXIuRGVsZXRlUmVzdG9yZS5BbGwgVXNlci5SZWFkIFVzZXIuUmVhZC5BbGwgVXNlci5SZWFkV3JpdGUuQWxsIFVzZXJBdXRoZW50aWNhdGlvbk1ldGhvZC5SZWFkLkFsbCBVc2VyQXV0aGVudGljYXRpb25NZXRob2QuUmVhZFdyaXRlIFVzZXJBdXRoZW50aWNhdGlvbk1ldGhvZC5SZWFkV3JpdGUuQWxsIFVzZXItT25QcmVtaXNlc1N5bmNCZWhhdmlvci5SZWFkV3JpdGUuQWxsIGVtYWlsIiwic2lkIjoiMDA1ZjY1ZmEtNTc0Yi05NmQ3LWQyY2QtZDZmMDFjNDFlMTliIiwic2lnbmluX3N0YXRlIjpbImlua25vd25udHdrIiwia21zaSJdLCJzdWIiOiJEUlVScVJpWHhZNzVXSWNVbEQ2YzlDVlM1VDdFTktaT3ZVQlhRQ2c3eGRNIiwidGVuYW50X3JlZ2lvbl9zY29wZSI6IkVVIiwidGlkIjoiMmJkMTZjOWItN2UyMS00Mjc0LTljMDYtNzkxOWY3NjQ3YmJiIiwidW5pcXVlX25hbWUiOiJmcG9tYUBwZS5kcHdvcmxkLmNvbSIsInVwbiI6ImZwb21hQHBlLmRwd29ybGQuY29tIiwidXRpIjoiRllxcDdPQjVYVU9PNl9vbFFLZ3pBQSIsInZlciI6IjEuMCIsIndpZHMiOlsiYjc5ZmJmNGQtM2VmOS00Njg5LTgxNDMtNzZiMTk0ZTg1NTA5Il0sInhtc19hY2QiOjE1NjYzMjAxODMsInhtc19hY3RfZmN0IjoiNyAzIiwieG1zX2Z0ZCI6ImtRNU1yWVQzTHZFMG5PNFVpb1BoMEJ0YUltUTJTY2gtcDZiS0IyaEt3VWtCWlhWeWIzQmxibTl5ZEdndFpITnRjdyIsInhtc19pZHJlbCI6IjEgMjAiLCJ4bXNfcGZ0ZXhwIjoxNzgyNTIwNDcxLCJ4bXNfc3QiOnsic3ViIjoieXVlck5sckJEeWYtNE5mZFNnZUp3YklJeW83dUl4OWU3X3BMdXRjUGJyWSJ9LCJ4bXNfc3ViX2ZjdCI6IjMgNCIsInhtc190Y2R0IjoxMzg2MTcwNDc3LCJ4bXNfdG50X2ZjdCI6IjMgMiJ9.Vns-UTYPf3z6le21APCIO44FpD83SuagKJ6MdIJXwud7gBQ-cHhvAKaMrSlGfa0LWOlIp4ZqfjgR3ZkzH3V8s0-E0Jes46D9Qpz5GEl6zBiyXYToNNz7lUBmIwuN5DUb4AQ7cw6p2AKQXeCieHM_bDoHOfCfkcUX7U1Q2FQHHDi6qmgrDSHIzkF_rg33-Bugk6WjRX62ca-kqNW6TJbgSKKd4T75F67-qY3gR4DcdwlV-VY0WdV-NgW_ZugYvdFQHxztuMUkqO-WGPsiGX5iWOJZj72Hf88zL8UKa95UfUOH170b6IJRTO4fPSlrJoQJbxKHIi7dOkCQEb__S8qHMA\",\n    \"refresh_token\": \"1.AXMAm2zRKyF-dEKcBnkZ92R7u-wu2BRLIC9Mt-gpanDatn4AALdzAA.BQABAwEAAAADAOz_BQD0_0V2b1N0c0FydGlmYWN0cwIAAAAAAEXb3DjFGPlE5P7OSgD4AlkTrxY1g_rnhHNgFrME-C9G98BkajuAOLSOCQr0efmAVqJu8te5rJO7nlAeItyjomDOTCLRsqy6CwL-m4M_ekHW_GBcdNM6N85E0hAY9261NjsqsJNtOlDk6oGMTBUDOsC_uOTAVRkDjU67w6v5wdxW07UrXlaNo5eR6z0e3hJ8-C7ukNncOP077uop9aZtbbag9cLLKW9VCRemWluum0rs0j6nFg5Ne4kPbrkF5_-skTtKIUSz-o-a_6OhxcGXJdQcGd-iVok8ffqDrtupEx7J1xh7V9OIbmY6g7KKBUsTz0UgZjWSRnZWmHgVu1R96lmCblQQyUSfy0q24JPa2Oq7tnp2Yf4n93-SAsnP9E9qCgEXS1eeXmLVpaDwsvFP_fnn15OJ6YNc5A8iWgeAoDUBjkgomW3X1sLtfRv84Cem8P7xtszZYoQzFh6aaLjciNva9pxm2mmdKxt9I9UmVbYQH3vQY6lBZ-WG-DQnq3TQcf9Xm6J5H3Hzy5Wr2bJBZ4OK3WuT5wcFs6pvMf-eBVE0IPWfmYK61LlviY6uc_ePHtpA0T6PVdUAGkiEBTkUqMznOjNTXQP-x8T_7UhoVMGq3EO-OIV02JGUKhhgARQNpCeV3h-7yawN8UgzpUtkQAM1jhwXm3cQT3VzbeAJ04lO-ZYWLWTcOx0aLomIp3aoQVG1iPBSltDLZVjliRCNWCGtpO59UaFirGFvrveSlju5XtFzmCrqxrOXtSK00ngRBg_n4YgvCpMozxiv5DCa4Xo5fywnXPCR7F7Aue7cfkqjisnvg8Kw6wmFVbEI3qcUjRD9if8cJZFMgMPueVUo_2ncMi19nUvT94FaByMjWclA6h_YFrYkwxQ-xxCnaAtgwVsg3u8zMf_n-TGcBGaEwvOhWiwK7HRMM86luSNpHQBz-njbQAi7vnG7Ie5yp_pQPLYX7H0gd905m2VX6n-d_Kupu7ihHmqrFPZwUyX75wqFpQuAZwYHM88LaGA-8mFmxMz-7e2KIMk6xATzFCvolI3-n15UrNb-aWyCKuMp9mPjvqzPMpcHH0XJnQBLqIPWIVxznwI_utj9S4JO36muAFLLy56u2t6HkRJLLNSS8qBc5s4iJCsKn-W9bgA_PyHkIfMdlYG1vOlGNyfklAs3AD94_VzZ4uI4B2E9mlaVg6FYg9svYsDfzhwc6CBYGUYoyftX0asfyUbmXRxR1GEy_P5YnSpbINka3BtJ32cDcCVk7vf2j6dfHy56XH4bT_NNjJz30DDDpJfJG2b0JsLNLGkNDagpuZeR316_b7DFAjVdJK_SrnigGV3o8iEDqDWhN8aD6yGzehv-BmNsVxzeJcK2ptm1pzhTBqrgV-7px0q2vRHm6EXKI3WBUNPqdy4ez-qbrqshuWYvZN9t6wiSSFndsVR7E-v4o826OConvcW8uk21GV3bKVgtFnkumFVjUyWzK30TOM6iaD9ClJyzee4GemwAX33q7FI2wyh3kpJlAjBdQxM9iiG3PHJfG0fkNKfkuaS6USoBfK-Pi-PEYRORWUyCxQ\",\n    \"id_token\": \"eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsImtpZCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSJ9.eyJhdWQiOiIxNGQ4MmVlYy0yMDRiLTRjMmYtYjdlOC0yOTZhNzBkYWI2N2UiLCJpc3MiOiJodHRwczovL2xvZ2luLm1pY3Jvc29mdG9ubGluZS5jb20vMmJkMTZjOWItN2UyMS00Mjc0LTljMDYtNzkxOWY3NjQ3YmJiL3YyLjAiLCJpYXQiOjE3ODI0Mjg0MzMsIm5iZiI6MTc4MjQyODQzMywiZXhwIjoxNzgyNDMyMzMzLCJuYW1lIjoiRnJheSBQb21hIiwibm9uY2UiOiI0M2E0NTRhMmRmM2ZmMjgwZjg0YzBiMTE4N2Q5YjUzZDY3M2NiZWVkNGU3NGE0ZDc5NGI4YTAxMmFkMjYxYTQ2Iiwib2lkIjoiOWQyOGYwZGUtN2NmMS00MTc3LWIwNDAtNjY4ZmFkZTRjOWQ0IiwicHJlZmVycmVkX3VzZXJuYW1lIjoiZnBvbWFAcGUuZHB3b3JsZC5jb20iLCJyaCI6IjEuQVhNQW0yelJLeUYtZEVLY0Jua1o5MlI3dS13dTJCUkxJQzlNdC1ncGFuRGF0bjRBQUxkekFBLiIsInNpZCI6IjAwNWY2NWZhLTU3NGItOTZkNy1kMmNkLWQ2ZjAxYzQxZTE5YiIsInN1YiI6Inl1ZXJObHJCRHlmLTROZmRTZ2VKd2JJSXlvN3VJeDllN19wTHV0Y1BiclkiLCJ0aWQiOiIyYmQxNmM5Yi03ZTIxLTQyNzQtOWMwNi03OTE5Zjc2NDdiYmIiLCJ1dGkiOiJGWXFwN09CNVhVT082X29sUUtnekFBIiwidmVyIjoiMi4wIn0.jPZ5eQzoXA2DYItMVr2Pf2gqcYuDTsx4K4oSZ7zmPM2a9JHvaA7FFNgcY4rgY9OBzjqu2ybcbgy3jxZ7SHwBalbAwgwslPQi4IScgaqfrD1WnSHxXETFvuNVnL7u5bRMwqra8qC5XyfvP8_RoghaCodJKOBXcRm3EhvzoRF4s610QY7bEPhW3W4kqeBKr4zxpX8rm0URKoWRbTYSXtMRmrIP1-yDMyHmPt3JU3_a44LHE1EqvaayquFNxpx4mHm53I0RrI7rlzN7xjrwD5hX_pLBhaZQu1cVC_CfiJXyJYth4I2iv6uXEReJWI6kaXnWL07DL9g1vLDqTE2D24-AyA\"\n}"
+        },
+        {
+          "name": "prueba_refresh_token_2",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "client_id",
+                  "value": "14d82eec-204b-4c2f-b7e8-296a70dab67e",
+                  "type": "text",
+                  "uuid": "0cbd2d4f-049d-492a-bf77-9fc58cdd8347"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "refresh_token",
+                  "type": "text",
+                  "uuid": "01d2cbca-40a3-4985-8980-785f2eef108b"
+                },
+                {
+                  "key": "scope",
+                  "value": "https://graph.microsoft.com/.default",
+                  "type": "text",
+                  "uuid": "bd2f407a-77b2-4648-b8d1-827f48fa9342"
+                },
+                {
+                  "key": "refresh_token",
+                  "value": "{{refreshtoken}}",
+                  "type": "text",
+                  "uuid": "863130d4-3f8a-4fd3-9a1f-be97f9965396"
+                }
+              ]
+            },
+            "url": {
+              "raw": "https://login.microsoftonline.com/dpworld.onmicrosoft.com/oauth2/v2.0/token",
+              "protocol": "https",
+              "host": [
+                "login",
+                "microsoftonline",
+                "com"
+              ],
+              "path": [
+                "dpworld.onmicrosoft.com",
+                "oauth2",
+                "v2.0",
+                "token"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "Text",
+          "header": [
+            {
+              "key": "Cache-Control",
+              "value": "no-store, no-cache"
+            },
+            {
+              "key": "Pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            },
+            {
+              "key": "Expires",
+              "value": "-1"
+            },
+            {
+              "key": "Strict-Transport-Security",
+              "value": "max-age=31536000; includeSubDomains"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "x-ms-clientdata",
+              "value": "e|||microsoftonline.com|none"
+            },
+            {
+              "key": "P3P",
+              "value": "CP=\"DSP CUR OTPi IND OTRi ONL FIN\""
+            },
+            {
+              "key": "x-ms-request-id",
+              "value": "b0d5d6c2-545d-4f55-8eef-4406ea290c00"
+            },
+            {
+              "key": "x-ms-ests-server",
+              "value": "2.1.24800.5 - WEULR1 ProdSlices"
+            },
+            {
+              "key": "x-ms-srs",
+              "value": "1.P"
+            },
+            {
+              "key": "Content-Security-Policy-Report-Only",
+              "value": "object-src 'none'; base-uri 'self'; script-src 'self' 'nonce-FYmNzvkonM9x3cXVGC6cCg' 'unsafe-inline' 'unsafe-eval' https://*.msauth.net https://*.msftauth.net https://*.msftauthimages.net https://*.msauthimages.net https://*.msidentity.com https://*.microsoftonline-p.com https://*.microsoftazuread-sso.com https://*.azureedge.net https://*.outlook.com https://*.office.com https://*.office365.com https://*.microsoft.com https://*.bing.com 'report-sample'; report-uri https://csp.microsoft.com/report/ESTS-UX-All"
+            },
+            {
+              "key": "X-XSS-Protection",
+              "value": "0"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "fpc=At6iY9uVxIpElm6DojqhvB26kH7qAQAAAMtL5uEOAAAA; expires=Wed, 12-Aug-2026 03:00:28 GMT; path=/; secure; HttpOnly; SameSite=None"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "x-ms-gateway-slice=estsfd; path=/; secure; samesite=none; httponly"
+            },
+            {
+              "key": "Date",
+              "value": "Mon, 13 Jul 2026 03:00:27 GMT"
+            },
+            {
+              "key": "Content-Length",
+              "value": "9429"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"token_type\": \"Bearer\",\n    \"scope\": \"openid profile email https://graph.microsoft.com/Application.Read.All https://graph.microsoft.com/Application.ReadWrite.All https://graph.microsoft.com/AppRoleAssignment.ReadWrite.All https://graph.microsoft.com/AuditLog.Read.All https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/DelegatedAdminRelationship.Read.All https://graph.microsoft.com/DelegatedPermissionGrant.ReadWrite.All https://graph.microsoft.com/Device.ReadWrite.All https://graph.microsoft.com/DeviceManagementApps.Read.All https://graph.microsoft.com/DeviceManagementApps.ReadWrite.All https://graph.microsoft.com/DeviceManagementConfiguration.ReadWrite.All https://graph.microsoft.com/DeviceManagementManagedDevices.ReadWrite.All https://graph.microsoft.com/DeviceManagementRBAC.Read.All https://graph.microsoft.com/DeviceManagementServiceConfig.ReadWrite.All https://graph.microsoft.com/Directory.AccessAsUser.All https://graph.microsoft.com/Directory.Read.All https://graph.microsoft.com/Directory.ReadWrite.All https://graph.microsoft.com/Domain.ReadWrite.All https://graph.microsoft.com/Group.Read.All https://graph.microsoft.com/Group.ReadWrite.All https://graph.microsoft.com/GroupMember.ReadWrite.All https://graph.microsoft.com/LicenseAssignment.ReadWrite.All https://graph.microsoft.com/Organization.Read.All https://graph.microsoft.com/Policy.Read.All https://graph.microsoft.com/Policy.Read.ConditionalAccess https://graph.microsoft.com/Policy.ReadWrite.AuthenticationMethod https://graph.microsoft.com/Policy.ReadWrite.ConditionalAccess https://graph.microsoft.com/Reports.Read.All https://graph.microsoft.com/RoleManagement.ReadWrite.Directory https://graph.microsoft.com/SecurityEvents.ReadWrite.All https://graph.microsoft.com/Sites.FullControl.All https://graph.microsoft.com/Sites.Read.All https://graph.microsoft.com/User.DeleteRestore.All https://graph.microsoft.com/User.Read https://graph.microsoft.com/User.Read.All https://graph.microsoft.com/User.ReadWrite.All https://graph.microsoft.com/UserAuthenticationMethod.Read.All https://graph.microsoft.com/UserAuthenticationMethod.ReadWrite https://graph.microsoft.com/UserAuthenticationMethod.ReadWrite.All https://graph.microsoft.com/User-OnPremisesSyncBehavior.ReadWrite.All https://graph.microsoft.com/.default\",\n    \"expires_in\": 3979,\n    \"ext_expires_in\": 3979,\n    \"access_token\": \"eyJ0eXAiOiJKV1QiLCJub25jZSI6IjNkSkxXRnBCSDYwMS04NThRZmttRFdOakc2cWZCYnNiN2h6NlA1OFR2UHciLCJhbGciOiJSUzI1NiIsIng1dCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSIsImtpZCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSJ9.eyJhdWQiOiJodHRwczovL2dyYXBoLm1pY3Jvc29mdC5jb20iLCJpc3MiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC8yYmQxNmM5Yi03ZTIxLTQyNzQtOWMwNi03OTE5Zjc2NDdiYmIvIiwiaWF0IjoxNzgzOTExMzI4LCJuYmYiOjE3ODM5MTEzMjgsImV4cCI6MTc4MzkxNTYwOCwiYWNjdCI6MCwiYWNyIjoiMSIsImFjcnMiOlsicDEiLCJwZmRyIl0sImFpbyI6IkFYUUFpLzhjQUFBQWN5Q1RwSEpDeGhNeGNUZVlhWWFVMWVvdDBQd3Z3eUhCRjd3ZWNPMVc3Z0dCTjFCUFFSeTRTb0NkQ1NBMmdQUkVHNW5kMU9HcCtDUnE4WDAydVAxNmhmZnZMdXgrdG8vekMzVy84cDFmeVZINjkrcGlsc3c1cnVSUmV0Q2JnTTZ1eG9Ia01US3VsTFJRZWFZVDVtQWpFdz09IiwiYW1yIjpbInB3ZCIsInJzYSIsIm1mYSJdLCJhcHBfZGlzcGxheW5hbWUiOiJNaWNyb3NvZnQgR3JhcGggQ29tbWFuZCBMaW5lIFRvb2xzIiwiYXBwaWQiOiIxNGQ4MmVlYy0yMDRiLTRjMmYtYjdlOC0yOTZhNzBkYWI2N2UiLCJhcHBpZGFjciI6IjAiLCJkZXZpY2VpZCI6ImI3NDVhOGU3LWFmMGItNDMwNC04N2NjLTgzMDIzNGM2MGFiYSIsImZhbWlseV9uYW1lIjoiUG9tYSIsImdpdmVuX25hbWUiOiJGcmF5IiwiaWR0eXAiOiJ1c2VyIiwiaXBhZGRyIjoiMjgwMDoyMDA6ZTIwMDpiYzY6NWRlMzphODRkOmU0M2E6MTcyNSIsIm5hbWUiOiJGcmF5IFBvbWEiLCJvaWQiOiI5ZDI4ZjBkZS03Y2YxLTQxNzctYjA0MC02NjhmYWRlNGM5ZDQiLCJvbnByZW1fc2lkIjoiUy0xLTUtMjEtMjM3OTQ3NjExOC0zODkxMzEyMzIxLTM3MDQwODExMTktMzkwNzYiLCJwbGF0ZiI6IjMiLCJwdWlkIjoiMTAwMzIwMDQxQjEyNTcwOSIsInJoIjoiMS5BWE1BbTJ6Ukt5Ri1kRUtjQm5rWjkyUjd1d01BQUFBQUFBQUF3QUFBQUFBQUFBQUFBTGR6QUEuIiwic2NwIjoiQXBwbGljYXRpb24uUmVhZC5BbGwgQXBwbGljYXRpb24uUmVhZFdyaXRlLkFsbCBBcHBSb2xlQXNzaWdubWVudC5SZWFkV3JpdGUuQWxsIEF1ZGl0TG9nLlJlYWQuQWxsIENvbnRhY3RzLlJlYWRXcml0ZSBEZWxlZ2F0ZWRBZG1pblJlbGF0aW9uc2hpcC5SZWFkLkFsbCBEZWxlZ2F0ZWRQZXJtaXNzaW9uR3JhbnQuUmVhZFdyaXRlLkFsbCBEZXZpY2UuUmVhZFdyaXRlLkFsbCBEZXZpY2VNYW5hZ2VtZW50QXBwcy5SZWFkLkFsbCBEZXZpY2VNYW5hZ2VtZW50QXBwcy5SZWFkV3JpdGUuQWxsIERldmljZU1hbmFnZW1lbnRDb25maWd1cmF0aW9uLlJlYWRXcml0ZS5BbGwgRGV2aWNlTWFuYWdlbWVudE1hbmFnZWREZXZpY2VzLlJlYWRXcml0ZS5BbGwgRGV2aWNlTWFuYWdlbWVudFJCQUMuUmVhZC5BbGwgRGV2aWNlTWFuYWdlbWVudFNlcnZpY2VDb25maWcuUmVhZFdyaXRlLkFsbCBEaXJlY3RvcnkuQWNjZXNzQXNVc2VyLkFsbCBEaXJlY3RvcnkuUmVhZC5BbGwgRGlyZWN0b3J5LlJlYWRXcml0ZS5BbGwgRG9tYWluLlJlYWRXcml0ZS5BbGwgR3JvdXAuUmVhZC5BbGwgR3JvdXAuUmVhZFdyaXRlLkFsbCBHcm91cE1lbWJlci5SZWFkV3JpdGUuQWxsIExpY2Vuc2VBc3NpZ25tZW50LlJlYWRXcml0ZS5BbGwgb3BlbmlkIE9yZ2FuaXphdGlvbi5SZWFkLkFsbCBQb2xpY3kuUmVhZC5BbGwgUG9saWN5LlJlYWQuQ29uZGl0aW9uYWxBY2Nlc3MgUG9saWN5LlJlYWRXcml0ZS5BdXRoZW50aWNhdGlvbk1ldGhvZCBQb2xpY3kuUmVhZFdyaXRlLkNvbmRpdGlvbmFsQWNjZXNzIHByb2ZpbGUgUmVwb3J0cy5SZWFkLkFsbCBSb2xlTWFuYWdlbWVudC5SZWFkV3JpdGUuRGlyZWN0b3J5IFNlY3VyaXR5RXZlbnRzLlJlYWRXcml0ZS5BbGwgU2l0ZXMuRnVsbENvbnRyb2wuQWxsIFNpdGVzLlJlYWQuQWxsIFVzZXIuRGVsZXRlUmVzdG9yZS5BbGwgVXNlci5SZWFkIFVzZXIuUmVhZC5BbGwgVXNlci5SZWFkV3JpdGUuQWxsIFVzZXJBdXRoZW50aWNhdGlvbk1ldGhvZC5SZWFkLkFsbCBVc2VyQXV0aGVudGljYXRpb25NZXRob2QuUmVhZFdyaXRlIFVzZXJBdXRoZW50aWNhdGlvbk1ldGhvZC5SZWFkV3JpdGUuQWxsIFVzZXItT25QcmVtaXNlc1N5bmNCZWhhdmlvci5SZWFkV3JpdGUuQWxsIGVtYWlsIiwic2lkIjoiMDA1ZjY1ZmEtNTc0Yi05NmQ3LWQyY2QtZDZmMDFjNDFlMTliIiwic2lnbmluX3N0YXRlIjpbImttc2kiXSwic3ViIjoiRFJVUnFSaVh4WTc1V0ljVWxENmM5Q1ZTNVQ3RU5LWk92VUJYUUNnN3hkTSIsInRlbmFudF9yZWdpb25fc2NvcGUiOiJFVSIsInRpZCI6IjJiZDE2YzliLTdlMjEtNDI3NC05YzA2LTc5MTlmNzY0N2JiYiIsInVuaXF1ZV9uYW1lIjoiZnBvbWFAcGUuZHB3b3JsZC5jb20iLCJ1cG4iOiJmcG9tYUBwZS5kcHdvcmxkLmNvbSIsInV0aSI6Ind0YlZzRjFVVlUtTzcwUUc2aWtNQUEiLCJ2ZXIiOiIxLjAiLCJ3aWRzIjpbImI3OWZiZjRkLTNlZjktNDY4OS04MTQzLTc2YjE5NGU4NTUwOSJdLCJ4bXNfYWNkIjoxNTY2MzIwMTgzLCJ4bXNfYWN0X2ZjdCI6IjMgNyIsInhtc19mdGQiOiJJcjFQb0lpVG91Wklla19TNUE0R2FYRWx0emJNTlpHSXlBbjVfNld5Vm5jQlpYVnliM0JsZDJWemRDMWtjMjF6IiwieG1zX2lkcmVsIjoiMSAyNiIsInhtc19wZnRleHAiOjE3ODQwMDIwMDgsInhtc19zdCI6eyJzdWIiOiJ5dWVyTmxyQkR5Zi00TmZkU2dlSndiSUl5bzd1SXg5ZTdfcEx1dGNQYnJZIn0sInhtc19zdWJfZmN0IjoiMyA2IiwieG1zX3RjZHQiOjEzODYxNzA0NzcsInhtc190bnRfZmN0IjoiMyAxMiJ9.C4SnxlHU93wAqrkh3KACfVAl61Gy1f8AU3iJNcjVVubvzGvbIXfd3cPGjjPDY_neLAJaFXjVh3jtj7dWL0XcWncSUohfj0YzKw2tAoLtIIR7JxxATSMWeShMTzKVtsQj1rvnqoQSnNyW7hEuHPcpYpLolJE9RCpwXj6O1rfHl8O_2qzsW_G8Q_gjcsqOW6-VlgcZIXqpW6fIfuBdpvXEsIM3Q5VEmpXGQhKFgag3AdjKPXOxbTICamCcWHJgjPgOR0Z-pwOcpyQf_7dVkmmBMDKCUk73GNLcRbVrjhW44fT6-q05DKvNlKybUlV7Pq5e927rOAiOBUmEmVrQfSptLg\",\n    \"refresh_token\": \"1.AXMAm2zRKyF-dEKcBnkZ92R7u-wu2BRLIC9Mt-gpanDatn4AALdzAA.BQABAwEAAAADAOz_BQD0_0V2b1N0c0FydGlmYWN0cwIAAAAAANaSWzHfrnzrKN8J0yde88d7diRBhhC5qv5UNcIaIOd2Bw79zOOjDLodlycpsdPJtY-9s6-EJRKH1Kcx-JZcbyuKA0lsas15zdIamRwzzomr96LhFHyxxn3XNg62m5d6lEX4XqA_ZnKWAffDqSgXZU6lfMDOxkBJwG3NlWg6AOJPpNU0-5vmUX8N5QivBDoYyITck8-p-wEt_CSJ2K4MczY8PiVIoZNtqvBzVZRfgczxgkL6MzqY-W4Vklec5v7n2FDgZ5sm9f2R7zw7mmFhKTAsRDJ42yCOsbFPC_BPU1nK61Ml9OMA1TIvzMGYXSrl8LLLAxYykqZ8j3ceV5QosV2GCPEGQlMwycPIxcTXF62rB0luBnDStbiR85vNyhSCM79butYcMwn6M8bgATT00z3uWsg-1q9cbUYPK7B54S98uU7jK4ZDWYTId9gjKmdZUjiNgTqQlpP24GaiZlBH9UC93PfDgS5GBt29k24hgiYgphbR1O5VhYnEOy9HNMc_OTZRecSzCBf2uIWtMQWpWexOCDVZHP6_6F40R6eL1JOOLIHF0VZxj_RwH3_n7WvnHDW9oFioWPKICFh9PbNAIO9ovrgNrRIZvCD0Q1sqMfrv3TAWBOZA9ZaPhzOBolVMAHWTA9V3z37yhdLE1_nn8-iBfkZlui7o1EvFORYCMkSFi4nGp6ZdieouZ4mfLYu9u57NvZuZcjbS9pMbOOP9IdR9uhkJOWBcIIjURcJjmCGvJxiGnMuiXPWwkJg8TKbQoA5JGcgPu6-P-Fanb0VVpnyy0iOFOLQwwFrdBa2QK2qWHtckh9tyf39Rs3Z3lALqnqxC7kT3PMU90iUq4yEtdlJdBxb7QgEi579bQxx61qLO8MlzJvfFEkAtHUyyVxGZhMGIMRHMQQhOkF_35uT55VvICNJLbfa4xRcXOeF8dtC92MBEJlZXyE7pIx827VQUioOTazZGIuOgdrtYyWNT0sjucArrWiwN1ori42Vudi-AzkHsf_UBIL0SlOMglDhxnHCm7wPVQWkYVP02OuP2hhbdyip6_rNKvIYFOSFnSm0oh6ARk6r4FOZED0V7DSIcRKv03L4cwJk4sOa23CH7UfEIQV3Pq_7Bbv7_axT8sxBh_r4HHRldb809Ql5viIr9lohHvfw7GFFKQTFZ2Rk-pGu3bJGcOksB8zBM9kkgCBuEBzwrGp6K33Pdqj19cNrIPgNHcj_EY8ZQTil0zt-JUUAqSlCi4v_OaBGAATXGqGaOhAaGtCPusw1WnXGIXi_oLCQ7yXqUpxctmmYWB075Qqte4m97vp2oTfL5xedI6g2uUmJiZHHFbNA3BspFx2-ve1eSZSMiX5G1D_TUcjhegd0Y8DOUlmh-eJedY_KY-fJuw2tBLoRrE8Oz7M_3TGuOcrxScQppwOWZRWP-9kKzXHvlHxL59nAj7Ke-h17Tarrs0Op1Eo5FlrXuXD3xdspZSudU7bn8gwlQsaFHETTIC2JabkFEIRWLCf2JB2w7B6gZYoXgnXH231PA70j4_RYaU0l_PS6fBaGkdX8LvK0kYOfGyZLQSOHfiTXBm3ky\",\n    \"id_token\": \"eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsImtpZCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSJ9.eyJhdWQiOiIxNGQ4MmVlYy0yMDRiLTRjMmYtYjdlOC0yOTZhNzBkYWI2N2UiLCJpc3MiOiJodHRwczovL2xvZ2luLm1pY3Jvc29mdG9ubGluZS5jb20vMmJkMTZjOWItN2UyMS00Mjc0LTljMDYtNzkxOWY3NjQ3YmJiL3YyLjAiLCJpYXQiOjE3ODM5MTEzMjgsIm5iZiI6MTc4MzkxMTMyOCwiZXhwIjoxNzgzOTE1MjI4LCJuYW1lIjoiRnJheSBQb21hIiwibm9uY2UiOiI0M2E0NTRhMmRmM2ZmMjgwZjg0YzBiMTE4N2Q5YjUzZDY3M2NiZWVkNGU3NGE0ZDc5NGI4YTAxMmFkMjYxYTQ2Iiwib2lkIjoiOWQyOGYwZGUtN2NmMS00MTc3LWIwNDAtNjY4ZmFkZTRjOWQ0IiwicHJlZmVycmVkX3VzZXJuYW1lIjoiZnBvbWFAcGUuZHB3b3JsZC5jb20iLCJyaCI6IjEuQVhNQW0yelJLeUYtZEVLY0Jua1o5MlI3dS13dTJCUkxJQzlNdC1ncGFuRGF0bjRBQUxkekFBLiIsInNpZCI6IjAwNWY2NWZhLTU3NGItOTZkNy1kMmNkLWQ2ZjAxYzQxZTE5YiIsInN1YiI6Inl1ZXJObHJCRHlmLTROZmRTZ2VKd2JJSXlvN3VJeDllN19wTHV0Y1BiclkiLCJ0aWQiOiIyYmQxNmM5Yi03ZTIxLTQyNzQtOWMwNi03OTE5Zjc2NDdiYmIiLCJ1dGkiOiJ3dGJWc0YxVVZVLU83MFFHNmlrTUFBIiwidmVyIjoiMi4wIn0.RbRPI2Dsx1t5jaXnJ-eWahzTv-mQo-D-HRJw350I9pGIDB8EmxqFiefP6QXHB9XFLi7ZD0mBdVWUVWvL1mZ-RCUz0XBHT5ASexmqO1GEPMkmRq1obE4mMBuS2gCY8akaiEV9-Nq0ttb1YDH1VZ29jb0vux5R-9TiRCJIhGai-HwAZK1tkJDvVY6jurpgWMEb9Ie5qeJtTqEYKId3rmzoM4_oGykXNxYCFzObVPHCNAWb1PWMLwoti3XpnAnQEIMM3Mavh_HuJHKbphR0SFPqetZHKeBLLclRPMITBX3dbVU6_CcOllq1YEtBiH--OEtJ-wDVazrnKrnLiWKqrXfJaA\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Añadir un item con adjuntos",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{graph_token_adjunto}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json;odata=verbose",
+            "type": "text"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/octet-stream",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "file",
+          "file": {
+            "src": "/C:/Users/fpoma/Documents/LIQ055-0002188.pdf"
+          }
+        },
+        "url": {
+          "raw": "https://dpworld.sharepoint.com/sites/DPWPE-DATAINTEGRALES/_api/web/lists(guid'6dea9127-f4fc-413a-8856-a3db36c95521')/items(4549)/AttachmentFiles/add(FileName='mi_comprobante.pdf')",
+          "protocol": "https",
+          "host": [
+            "dpworld",
+            "sharepoint",
+            "com"
+          ],
+          "path": [
+            "sites",
+            "DPWPE-DATAINTEGRALES",
+            "_api",
+            "web",
+            "lists(guid'6dea9127-f4fc-413a-8856-a3db36c95521')",
+            "items(4549)",
+            "AttachmentFiles",
+            "add(FileName='mi_comprobante.pdf')"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "prueba_refresh_token_email",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "// 1. Convertir la respuesta a formato JSON\r",
+              "var jsonData = pm.response.json();\r",
+              "\r",
+              "// 2. Actualizar el access_token para tu segundo request\r",
+              "if (jsonData.access_token) {\r",
+              "    pm.collectionVariables.set(\"graph_token_email\", jsonData.access_token);\r",
+              "    console.log(\"Access token guardado exitosamente en {{graph_token_email}}\");\r",
+              "} else {\r",
+              "    console.error(\"No se encontró 'access_token' en la respuesta.\");\r",
+              "}\r",
+              "\r",
+              "// 3. Actualizar el refresh_token para futuras renovaciones en este mismo request\r",
+              "if (jsonData.refresh_token) {\r",
+              "    pm.collectionVariables.set(\"refreshtoken_2\", jsonData.refresh_token);\r",
+              "    console.log(\"Refresh token actualizado exitosamente en {{refreshtoken_2}}\");\r",
+              "} else {\r",
+              "    console.warn(\"No se encontró un nuevo 'refresh_token' en la respuesta.\");\r",
+              "}"
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "client_id",
+              "value": "d3590ed6-52b3-4102-aeff-aad2292ab01c",
+              "type": "text",
+              "uuid": "0cbd2d4f-049d-492a-bf77-9fc58cdd8347"
+            },
+            {
+              "key": "grant_type",
+              "value": "refresh_token",
+              "type": "text",
+              "uuid": "01d2cbca-40a3-4985-8980-785f2eef108b"
+            },
+            {
+              "key": "scope",
+              "value": "https://graph.microsoft.com/Mail.Send",
+              "type": "text",
+              "uuid": "bd2f407a-77b2-4648-b8d1-827f48fa9342"
+            },
+            {
+              "key": "refresh_token",
+              "value": "{{refreshtoken_2}}",
+              "type": "text",
+              "uuid": "863130d4-3f8a-4fd3-9a1f-be97f9965396"
+            }
+          ]
+        },
+        "url": {
+          "raw": "https://login.microsoftonline.com/dpworld.onmicrosoft.com/oauth2/v2.0/token",
+          "protocol": "https",
+          "host": [
+            "login",
+            "microsoftonline",
+            "com"
+          ],
+          "path": [
+            "dpworld.onmicrosoft.com",
+            "oauth2",
+            "v2.0",
+            "token"
+          ]
+        }
+      },
+      "response": [
+        {
+          "name": "prueba_refresh_token",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "client_id",
+                  "value": "14d82eec-204b-4c2f-b7e8-296a70dab67e",
+                  "type": "text",
+                  "uuid": "0cbd2d4f-049d-492a-bf77-9fc58cdd8347"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "refresh_token",
+                  "type": "text",
+                  "uuid": "01d2cbca-40a3-4985-8980-785f2eef108b"
+                },
+                {
+                  "key": "scope",
+                  "value": "https://graph.microsoft.com/.default",
+                  "type": "text",
+                  "uuid": "bd2f407a-77b2-4648-b8d1-827f48fa9342"
+                },
+                {
+                  "key": "refresh_token",
+                  "value": "1.AXMAm2zRKyF-dEKcBnkZ92R7u-wu2BRLIC9Mt-gpanDatn4AALdzAA.BQABAwEAAAADAOz_BQD0_0V2b1N0c0FydGlmYWN0cwIAAAAAAK3kRx7aYFVjYJOx7psfPYGJLbTMgl6ymZrAa7wkDzsw3jxz2BuVvLZ0R4s6uwt1H_z0VHxQKWUxxH0hPRRIy5FtZ50q6pStQ4KA_YA8dgXx5gMd_kg1Rsf9Bec3P-XriZHIjNqWI7XyC1cXaQDRmsQCd0rywfFGLVnRMafUdKTNjK7PAlqQBQChfksWcL1lKvenZsfu74qO9Pcm1UVs2bSkTvoSPq33FiMz4Z16UteusiMdGhhVsPE_gRS4Qsgr5gFTRT75bPfz_uZ2D0tgvPm4wm5b_kirY51i2j8KcKigB0cEeVWX0Vw3xCkQGXeehZ79Q8Bv_6SLmR3Ct7Sju8lRl5J8WERxLMPtTtWhRF7RTPu1TRZiAce-pc0fjPjoU12BmX_8JYtY7Pa11fchfcZGxdGlPEFFnCxAgOsrBF5uKkSGfHDsRSdjlwENtsKUkCb8J0hMMOIYqx-felsq4RlxPvLwxP02b5BrCAmmFzRGPTP5p9qx1IjKWm5VDBXGrr_NMcYShk2WIcLBg57oSWN7ZVwi8AnitrPDNDu6E5fGAu7UD_OKl3c9148v_GoCr0k7xllVgwoye87YM3D7yL4rXPjeLhf8pHdmlnwI0UdDU5VVeRGXiRc23eke_kmwce3mbV43ROYzKsDjsSaVgwtLI-njug4pSDrShwbviEckGtoGJb9ZijTpuPQZs7t9Yxh12bBhbGRVcAdxqUYL5RSlR476wpsBIJMTCfoJQh4WpfCxt-JlF1c2zagp_rx_ucBWdUqD9Eroz4lAMq_NUgzNt3yaEYD4x2RtVo5h66nlGBveHv9WuC3_SFaMYIwIxXHS5kyRqxQZpEB6BxrQWMRtMFkzabfmzAW6lZbkwF2OgjJgDVHBJT8cd5MZsw_hHiBPbEIh17AixuBs-oWUa8-T7J4y22PNOR9c8IcdMoZYtoLn_x2TbgrB_cT1ixph-0ndCRJKQijVje6WhM2v1R9np4f3enM9EZr3g0M54wwbjTsZVItgkgblaBymot8E6VeR3RhpuKey8ZXT_DZeQDDJ53lfFd2xXuKbskdyQX9cRQ0SXGQN14SFGNCEmQbwmZdN84btbAG0oRSDG9CHTMYFIrfthJB6SEg71-Txd3S_Dn-Oi6z_hp85YkcYZU5i1xxsJVCzRgTMXxMVqsg33ALt3eNU0b1xU_ORN7ADWgdMVIlNiFB8Cl7S2dSJso5purE67LOz7lNRLMWkSwKC-cI1fITwst9l_x9gL5C46kFd0hBeqjLB8yomRFCW-KAQ8Mq8tvtNzqCxIPv0len7DwwcSYKxeD6WofmHehJK17E_IU-AyOSAvFKVLt27j75js7pJHr5-hTIO8HyfphqQ66RKep4LNqYWHjyZ4CXtozt30aHp3xgwx-Tl90gZgIqIl89X3pBfdDmFU9VuJO_cCx8cCJXROXdgVfzeKVlWG08agrlKG9B0xiYufze12PtF0Q2KqCDdA8R9T-TfsVVHyskLYaWN2eQ0f6v8WwRn9d1ljcRjdHQEjzlj9ZPkS1Sjq28EuXDZbA",
+                  "type": "text",
+                  "uuid": "863130d4-3f8a-4fd3-9a1f-be97f9965396"
+                }
+              ]
+            },
+            "url": {
+              "raw": "https://login.microsoftonline.com/dpworld.onmicrosoft.com/oauth2/v2.0/token",
+              "protocol": "https",
+              "host": [
+                "login",
+                "microsoftonline",
+                "com"
+              ],
+              "path": [
+                "dpworld.onmicrosoft.com",
+                "oauth2",
+                "v2.0",
+                "token"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "Text",
+          "header": [
+            {
+              "key": "Cache-Control",
+              "value": "no-store, no-cache"
+            },
+            {
+              "key": "Pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            },
+            {
+              "key": "Expires",
+              "value": "-1"
+            },
+            {
+              "key": "Strict-Transport-Security",
+              "value": "max-age=31536000; includeSubDomains"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "x-ms-clientdata",
+              "value": "e|||microsoftonline.com|none"
+            },
+            {
+              "key": "P3P",
+              "value": "CP=\"DSP CUR OTPi IND OTRi ONL FIN\""
+            },
+            {
+              "key": "x-ms-request-id",
+              "value": "eca98a15-79e0-435d-8eeb-fa2540a83300"
+            },
+            {
+              "key": "x-ms-ests-server",
+              "value": "2.1.24676.5 - NEULR1 ProdSlices"
+            },
+            {
+              "key": "x-ms-srs",
+              "value": "1.P"
+            },
+            {
+              "key": "Content-Security-Policy-Report-Only",
+              "value": "object-src 'none'; base-uri 'self'; script-src 'self' 'nonce-7GPeQvFscwM6BxOhVy9gjQ' 'unsafe-inline' 'unsafe-eval' https://*.msauth.net https://*.msftauth.net https://*.msftauthimages.net https://*.msauthimages.net https://*.msidentity.com https://*.microsoftonline-p.com https://*.microsoftazuread-sso.com https://*.azureedge.net https://*.outlook.com https://*.office.com https://*.office365.com https://*.microsoft.com https://*.bing.com 'report-sample'; report-uri https://csp.microsoft.com/report/ESTS-UX-All"
+            },
+            {
+              "key": "X-XSS-Protection",
+              "value": "0"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "fpc=AqpGdBFz6ZNDj0XDVYDhA3S6kH7qAQAAADyrz-EOAAAA; expires=Sat, 25-Jul-2026 23:05:33 GMT; path=/; secure; HttpOnly; SameSite=None"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "x-ms-gateway-slice=estsfd; path=/; secure; samesite=none; httponly"
+            },
+            {
+              "key": "Date",
+              "value": "Thu, 25 Jun 2026 23:05:32 GMT"
+            },
+            {
+              "key": "Content-Length",
+              "value": "9175"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"token_type\": \"Bearer\",\n    \"scope\": \"openid profile email https://graph.microsoft.com/Application.Read.All https://graph.microsoft.com/Application.ReadWrite.All https://graph.microsoft.com/AppRoleAssignment.ReadWrite.All https://graph.microsoft.com/AuditLog.Read.All https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/DelegatedAdminRelationship.Read.All https://graph.microsoft.com/DelegatedPermissionGrant.ReadWrite.All https://graph.microsoft.com/Device.ReadWrite.All https://graph.microsoft.com/DeviceManagementApps.Read.All https://graph.microsoft.com/DeviceManagementApps.ReadWrite.All https://graph.microsoft.com/DeviceManagementConfiguration.ReadWrite.All https://graph.microsoft.com/DeviceManagementManagedDevices.ReadWrite.All https://graph.microsoft.com/DeviceManagementRBAC.Read.All https://graph.microsoft.com/Directory.AccessAsUser.All https://graph.microsoft.com/Directory.Read.All https://graph.microsoft.com/Directory.ReadWrite.All https://graph.microsoft.com/Domain.ReadWrite.All https://graph.microsoft.com/Group.Read.All https://graph.microsoft.com/Group.ReadWrite.All https://graph.microsoft.com/GroupMember.ReadWrite.All https://graph.microsoft.com/Organization.Read.All https://graph.microsoft.com/Policy.Read.All https://graph.microsoft.com/Policy.Read.ConditionalAccess https://graph.microsoft.com/Policy.ReadWrite.AuthenticationMethod https://graph.microsoft.com/Policy.ReadWrite.ConditionalAccess https://graph.microsoft.com/Reports.Read.All https://graph.microsoft.com/RoleManagement.ReadWrite.Directory https://graph.microsoft.com/SecurityEvents.ReadWrite.All https://graph.microsoft.com/Sites.FullControl.All https://graph.microsoft.com/Sites.Read.All https://graph.microsoft.com/User.DeleteRestore.All https://graph.microsoft.com/User.Read https://graph.microsoft.com/User.Read.All https://graph.microsoft.com/User.ReadWrite.All https://graph.microsoft.com/UserAuthenticationMethod.Read.All https://graph.microsoft.com/UserAuthenticationMethod.ReadWrite https://graph.microsoft.com/UserAuthenticationMethod.ReadWrite.All https://graph.microsoft.com/User-OnPremisesSyncBehavior.ReadWrite.All https://graph.microsoft.com/.default\",\n    \"expires_in\": 5337,\n    \"ext_expires_in\": 5337,\n    \"access_token\": \"eyJ0eXAiOiJKV1QiLCJub25jZSI6Ik1fMmJuREtVcFNNTzc0SGFqM0VOTVV4dnVaU2RwUWVGbzhZNVM5c1lUaEkiLCJhbGciOiJSUzI1NiIsIng1dCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSIsImtpZCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSJ9.eyJhdWQiOiJodHRwczovL2dyYXBoLm1pY3Jvc29mdC5jb20iLCJpc3MiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC8yYmQxNmM5Yi03ZTIxLTQyNzQtOWMwNi03OTE5Zjc2NDdiYmIvIiwiaWF0IjoxNzgyNDI4NDMzLCJuYmYiOjE3ODI0Mjg0MzMsImV4cCI6MTc4MjQzNDA3MSwiYWNjdCI6MCwiYWNyIjoiMSIsImFjcnMiOlsicDEiLCJwZmRyIl0sImFpbyI6IkFYUUFpLzhjQUFBQUpwckhlY3E0MDl4bENyaXFJdkljR1ZCT1FRUDZWVWlBdFhpUFJZK2pwbGZvblh1YVBUYjFwRUtVbmhGUm5nREJ3UXNvRFc5dmdHRks0NlhPd3RoWURlcS9samhOa1EvYS9IV1NhN3dTUEJwU2tpdTBFUG1NWUliOU5udGFOempabDNKT0tudWdWQS95bThlSnJWUHNUZz09IiwiYW1yIjpbInB3ZCIsInJzYSIsIm1mYSJdLCJhcHBfZGlzcGxheW5hbWUiOiJNaWNyb3NvZnQgR3JhcGggQ29tbWFuZCBMaW5lIFRvb2xzIiwiYXBwaWQiOiIxNGQ4MmVlYy0yMDRiLTRjMmYtYjdlOC0yOTZhNzBkYWI2N2UiLCJhcHBpZGFjciI6IjAiLCJkZXZpY2VpZCI6ImI3NDVhOGU3LWFmMGItNDMwNC04N2NjLTgzMDIzNGM2MGFiYSIsImZhbWlseV9uYW1lIjoiUG9tYSIsImdpdmVuX25hbWUiOiJGcmF5IiwiaWR0eXAiOiJ1c2VyIiwiaXBhZGRyIjoiMjAwLjM3LjIwNi4yMjYiLCJuYW1lIjoiRnJheSBQb21hIiwib2lkIjoiOWQyOGYwZGUtN2NmMS00MTc3LWIwNDAtNjY4ZmFkZTRjOWQ0Iiwib25wcmVtX3NpZCI6IlMtMS01LTIxLTIzNzk0NzYxMTgtMzg5MTMxMjMyMS0zNzA0MDgxMTE5LTM5MDc2IiwicGxhdGYiOiIzIiwicHVpZCI6IjEwMDMyMDA0MUIxMjU3MDkiLCJyaCI6IjEuQVhNQW0yelJLeUYtZEVLY0Jua1o5MlI3dXdNQUFBQUFBQUFBd0FBQUFBQUFBQUFBQUxkekFBLiIsInNjcCI6IkFwcGxpY2F0aW9uLlJlYWQuQWxsIEFwcGxpY2F0aW9uLlJlYWRXcml0ZS5BbGwgQXBwUm9sZUFzc2lnbm1lbnQuUmVhZFdyaXRlLkFsbCBBdWRpdExvZy5SZWFkLkFsbCBDb250YWN0cy5SZWFkV3JpdGUgRGVsZWdhdGVkQWRtaW5SZWxhdGlvbnNoaXAuUmVhZC5BbGwgRGVsZWdhdGVkUGVybWlzc2lvbkdyYW50LlJlYWRXcml0ZS5BbGwgRGV2aWNlLlJlYWRXcml0ZS5BbGwgRGV2aWNlTWFuYWdlbWVudEFwcHMuUmVhZC5BbGwgRGV2aWNlTWFuYWdlbWVudEFwcHMuUmVhZFdyaXRlLkFsbCBEZXZpY2VNYW5hZ2VtZW50Q29uZmlndXJhdGlvbi5SZWFkV3JpdGUuQWxsIERldmljZU1hbmFnZW1lbnRNYW5hZ2VkRGV2aWNlcy5SZWFkV3JpdGUuQWxsIERldmljZU1hbmFnZW1lbnRSQkFDLlJlYWQuQWxsIERpcmVjdG9yeS5BY2Nlc3NBc1VzZXIuQWxsIERpcmVjdG9yeS5SZWFkLkFsbCBEaXJlY3RvcnkuUmVhZFdyaXRlLkFsbCBEb21haW4uUmVhZFdyaXRlLkFsbCBHcm91cC5SZWFkLkFsbCBHcm91cC5SZWFkV3JpdGUuQWxsIEdyb3VwTWVtYmVyLlJlYWRXcml0ZS5BbGwgb3BlbmlkIE9yZ2FuaXphdGlvbi5SZWFkLkFsbCBQb2xpY3kuUmVhZC5BbGwgUG9saWN5LlJlYWQuQ29uZGl0aW9uYWxBY2Nlc3MgUG9saWN5LlJlYWRXcml0ZS5BdXRoZW50aWNhdGlvbk1ldGhvZCBQb2xpY3kuUmVhZFdyaXRlLkNvbmRpdGlvbmFsQWNjZXNzIHByb2ZpbGUgUmVwb3J0cy5SZWFkLkFsbCBSb2xlTWFuYWdlbWVudC5SZWFkV3JpdGUuRGlyZWN0b3J5IFNlY3VyaXR5RXZlbnRzLlJlYWRXcml0ZS5BbGwgU2l0ZXMuRnVsbENvbnRyb2wuQWxsIFNpdGVzLlJlYWQuQWxsIFVzZXIuRGVsZXRlUmVzdG9yZS5BbGwgVXNlci5SZWFkIFVzZXIuUmVhZC5BbGwgVXNlci5SZWFkV3JpdGUuQWxsIFVzZXJBdXRoZW50aWNhdGlvbk1ldGhvZC5SZWFkLkFsbCBVc2VyQXV0aGVudGljYXRpb25NZXRob2QuUmVhZFdyaXRlIFVzZXJBdXRoZW50aWNhdGlvbk1ldGhvZC5SZWFkV3JpdGUuQWxsIFVzZXItT25QcmVtaXNlc1N5bmNCZWhhdmlvci5SZWFkV3JpdGUuQWxsIGVtYWlsIiwic2lkIjoiMDA1ZjY1ZmEtNTc0Yi05NmQ3LWQyY2QtZDZmMDFjNDFlMTliIiwic2lnbmluX3N0YXRlIjpbImlua25vd25udHdrIiwia21zaSJdLCJzdWIiOiJEUlVScVJpWHhZNzVXSWNVbEQ2YzlDVlM1VDdFTktaT3ZVQlhRQ2c3eGRNIiwidGVuYW50X3JlZ2lvbl9zY29wZSI6IkVVIiwidGlkIjoiMmJkMTZjOWItN2UyMS00Mjc0LTljMDYtNzkxOWY3NjQ3YmJiIiwidW5pcXVlX25hbWUiOiJmcG9tYUBwZS5kcHdvcmxkLmNvbSIsInVwbiI6ImZwb21hQHBlLmRwd29ybGQuY29tIiwidXRpIjoiRllxcDdPQjVYVU9PNl9vbFFLZ3pBQSIsInZlciI6IjEuMCIsIndpZHMiOlsiYjc5ZmJmNGQtM2VmOS00Njg5LTgxNDMtNzZiMTk0ZTg1NTA5Il0sInhtc19hY2QiOjE1NjYzMjAxODMsInhtc19hY3RfZmN0IjoiNyAzIiwieG1zX2Z0ZCI6ImtRNU1yWVQzTHZFMG5PNFVpb1BoMEJ0YUltUTJTY2gtcDZiS0IyaEt3VWtCWlhWeWIzQmxibTl5ZEdndFpITnRjdyIsInhtc19pZHJlbCI6IjEgMjAiLCJ4bXNfcGZ0ZXhwIjoxNzgyNTIwNDcxLCJ4bXNfc3QiOnsic3ViIjoieXVlck5sckJEeWYtNE5mZFNnZUp3YklJeW83dUl4OWU3X3BMdXRjUGJyWSJ9LCJ4bXNfc3ViX2ZjdCI6IjMgNCIsInhtc190Y2R0IjoxMzg2MTcwNDc3LCJ4bXNfdG50X2ZjdCI6IjMgMiJ9.Vns-UTYPf3z6le21APCIO44FpD83SuagKJ6MdIJXwud7gBQ-cHhvAKaMrSlGfa0LWOlIp4ZqfjgR3ZkzH3V8s0-E0Jes46D9Qpz5GEl6zBiyXYToNNz7lUBmIwuN5DUb4AQ7cw6p2AKQXeCieHM_bDoHOfCfkcUX7U1Q2FQHHDi6qmgrDSHIzkF_rg33-Bugk6WjRX62ca-kqNW6TJbgSKKd4T75F67-qY3gR4DcdwlV-VY0WdV-NgW_ZugYvdFQHxztuMUkqO-WGPsiGX5iWOJZj72Hf88zL8UKa95UfUOH170b6IJRTO4fPSlrJoQJbxKHIi7dOkCQEb__S8qHMA\",\n    \"refresh_token\": \"1.AXMAm2zRKyF-dEKcBnkZ92R7u-wu2BRLIC9Mt-gpanDatn4AALdzAA.BQABAwEAAAADAOz_BQD0_0V2b1N0c0FydGlmYWN0cwIAAAAAAEXb3DjFGPlE5P7OSgD4AlkTrxY1g_rnhHNgFrME-C9G98BkajuAOLSOCQr0efmAVqJu8te5rJO7nlAeItyjomDOTCLRsqy6CwL-m4M_ekHW_GBcdNM6N85E0hAY9261NjsqsJNtOlDk6oGMTBUDOsC_uOTAVRkDjU67w6v5wdxW07UrXlaNo5eR6z0e3hJ8-C7ukNncOP077uop9aZtbbag9cLLKW9VCRemWluum0rs0j6nFg5Ne4kPbrkF5_-skTtKIUSz-o-a_6OhxcGXJdQcGd-iVok8ffqDrtupEx7J1xh7V9OIbmY6g7KKBUsTz0UgZjWSRnZWmHgVu1R96lmCblQQyUSfy0q24JPa2Oq7tnp2Yf4n93-SAsnP9E9qCgEXS1eeXmLVpaDwsvFP_fnn15OJ6YNc5A8iWgeAoDUBjkgomW3X1sLtfRv84Cem8P7xtszZYoQzFh6aaLjciNva9pxm2mmdKxt9I9UmVbYQH3vQY6lBZ-WG-DQnq3TQcf9Xm6J5H3Hzy5Wr2bJBZ4OK3WuT5wcFs6pvMf-eBVE0IPWfmYK61LlviY6uc_ePHtpA0T6PVdUAGkiEBTkUqMznOjNTXQP-x8T_7UhoVMGq3EO-OIV02JGUKhhgARQNpCeV3h-7yawN8UgzpUtkQAM1jhwXm3cQT3VzbeAJ04lO-ZYWLWTcOx0aLomIp3aoQVG1iPBSltDLZVjliRCNWCGtpO59UaFirGFvrveSlju5XtFzmCrqxrOXtSK00ngRBg_n4YgvCpMozxiv5DCa4Xo5fywnXPCR7F7Aue7cfkqjisnvg8Kw6wmFVbEI3qcUjRD9if8cJZFMgMPueVUo_2ncMi19nUvT94FaByMjWclA6h_YFrYkwxQ-xxCnaAtgwVsg3u8zMf_n-TGcBGaEwvOhWiwK7HRMM86luSNpHQBz-njbQAi7vnG7Ie5yp_pQPLYX7H0gd905m2VX6n-d_Kupu7ihHmqrFPZwUyX75wqFpQuAZwYHM88LaGA-8mFmxMz-7e2KIMk6xATzFCvolI3-n15UrNb-aWyCKuMp9mPjvqzPMpcHH0XJnQBLqIPWIVxznwI_utj9S4JO36muAFLLy56u2t6HkRJLLNSS8qBc5s4iJCsKn-W9bgA_PyHkIfMdlYG1vOlGNyfklAs3AD94_VzZ4uI4B2E9mlaVg6FYg9svYsDfzhwc6CBYGUYoyftX0asfyUbmXRxR1GEy_P5YnSpbINka3BtJ32cDcCVk7vf2j6dfHy56XH4bT_NNjJz30DDDpJfJG2b0JsLNLGkNDagpuZeR316_b7DFAjVdJK_SrnigGV3o8iEDqDWhN8aD6yGzehv-BmNsVxzeJcK2ptm1pzhTBqrgV-7px0q2vRHm6EXKI3WBUNPqdy4ez-qbrqshuWYvZN9t6wiSSFndsVR7E-v4o826OConvcW8uk21GV3bKVgtFnkumFVjUyWzK30TOM6iaD9ClJyzee4GemwAX33q7FI2wyh3kpJlAjBdQxM9iiG3PHJfG0fkNKfkuaS6USoBfK-Pi-PEYRORWUyCxQ\",\n    \"id_token\": \"eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsImtpZCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSJ9.eyJhdWQiOiIxNGQ4MmVlYy0yMDRiLTRjMmYtYjdlOC0yOTZhNzBkYWI2N2UiLCJpc3MiOiJodHRwczovL2xvZ2luLm1pY3Jvc29mdG9ubGluZS5jb20vMmJkMTZjOWItN2UyMS00Mjc0LTljMDYtNzkxOWY3NjQ3YmJiL3YyLjAiLCJpYXQiOjE3ODI0Mjg0MzMsIm5iZiI6MTc4MjQyODQzMywiZXhwIjoxNzgyNDMyMzMzLCJuYW1lIjoiRnJheSBQb21hIiwibm9uY2UiOiI0M2E0NTRhMmRmM2ZmMjgwZjg0YzBiMTE4N2Q5YjUzZDY3M2NiZWVkNGU3NGE0ZDc5NGI4YTAxMmFkMjYxYTQ2Iiwib2lkIjoiOWQyOGYwZGUtN2NmMS00MTc3LWIwNDAtNjY4ZmFkZTRjOWQ0IiwicHJlZmVycmVkX3VzZXJuYW1lIjoiZnBvbWFAcGUuZHB3b3JsZC5jb20iLCJyaCI6IjEuQVhNQW0yelJLeUYtZEVLY0Jua1o5MlI3dS13dTJCUkxJQzlNdC1ncGFuRGF0bjRBQUxkekFBLiIsInNpZCI6IjAwNWY2NWZhLTU3NGItOTZkNy1kMmNkLWQ2ZjAxYzQxZTE5YiIsInN1YiI6Inl1ZXJObHJCRHlmLTROZmRTZ2VKd2JJSXlvN3VJeDllN19wTHV0Y1BiclkiLCJ0aWQiOiIyYmQxNmM5Yi03ZTIxLTQyNzQtOWMwNi03OTE5Zjc2NDdiYmIiLCJ1dGkiOiJGWXFwN09CNVhVT082X29sUUtnekFBIiwidmVyIjoiMi4wIn0.jPZ5eQzoXA2DYItMVr2Pf2gqcYuDTsx4K4oSZ7zmPM2a9JHvaA7FFNgcY4rgY9OBzjqu2ybcbgy3jxZ7SHwBalbAwgwslPQi4IScgaqfrD1WnSHxXETFvuNVnL7u5bRMwqra8qC5XyfvP8_RoghaCodJKOBXcRm3EhvzoRF4s610QY7bEPhW3W4kqeBKr4zxpX8rm0URKoWRbTYSXtMRmrIP1-yDMyHmPt3JU3_a44LHE1EqvaayquFNxpx4mHm53I0RrI7rlzN7xjrwD5hX_pLBhaZQu1cVC_CfiJXyJYth4I2iv6uXEReJWI6kaXnWL07DL9g1vLDqTE2D24-AyA\"\n}"
+        },
+        {
+          "name": "prueba_refresh_token_2",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "client_id",
+                  "value": "14d82eec-204b-4c2f-b7e8-296a70dab67e",
+                  "type": "text",
+                  "uuid": "0cbd2d4f-049d-492a-bf77-9fc58cdd8347"
+                },
+                {
+                  "key": "grant_type",
+                  "value": "refresh_token",
+                  "type": "text",
+                  "uuid": "01d2cbca-40a3-4985-8980-785f2eef108b"
+                },
+                {
+                  "key": "scope",
+                  "value": "https://graph.microsoft.com/.default",
+                  "type": "text",
+                  "uuid": "bd2f407a-77b2-4648-b8d1-827f48fa9342"
+                },
+                {
+                  "key": "refresh_token",
+                  "value": "{{refreshtoken}}",
+                  "type": "text",
+                  "uuid": "863130d4-3f8a-4fd3-9a1f-be97f9965396"
+                }
+              ]
+            },
+            "url": {
+              "raw": "https://login.microsoftonline.com/dpworld.onmicrosoft.com/oauth2/v2.0/token",
+              "protocol": "https",
+              "host": [
+                "login",
+                "microsoftonline",
+                "com"
+              ],
+              "path": [
+                "dpworld.onmicrosoft.com",
+                "oauth2",
+                "v2.0",
+                "token"
+              ]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": "Text",
+          "header": [
+            {
+              "key": "Cache-Control",
+              "value": "no-store, no-cache"
+            },
+            {
+              "key": "Pragma",
+              "value": "no-cache"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            },
+            {
+              "key": "Expires",
+              "value": "-1"
+            },
+            {
+              "key": "Strict-Transport-Security",
+              "value": "max-age=31536000; includeSubDomains"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "x-ms-clientdata",
+              "value": "e|||microsoftonline.com|none"
+            },
+            {
+              "key": "P3P",
+              "value": "CP=\"DSP CUR OTPi IND OTRi ONL FIN\""
+            },
+            {
+              "key": "x-ms-request-id",
+              "value": "b0d5d6c2-545d-4f55-8eef-4406ea290c00"
+            },
+            {
+              "key": "x-ms-ests-server",
+              "value": "2.1.24800.5 - WEULR1 ProdSlices"
+            },
+            {
+              "key": "x-ms-srs",
+              "value": "1.P"
+            },
+            {
+              "key": "Content-Security-Policy-Report-Only",
+              "value": "object-src 'none'; base-uri 'self'; script-src 'self' 'nonce-FYmNzvkonM9x3cXVGC6cCg' 'unsafe-inline' 'unsafe-eval' https://*.msauth.net https://*.msftauth.net https://*.msftauthimages.net https://*.msauthimages.net https://*.msidentity.com https://*.microsoftonline-p.com https://*.microsoftazuread-sso.com https://*.azureedge.net https://*.outlook.com https://*.office.com https://*.office365.com https://*.microsoft.com https://*.bing.com 'report-sample'; report-uri https://csp.microsoft.com/report/ESTS-UX-All"
+            },
+            {
+              "key": "X-XSS-Protection",
+              "value": "0"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "fpc=At6iY9uVxIpElm6DojqhvB26kH7qAQAAAMtL5uEOAAAA; expires=Wed, 12-Aug-2026 03:00:28 GMT; path=/; secure; HttpOnly; SameSite=None"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "x-ms-gateway-slice=estsfd; path=/; secure; samesite=none; httponly"
+            },
+            {
+              "key": "Date",
+              "value": "Mon, 13 Jul 2026 03:00:27 GMT"
+            },
+            {
+              "key": "Content-Length",
+              "value": "9429"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"token_type\": \"Bearer\",\n    \"scope\": \"openid profile email https://graph.microsoft.com/Application.Read.All https://graph.microsoft.com/Application.ReadWrite.All https://graph.microsoft.com/AppRoleAssignment.ReadWrite.All https://graph.microsoft.com/AuditLog.Read.All https://graph.microsoft.com/Contacts.ReadWrite https://graph.microsoft.com/DelegatedAdminRelationship.Read.All https://graph.microsoft.com/DelegatedPermissionGrant.ReadWrite.All https://graph.microsoft.com/Device.ReadWrite.All https://graph.microsoft.com/DeviceManagementApps.Read.All https://graph.microsoft.com/DeviceManagementApps.ReadWrite.All https://graph.microsoft.com/DeviceManagementConfiguration.ReadWrite.All https://graph.microsoft.com/DeviceManagementManagedDevices.ReadWrite.All https://graph.microsoft.com/DeviceManagementRBAC.Read.All https://graph.microsoft.com/DeviceManagementServiceConfig.ReadWrite.All https://graph.microsoft.com/Directory.AccessAsUser.All https://graph.microsoft.com/Directory.Read.All https://graph.microsoft.com/Directory.ReadWrite.All https://graph.microsoft.com/Domain.ReadWrite.All https://graph.microsoft.com/Group.Read.All https://graph.microsoft.com/Group.ReadWrite.All https://graph.microsoft.com/GroupMember.ReadWrite.All https://graph.microsoft.com/LicenseAssignment.ReadWrite.All https://graph.microsoft.com/Organization.Read.All https://graph.microsoft.com/Policy.Read.All https://graph.microsoft.com/Policy.Read.ConditionalAccess https://graph.microsoft.com/Policy.ReadWrite.AuthenticationMethod https://graph.microsoft.com/Policy.ReadWrite.ConditionalAccess https://graph.microsoft.com/Reports.Read.All https://graph.microsoft.com/RoleManagement.ReadWrite.Directory https://graph.microsoft.com/SecurityEvents.ReadWrite.All https://graph.microsoft.com/Sites.FullControl.All https://graph.microsoft.com/Sites.Read.All https://graph.microsoft.com/User.DeleteRestore.All https://graph.microsoft.com/User.Read https://graph.microsoft.com/User.Read.All https://graph.microsoft.com/User.ReadWrite.All https://graph.microsoft.com/UserAuthenticationMethod.Read.All https://graph.microsoft.com/UserAuthenticationMethod.ReadWrite https://graph.microsoft.com/UserAuthenticationMethod.ReadWrite.All https://graph.microsoft.com/User-OnPremisesSyncBehavior.ReadWrite.All https://graph.microsoft.com/.default\",\n    \"expires_in\": 3979,\n    \"ext_expires_in\": 3979,\n    \"access_token\": \"eyJ0eXAiOiJKV1QiLCJub25jZSI6IjNkSkxXRnBCSDYwMS04NThRZmttRFdOakc2cWZCYnNiN2h6NlA1OFR2UHciLCJhbGciOiJSUzI1NiIsIng1dCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSIsImtpZCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSJ9.eyJhdWQiOiJodHRwczovL2dyYXBoLm1pY3Jvc29mdC5jb20iLCJpc3MiOiJodHRwczovL3N0cy53aW5kb3dzLm5ldC8yYmQxNmM5Yi03ZTIxLTQyNzQtOWMwNi03OTE5Zjc2NDdiYmIvIiwiaWF0IjoxNzgzOTExMzI4LCJuYmYiOjE3ODM5MTEzMjgsImV4cCI6MTc4MzkxNTYwOCwiYWNjdCI6MCwiYWNyIjoiMSIsImFjcnMiOlsicDEiLCJwZmRyIl0sImFpbyI6IkFYUUFpLzhjQUFBQWN5Q1RwSEpDeGhNeGNUZVlhWWFVMWVvdDBQd3Z3eUhCRjd3ZWNPMVc3Z0dCTjFCUFFSeTRTb0NkQ1NBMmdQUkVHNW5kMU9HcCtDUnE4WDAydVAxNmhmZnZMdXgrdG8vekMzVy84cDFmeVZINjkrcGlsc3c1cnVSUmV0Q2JnTTZ1eG9Ia01US3VsTFJRZWFZVDVtQWpFdz09IiwiYW1yIjpbInB3ZCIsInJzYSIsIm1mYSJdLCJhcHBfZGlzcGxheW5hbWUiOiJNaWNyb3NvZnQgR3JhcGggQ29tbWFuZCBMaW5lIFRvb2xzIiwiYXBwaWQiOiIxNGQ4MmVlYy0yMDRiLTRjMmYtYjdlOC0yOTZhNzBkYWI2N2UiLCJhcHBpZGFjciI6IjAiLCJkZXZpY2VpZCI6ImI3NDVhOGU3LWFmMGItNDMwNC04N2NjLTgzMDIzNGM2MGFiYSIsImZhbWlseV9uYW1lIjoiUG9tYSIsImdpdmVuX25hbWUiOiJGcmF5IiwiaWR0eXAiOiJ1c2VyIiwiaXBhZGRyIjoiMjgwMDoyMDA6ZTIwMDpiYzY6NWRlMzphODRkOmU0M2E6MTcyNSIsIm5hbWUiOiJGcmF5IFBvbWEiLCJvaWQiOiI5ZDI4ZjBkZS03Y2YxLTQxNzctYjA0MC02NjhmYWRlNGM5ZDQiLCJvbnByZW1fc2lkIjoiUy0xLTUtMjEtMjM3OTQ3NjExOC0zODkxMzEyMzIxLTM3MDQwODExMTktMzkwNzYiLCJwbGF0ZiI6IjMiLCJwdWlkIjoiMTAwMzIwMDQxQjEyNTcwOSIsInJoIjoiMS5BWE1BbTJ6Ukt5Ri1kRUtjQm5rWjkyUjd1d01BQUFBQUFBQUF3QUFBQUFBQUFBQUFBTGR6QUEuIiwic2NwIjoiQXBwbGljYXRpb24uUmVhZC5BbGwgQXBwbGljYXRpb24uUmVhZFdyaXRlLkFsbCBBcHBSb2xlQXNzaWdubWVudC5SZWFkV3JpdGUuQWxsIEF1ZGl0TG9nLlJlYWQuQWxsIENvbnRhY3RzLlJlYWRXcml0ZSBEZWxlZ2F0ZWRBZG1pblJlbGF0aW9uc2hpcC5SZWFkLkFsbCBEZWxlZ2F0ZWRQZXJtaXNzaW9uR3JhbnQuUmVhZFdyaXRlLkFsbCBEZXZpY2UuUmVhZFdyaXRlLkFsbCBEZXZpY2VNYW5hZ2VtZW50QXBwcy5SZWFkLkFsbCBEZXZpY2VNYW5hZ2VtZW50QXBwcy5SZWFkV3JpdGUuQWxsIERldmljZU1hbmFnZW1lbnRDb25maWd1cmF0aW9uLlJlYWRXcml0ZS5BbGwgRGV2aWNlTWFuYWdlbWVudE1hbmFnZWREZXZpY2VzLlJlYWRXcml0ZS5BbGwgRGV2aWNlTWFuYWdlbWVudFJCQUMuUmVhZC5BbGwgRGV2aWNlTWFuYWdlbWVudFNlcnZpY2VDb25maWcuUmVhZFdyaXRlLkFsbCBEaXJlY3RvcnkuQWNjZXNzQXNVc2VyLkFsbCBEaXJlY3RvcnkuUmVhZC5BbGwgRGlyZWN0b3J5LlJlYWRXcml0ZS5BbGwgRG9tYWluLlJlYWRXcml0ZS5BbGwgR3JvdXAuUmVhZC5BbGwgR3JvdXAuUmVhZFdyaXRlLkFsbCBHcm91cE1lbWJlci5SZWFkV3JpdGUuQWxsIExpY2Vuc2VBc3NpZ25tZW50LlJlYWRXcml0ZS5BbGwgb3BlbmlkIE9yZ2FuaXphdGlvbi5SZWFkLkFsbCBQb2xpY3kuUmVhZC5BbGwgUG9saWN5LlJlYWQuQ29uZGl0aW9uYWxBY2Nlc3MgUG9saWN5LlJlYWRXcml0ZS5BdXRoZW50aWNhdGlvbk1ldGhvZCBQb2xpY3kuUmVhZFdyaXRlLkNvbmRpdGlvbmFsQWNjZXNzIHByb2ZpbGUgUmVwb3J0cy5SZWFkLkFsbCBSb2xlTWFuYWdlbWVudC5SZWFkV3JpdGUuRGlyZWN0b3J5IFNlY3VyaXR5RXZlbnRzLlJlYWRXcml0ZS5BbGwgU2l0ZXMuRnVsbENvbnRyb2wuQWxsIFNpdGVzLlJlYWQuQWxsIFVzZXIuRGVsZXRlUmVzdG9yZS5BbGwgVXNlci5SZWFkIFVzZXIuUmVhZC5BbGwgVXNlci5SZWFkV3JpdGUuQWxsIFVzZXJBdXRoZW50aWNhdGlvbk1ldGhvZC5SZWFkLkFsbCBVc2VyQXV0aGVudGljYXRpb25NZXRob2QuUmVhZFdyaXRlIFVzZXJBdXRoZW50aWNhdGlvbk1ldGhvZC5SZWFkV3JpdGUuQWxsIFVzZXItT25QcmVtaXNlc1N5bmNCZWhhdmlvci5SZWFkV3JpdGUuQWxsIGVtYWlsIiwic2lkIjoiMDA1ZjY1ZmEtNTc0Yi05NmQ3LWQyY2QtZDZmMDFjNDFlMTliIiwic2lnbmluX3N0YXRlIjpbImttc2kiXSwic3ViIjoiRFJVUnFSaVh4WTc1V0ljVWxENmM5Q1ZTNVQ3RU5LWk92VUJYUUNnN3hkTSIsInRlbmFudF9yZWdpb25fc2NvcGUiOiJFVSIsInRpZCI6IjJiZDE2YzliLTdlMjEtNDI3NC05YzA2LTc5MTlmNzY0N2JiYiIsInVuaXF1ZV9uYW1lIjoiZnBvbWFAcGUuZHB3b3JsZC5jb20iLCJ1cG4iOiJmcG9tYUBwZS5kcHdvcmxkLmNvbSIsInV0aSI6Ind0YlZzRjFVVlUtTzcwUUc2aWtNQUEiLCJ2ZXIiOiIxLjAiLCJ3aWRzIjpbImI3OWZiZjRkLTNlZjktNDY4OS04MTQzLTc2YjE5NGU4NTUwOSJdLCJ4bXNfYWNkIjoxNTY2MzIwMTgzLCJ4bXNfYWN0X2ZjdCI6IjMgNyIsInhtc19mdGQiOiJJcjFQb0lpVG91Wklla19TNUE0R2FYRWx0emJNTlpHSXlBbjVfNld5Vm5jQlpYVnliM0JsZDJWemRDMWtjMjF6IiwieG1zX2lkcmVsIjoiMSAyNiIsInhtc19wZnRleHAiOjE3ODQwMDIwMDgsInhtc19zdCI6eyJzdWIiOiJ5dWVyTmxyQkR5Zi00TmZkU2dlSndiSUl5bzd1SXg5ZTdfcEx1dGNQYnJZIn0sInhtc19zdWJfZmN0IjoiMyA2IiwieG1zX3RjZHQiOjEzODYxNzA0NzcsInhtc190bnRfZmN0IjoiMyAxMiJ9.C4SnxlHU93wAqrkh3KACfVAl61Gy1f8AU3iJNcjVVubvzGvbIXfd3cPGjjPDY_neLAJaFXjVh3jtj7dWL0XcWncSUohfj0YzKw2tAoLtIIR7JxxATSMWeShMTzKVtsQj1rvnqoQSnNyW7hEuHPcpYpLolJE9RCpwXj6O1rfHl8O_2qzsW_G8Q_gjcsqOW6-VlgcZIXqpW6fIfuBdpvXEsIM3Q5VEmpXGQhKFgag3AdjKPXOxbTICamCcWHJgjPgOR0Z-pwOcpyQf_7dVkmmBMDKCUk73GNLcRbVrjhW44fT6-q05DKvNlKybUlV7Pq5e927rOAiOBUmEmVrQfSptLg\",\n    \"refresh_token\": \"1.AXMAm2zRKyF-dEKcBnkZ92R7u-wu2BRLIC9Mt-gpanDatn4AALdzAA.BQABAwEAAAADAOz_BQD0_0V2b1N0c0FydGlmYWN0cwIAAAAAANaSWzHfrnzrKN8J0yde88d7diRBhhC5qv5UNcIaIOd2Bw79zOOjDLodlycpsdPJtY-9s6-EJRKH1Kcx-JZcbyuKA0lsas15zdIamRwzzomr96LhFHyxxn3XNg62m5d6lEX4XqA_ZnKWAffDqSgXZU6lfMDOxkBJwG3NlWg6AOJPpNU0-5vmUX8N5QivBDoYyITck8-p-wEt_CSJ2K4MczY8PiVIoZNtqvBzVZRfgczxgkL6MzqY-W4Vklec5v7n2FDgZ5sm9f2R7zw7mmFhKTAsRDJ42yCOsbFPC_BPU1nK61Ml9OMA1TIvzMGYXSrl8LLLAxYykqZ8j3ceV5QosV2GCPEGQlMwycPIxcTXF62rB0luBnDStbiR85vNyhSCM79butYcMwn6M8bgATT00z3uWsg-1q9cbUYPK7B54S98uU7jK4ZDWYTId9gjKmdZUjiNgTqQlpP24GaiZlBH9UC93PfDgS5GBt29k24hgiYgphbR1O5VhYnEOy9HNMc_OTZRecSzCBf2uIWtMQWpWexOCDVZHP6_6F40R6eL1JOOLIHF0VZxj_RwH3_n7WvnHDW9oFioWPKICFh9PbNAIO9ovrgNrRIZvCD0Q1sqMfrv3TAWBOZA9ZaPhzOBolVMAHWTA9V3z37yhdLE1_nn8-iBfkZlui7o1EvFORYCMkSFi4nGp6ZdieouZ4mfLYu9u57NvZuZcjbS9pMbOOP9IdR9uhkJOWBcIIjURcJjmCGvJxiGnMuiXPWwkJg8TKbQoA5JGcgPu6-P-Fanb0VVpnyy0iOFOLQwwFrdBa2QK2qWHtckh9tyf39Rs3Z3lALqnqxC7kT3PMU90iUq4yEtdlJdBxb7QgEi579bQxx61qLO8MlzJvfFEkAtHUyyVxGZhMGIMRHMQQhOkF_35uT55VvICNJLbfa4xRcXOeF8dtC92MBEJlZXyE7pIx827VQUioOTazZGIuOgdrtYyWNT0sjucArrWiwN1ori42Vudi-AzkHsf_UBIL0SlOMglDhxnHCm7wPVQWkYVP02OuP2hhbdyip6_rNKvIYFOSFnSm0oh6ARk6r4FOZED0V7DSIcRKv03L4cwJk4sOa23CH7UfEIQV3Pq_7Bbv7_axT8sxBh_r4HHRldb809Ql5viIr9lohHvfw7GFFKQTFZ2Rk-pGu3bJGcOksB8zBM9kkgCBuEBzwrGp6K33Pdqj19cNrIPgNHcj_EY8ZQTil0zt-JUUAqSlCi4v_OaBGAATXGqGaOhAaGtCPusw1WnXGIXi_oLCQ7yXqUpxctmmYWB075Qqte4m97vp2oTfL5xedI6g2uUmJiZHHFbNA3BspFx2-ve1eSZSMiX5G1D_TUcjhegd0Y8DOUlmh-eJedY_KY-fJuw2tBLoRrE8Oz7M_3TGuOcrxScQppwOWZRWP-9kKzXHvlHxL59nAj7Ke-h17Tarrs0Op1Eo5FlrXuXD3xdspZSudU7bn8gwlQsaFHETTIC2JabkFEIRWLCf2JB2w7B6gZYoXgnXH231PA70j4_RYaU0l_PS6fBaGkdX8LvK0kYOfGyZLQSOHfiTXBm3ky\",\n    \"id_token\": \"eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiIsImtpZCI6ImFGa21LVkZjLTRXVjZzWENCdk5aa1hJNTA1WSJ9.eyJhdWQiOiIxNGQ4MmVlYy0yMDRiLTRjMmYtYjdlOC0yOTZhNzBkYWI2N2UiLCJpc3MiOiJodHRwczovL2xvZ2luLm1pY3Jvc29mdG9ubGluZS5jb20vMmJkMTZjOWItN2UyMS00Mjc0LTljMDYtNzkxOWY3NjQ3YmJiL3YyLjAiLCJpYXQiOjE3ODM5MTEzMjgsIm5iZiI6MTc4MzkxMTMyOCwiZXhwIjoxNzgzOTE1MjI4LCJuYW1lIjoiRnJheSBQb21hIiwibm9uY2UiOiI0M2E0NTRhMmRmM2ZmMjgwZjg0YzBiMTE4N2Q5YjUzZDY3M2NiZWVkNGU3NGE0ZDc5NGI4YTAxMmFkMjYxYTQ2Iiwib2lkIjoiOWQyOGYwZGUtN2NmMS00MTc3LWIwNDAtNjY4ZmFkZTRjOWQ0IiwicHJlZmVycmVkX3VzZXJuYW1lIjoiZnBvbWFAcGUuZHB3b3JsZC5jb20iLCJyaCI6IjEuQVhNQW0yelJLeUYtZEVLY0Jua1o5MlI3dS13dTJCUkxJQzlNdC1ncGFuRGF0bjRBQUxkekFBLiIsInNpZCI6IjAwNWY2NWZhLTU3NGItOTZkNy1kMmNkLWQ2ZjAxYzQxZTE5YiIsInN1YiI6Inl1ZXJObHJCRHlmLTROZmRTZ2VKd2JJSXlvN3VJeDllN19wTHV0Y1BiclkiLCJ0aWQiOiIyYmQxNmM5Yi03ZTIxLTQyNzQtOWMwNi03OTE5Zjc2NDdiYmIiLCJ1dGkiOiJ3dGJWc0YxVVZVLU83MFFHNmlrTUFBIiwidmVyIjoiMi4wIn0.RbRPI2Dsx1t5jaXnJ-eWahzTv-mQo-D-HRJw350I9pGIDB8EmxqFiefP6QXHB9XFLi7ZD0mBdVWUVWvL1mZ-RCUz0XBHT5ASexmqO1GEPMkmRq1obE4mMBuS2gCY8akaiEV9-Nq0ttb1YDH1VZ29jb0vux5R-9TiRCJIhGai-HwAZK1tkJDvVY6jurpgWMEb9Ie5qeJtTqEYKId3rmzoM4_oGykXNxYCFzObVPHCNAWb1PWMLwoti3XpnAnQEIMM3Mavh_HuJHKbphR0SFPqetZHKeBLLclRPMITBX3dbVU6_CcOllq1YEtBiH--OEtJ-wDVazrnKrnLiWKqrXfJaA\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "Enviar correo",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{graph_token_email}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"message\": {\r\n    \"subject\": \"Nueva prueba de correo desde Postman\",\r\n    \"body\": {\r\n      \"contentType\": \"Text\",\r\n      \"content\": \"Hola beba,\\n\\nEste es un correo de prueba enviado utilizando la API de Microsoft Graph mediante Postman.\\n\\nSaludos.\"\r\n    },\r\n    \"toRecipients\": [\r\n      {\r\n        \"emailAddress\": {\r\n          \"address\": \"Bryan.Barba@dpworld.com\"\r\n        }\r\n      }\r\n    ]\r\n  },\r\n  \"saveToSentItems\": \"true\"\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/me/sendMail",
+          "protocol": "https",
+          "host": [
+            "graph",
+            "microsoft",
+            "com"
+          ],
+          "path": [
+            "v1.0",
+            "me",
+            "sendMail"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Listar items de sharepoint",
+      "protocolProfileBehavior": {
+        "disableBodyPruning": true
+      },
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{graph_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/sites/dpworld.sharepoint.com,abd7b511-a18b-46ec-83c4-abc12b8dad9a,d9cae10e-a935-474b-b79d-c5fa23c32de1/lists/6dea9127-f4fc-413a-8856-a3db36c95521/items?expand=fields",
+          "protocol": "https",
+          "host": [
+            "graph",
+            "microsoft",
+            "com"
+          ],
+          "path": [
+            "v1.0",
+            "sites",
+            "dpworld.sharepoint.com,abd7b511-a18b-46ec-83c4-abc12b8dad9a,d9cae10e-a935-474b-b79d-c5fa23c32de1",
+            "lists",
+            "6dea9127-f4fc-413a-8856-a3db36c95521",
+            "items"
+          ],
+          "query": [
+            {
+              "key": "expand",
+              "value": "fields"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Listar un item de sharepoint",
+      "protocolProfileBehavior": {
+        "disableBodyPruning": true
+      },
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{graph_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/sites/dpworld.sharepoint.com,abd7b511-a18b-46ec-83c4-abc12b8dad9a,d9cae10e-a935-474b-b79d-c5fa23c32de1/lists/6dea9127-f4fc-413a-8856-a3db36c95521/items?expand=fields",
+          "protocol": "https",
+          "host": [
+            "graph",
+            "microsoft",
+            "com"
+          ],
+          "path": [
+            "v1.0",
+            "sites",
+            "dpworld.sharepoint.com,abd7b511-a18b-46ec-83c4-abc12b8dad9a,d9cae10e-a935-474b-b79d-c5fa23c32de1",
+            "lists",
+            "6dea9127-f4fc-413a-8856-a3db36c95521",
+            "items"
+          ],
+          "query": [
+            {
+              "key": "expand",
+              "value": "fields"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Listar items de sharepoint paginacion",
+      "protocolProfileBehavior": {
+        "disableBodyPruning": true
+      },
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{graph_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n  \"fields\": {\r\n    \"Title\": \"Nombre de mi nuevo elemento\",\r\n    \"Solicitante\": \"Fray Poma Riveros\",\r\n    \"Importe\": 125\r\n  }\r\n}\r\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/sites/dpworld.sharepoint.com,abd7b511-a18b-46ec-83c4-abc12b8dad9a,d9cae10e-a935-474b-b79d-c5fa23c32de1/lists/6dea9127-f4fc-413a-8856-a3db36c95521/items?expand=fields&$skiptoken=UGFnZWQ9VFJVRSZwX1NvcnRCZWhhdmlvcj0wJnBfSUQ9NTE0",
+          "protocol": "https",
+          "host": [
+            "graph",
+            "microsoft",
+            "com"
+          ],
+          "path": [
+            "v1.0",
+            "sites",
+            "dpworld.sharepoint.com,abd7b511-a18b-46ec-83c4-abc12b8dad9a,d9cae10e-a935-474b-b79d-c5fa23c32de1",
+            "lists",
+            "6dea9127-f4fc-413a-8856-a3db36c95521",
+            "items"
+          ],
+          "query": [
+            {
+              "key": "expand",
+              "value": "fields"
+            },
+            {
+              "key": "$skiptoken",
+              "value": "UGFnZWQ9VFJVRSZwX1NvcnRCZWhhdmlvcj0wJnBfSUQ9NTE0"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Obtener fila del integral del cubo",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{graph_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\r\n    \"lookupValue\": \"EBKG15351355\",\r\n    \"lookupArray\": {\r\n        \"address\": \"Expo!O:O\"\r\n    },\r\n    \"matchType\": 0\r\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/drives/{{drive_id}}/items/{{item_id}}/workbook/functions/match",
+          "protocol": "https",
+          "host": [
+            "graph",
+            "microsoft",
+            "com"
+          ],
+          "path": [
+            "v1.0",
+            "drives",
+            "{{drive_id}}",
+            "items",
+            "{{item_id}}",
+            "workbook",
+            "functions",
+            "match"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Obtener integral de la fila del cubo",
+      "request": {
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{graph_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "https://graph.microsoft.com/v1.0/drives/{{drive_id}}/items/{{item_id}}/workbook/worksheets/Expo/range(address='C40178')",
+          "protocol": "https",
+          "host": [
+            "graph",
+            "microsoft",
+            "com"
+          ],
+          "path": [
+            "v1.0",
+            "drives",
+            "{{drive_id}}",
+            "items",
+            "{{item_id}}",
+            "workbook",
+            "worksheets",
+            "Expo",
+            "range(address='C40178')"
+          ]
+        }
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    {
+      "key": "graph_token",
+      "value": ""
+    },
+    {
+      "key": "refreshtoken",
+      "value": ""
+    },
+    {
+      "key": "refreshtoken_2",
+      "value": ""
+    },
+    {
+      "key": "graph_token_email",
+      "value": ""
+    },
+    {
+      "key": "graph_token_adjunto",
+      "value": ""
+    },
+    {
+      "key": "refreshtoken_adjunto",
+      "value": ""
+    }
+  ]
+}

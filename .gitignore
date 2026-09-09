@@ -1,0 +1,45 @@
+# --- Secretos: nunca deben versionarse ----------------------------------------------
+.env
+.env.*
+!.env.example
+secrets/
+*service-account*.json
+*.pem
+*.key
+
+# --- Datos de produccion exportados --------------------------------------------------
+# Contienen RUC, cuentas bancarias, importes y correos de personas identificables.
+*.csv
+*.xlsx
+PAYCONTROL_*.zip
+Aprobacion_anticipos_*.zip
+
+# --- Java / Maven --------------------------------------------------------------------
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+.mvn/wrapper/maven-wrapper.jar
+
+# --- Node / frontend -----------------------------------------------------------------
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+
+# --- IDE ------------------------------------------------------------------------------
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+
+# --- Sistema operativo ----------------------------------------------------------------
+.DS_Store
+Thumbs.db
+
+# --- Logs -----------------------------------------------------------------------------
+*.log
+logs/
