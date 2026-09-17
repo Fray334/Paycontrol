@@ -48,7 +48,10 @@ export function Confirmacion({
         </div>
         <div>
           <dt>Integral</dt>
-          <dd>{respuesta.integral ?? 'No encontrado en el cubo'}</dd>
+          {/* El Integral se busca después de registrar, porque la consulta al libro de Excel
+              era casi todo el tiempo del envío. Decir «no encontrado» aquí sería falso: todavía
+              no se ha buscado. */}
+          <dd>{respuesta.integral ?? 'Se completa en unos segundos; lo verá en el historial'}</dd>
         </div>
       </dl>
 

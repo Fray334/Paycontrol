@@ -63,6 +63,29 @@ public class SharePointRestClient {
     }
 
     /**
+     * Retira un adjunto del elemento.
+     *
+     * <p>Se usa {@code deleteObject()} en lugar del verbo DELETE porque la REST clasica exige
+     * para ese verbo las cabeceras {@code X-HTTP-Method} e {@code IF-MATCH}, y esta forma hace
+     * lo mismo con un POST corriente.
+     *
+     * <p>El nombre identifica al adjunto dentro de su elemento, asi que hay que pasar el que
+     * SharePoint guardo —el saneado—, no el que escribio el usuario.
+     */
+    public void eliminarAdjunto(long itemId, String nombreArchivo) {
+        String listId = props.graph().lists().anticipos();
+
+        String url = props.graph().sites().anticiposWebUrl()
+                + "/_api/web/lists(guid'" + listId + "')"
+                + "/items(" + itemId + ")"
+                + "/AttachmentFiles/getByFileName('"
+                + UriUtils.encodePath(nombreArchivo, StandardCharsets.UTF_8) + "')/deleteObject()";
+
+        http.postVacio(URI.create(url), TokenAudience.SHAREPOINT);
+        log.info("Adjunto '{}' eliminado del anticipo {}", nombreArchivo, itemId);
+    }
+
+    /**
      * Adjunto de un elemento de lista.
      *
      * @param rutaServidor ruta relativa al servidor. Es lo unico con lo que se puede recuperar

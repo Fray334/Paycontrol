@@ -2,6 +2,7 @@ package com.dpworld.paycontrol.repo;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -144,39 +145,35 @@ public class CatalogoRepository {
         }
     }
 
+    // Los buscadores de catalogo aceptan varias palabras en cualquier orden y sin tildes:
+    // "peru ian" encuentra "IAN TAYLOR PERÚ S.A.C.". Ver BusquedaTexto.
+
+    private static final List<String> CAMPOS_BENEFICIARIO =
+            List.of(BusquedaTexto.sinTildes("titulo"), BusquedaTexto.sinTildes("ruc"));
+
     public long contarBeneficiarios(String filtro) {
-        return jdbc.sql("""
-                        SELECT COUNT(*) FROM beneficiario
-                        WHERE activo AND (:filtro = '' OR LOWER(titulo) LIKE '%' || LOWER(:filtro) || '%'
-                                          OR ruc LIKE '%' || :filtro || '%')
-                        """)
-                .param("filtro", filtro == null ? "" : filtro.trim())
-                .query(Long.class)
-                .single();
+        Map<String, Object> params = new java.util.HashMap<>();
+        String sql = "SELECT COUNT(*) FROM beneficiario WHERE activo"
+                + BusquedaTexto.condicion(filtro, CAMPOS_BENEFICIARIO, params);
+        return jdbc.sql(sql).params(params).query(Long.class).single();
     }
 
     public long contarValores(String tipo, String filtro) {
-        return jdbc.sql("""
-                        SELECT COUNT(*) FROM catalogo_valor
-                        WHERE activo AND tipo = :tipo
-                          AND (:filtro = '' OR LOWER(valor) LIKE '%' || LOWER(:filtro) || '%')
-                        """)
-                .param("tipo", tipo)
-                .param("filtro", filtro == null ? "" : filtro.trim())
-                .query(Long.class)
-                .single();
+        Map<String, Object> params = new java.util.HashMap<>();
+        params.put("tipo", tipo);
+        String sql = "SELECT COUNT(*) FROM catalogo_valor WHERE activo AND tipo = :tipo"
+                + BusquedaTexto.condicion(filtro, List.of(BusquedaTexto.sinTildes("valor")), params);
+        return jdbc.sql(sql).params(params).query(Long.class).single();
     }
 
     public List<Beneficiario> beneficiarios(String filtro, int limite) {
-        String sql = """
-                SELECT id, titulo, ruc, cuenta_bancaria, moneda FROM beneficiario
-                WHERE activo AND (:filtro = '' OR LOWER(titulo) LIKE '%' || LOWER(:filtro) || '%'
-                                  OR ruc LIKE '%' || :filtro || '%')
-                ORDER BY titulo LIMIT :limite
-                """;
+        Map<String, Object> params = new java.util.HashMap<>();
+        params.put("limite", limite);
+        String sql = "SELECT id, titulo, ruc, cuenta_bancaria, moneda FROM beneficiario WHERE activo"
+                + BusquedaTexto.condicion(filtro, CAMPOS_BENEFICIARIO, params)
+                + " ORDER BY titulo LIMIT :limite";
         return jdbc.sql(sql)
-                .param("filtro", filtro == null ? "" : filtro.trim())
-                .param("limite", limite)
+                .params(params)
                 .query((rs, n) -> new Beneficiario(rs.getLong("id"), rs.getString("titulo"),
                         rs.getString("ruc"), rs.getString("cuenta_bancaria"), rs.getString("moneda")))
                 .list();
@@ -263,17 +260,13 @@ public class CatalogoRepository {
     }
 
     public List<String> valoresDe(String tipo, String filtro, int limite) {
-        return jdbc.sql("""
-                        SELECT valor FROM catalogo_valor
-                        WHERE activo AND tipo = :tipo
-                          AND (:filtro = '' OR LOWER(valor) LIKE '%' || LOWER(:filtro) || '%')
-                        ORDER BY valor LIMIT :limite
-                        """)
-                .param("tipo", tipo)
-                .param("filtro", filtro == null ? "" : filtro.trim())
-                .param("limite", limite)
-                .query(String.class)
-                .list();
+        Map<String, Object> params = new java.util.HashMap<>();
+        params.put("tipo", tipo);
+        params.put("limite", limite);
+        String sql = "SELECT valor FROM catalogo_valor WHERE activo AND tipo = :tipo"
+                + BusquedaTexto.condicion(filtro, List.of(BusquedaTexto.sinTildes("valor")), params)
+                + " ORDER BY valor LIMIT :limite";
+        return jdbc.sql(sql).params(params).query(String.class).list();
     }
 
     public boolean existeValor(String tipo, String valor) {

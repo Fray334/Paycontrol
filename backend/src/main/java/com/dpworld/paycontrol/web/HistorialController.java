@@ -37,6 +37,7 @@ public class HistorialController {
             @RequestParam(required = false) String razonSocial,
             @RequestParam(required = false) String solicitante,
             @RequestParam(required = false) String tipoOperacion,
+            @RequestParam(required = false) String sede,
             @RequestParam(required = false) String areaGeneral,
             @RequestParam(required = false) String area,
             @RequestParam(required = false) String estado,
@@ -53,7 +54,7 @@ public class HistorialController {
             @AuthenticationPrincipal AuthenticatedUser usuario) {
 
         HistorialService.Filtros filtros = new HistorialService.Filtros(
-                q, razonSocial, solicitante, tipoOperacion, areaGeneral, area, estado,
+                q, razonSocial, solicitante, tipoOperacion, sede, areaGeneral, area, estado,
                 facturaSubida, fechaDesde, fechaHasta, ordenarPor, direccion, pagina, tamano);
 
         return historial.buscar(filtros, usuario, global);

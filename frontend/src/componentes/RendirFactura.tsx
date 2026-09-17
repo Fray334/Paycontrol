@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
+import { ErrorTurnstile, obtenerTokenTurnstile } from '../api/turnstile';
 import type { AnalisisFactura, FilaHistorial } from '../api/tipos';
 
 /**
@@ -30,6 +31,7 @@ export function RendirFactura({
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [arrastrando, setArrastrando] = useState(false);
+  const [comentario, setComentario] = useState('');
   const entradaRef = useRef<HTMLInputElement>(null);
 
   function agregar(nuevos: FileList | null) {
@@ -69,14 +71,21 @@ export function RendirFactura({
     try {
       const formulario = new FormData();
       for (const f of archivos) formulario.append('archivos', f);
+      if (comentario.trim()) formulario.append('comentario', comentario.trim());
+      const token = await obtenerTokenTurnstile();
       const r = await api.subir<AnalisisFactura>(
         `/api/v1/anticipos/${fila.id}/facturas`,
         formulario,
+        token,
       );
       setAnalisis(r);
       if (!r.requiereConfirmacion) alTerminar();
     } catch (e) {
-      setError(e instanceof ErrorApi ? e.message : 'No se pudo procesar el envío.');
+      setError(
+        e instanceof ErrorApi || e instanceof ErrorTurnstile
+          ? e.message
+          : 'No se pudo procesar el envío.',
+      );
     } finally {
       setOcupado(false);
     }
@@ -185,6 +194,26 @@ export function RendirFactura({
               ))}
             </ul>
           )}
+
+          {/* Se manda con la subida y se guarda en el envío: si la conciliación pide confirmar,
+              el comentario ya está en el servidor y no hay que volver a escribirlo. */}
+          <div className="campo campo-comentario">
+            <label htmlFor={`comentario-${fila.id}`}>
+              Comentario <span className="texto-ayuda">(opcional)</span>
+            </label>
+            <textarea
+              id={`comentario-${fila.id}`}
+              rows={3}
+              maxLength={1000}
+              value={comentario}
+              disabled={ocupado}
+              onChange={(e) => setComentario(e.target.value)}
+              placeholder="Por ejemplo: se reemplaza la factura anterior porque tenía el importe mal."
+            />
+            <span className="texto-ayuda">
+              Queda en el historial del expediente; no se envía a SharePoint. {comentario.length}/1000
+            </span>
+          </div>
 
           <div className="acciones">
             <button

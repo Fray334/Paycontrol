@@ -3,6 +3,7 @@ package com.dpworld.paycontrol.graph;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.net.URI;
 import java.time.Duration;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
@@ -69,6 +70,33 @@ public class GraphHttp {
                 .body(JsonNode.class));
     }
 
+    /**
+     * GET con cabeceras adicionales. Lo necesita la API de libros de Excel, que identifica la
+     * sesion abierta con la cabecera {@code workbook-session-id}.
+     */
+    public JsonNode get(URI url, TokenAudience audience, Map<String, String> cabeceras) {
+        return ejecutar(audience, token -> http.get()
+                .uri(url)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .headers(h -> cabeceras.forEach(h::set))
+                .accept(MediaType.APPLICATION_JSON)
+                .retrieve()
+                .body(JsonNode.class));
+    }
+
+    /** POST con cabeceras adicionales; ver {@link #get(URI, TokenAudience, Map)}. */
+    public JsonNode post(URI url, Object body, TokenAudience audience, Map<String, String> cabeceras) {
+        return ejecutar(audience, token -> http.post()
+                .uri(url)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .headers(h -> cabeceras.forEach(h::set))
+                .contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.APPLICATION_JSON)
+                .body(body)
+                .retrieve()
+                .body(JsonNode.class));
+    }
+
     public JsonNode patch(URI url, Object body, TokenAudience audience) {
         return ejecutar(audience, token -> http.patch()
                 .uri(url)
@@ -88,6 +116,25 @@ public class GraphHttp {
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
+                    .retrieve()
+                    .toBodilessEntity();
+            return null;
+        });
+    }
+
+    /**
+     * POST sin cuerpo alguno.
+     *
+     * <p>No vale pasar {@code null} a {@link #postSinRespuesta}: {@code RestClient.body(null)}
+     * revienta con un NullPointerException dentro del propio cliente. Lo piden los metodos de
+     * la REST clasica de SharePoint que se invocan por su nombre, como {@code deleteObject()}.
+     */
+    public void postVacio(URI url, TokenAudience audience) {
+        ejecutar(audience, token -> {
+            http.post()
+                    .uri(url)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                    .header(HttpHeaders.ACCEPT, "application/json;odata=verbose")
                     .retrieve()
                     .toBodilessEntity();
             return null;

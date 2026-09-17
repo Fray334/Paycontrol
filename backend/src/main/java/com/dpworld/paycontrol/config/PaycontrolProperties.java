@@ -132,7 +132,10 @@ public record PaycontrolProperties(
             @DefaultValue("Expo") String exportSheet,
             @DefaultValue("Impo") String importSheet,
             @DefaultValue("O") String lookupColumn,
-            @DefaultValue("C") String resultColumn) {
+            @DefaultValue("C") String resultColumn,
+            // Estado del Integral en el cubo ("Activo" / "Cancelado"). Un documento puede tener
+            // varias filas: las canceladas no valen y entre las demas manda la mas reciente.
+            @DefaultValue("D") String statusColumn) {
     }
 
     /** Extraccion de datos de factura mediante Gemini. */

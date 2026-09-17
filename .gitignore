@@ -4,6 +4,8 @@
 !.env.example
 secrets/
 *service-account*.json
+# Firebase entrega la service account con este nombre, que no encaja en el patron de arriba.
+*adminsdk*
 *.pem
 *.key
 
@@ -13,6 +15,11 @@ secrets/
 *.xlsx
 PAYCONTROL_*.zip
 Aprobacion_anticipos_*.zip
+
+# --- Respaldos de la base de datos ---------------------------------------------------
+# Incluyen los refresh tokens de Microsoft ya rotados (tabla ms_credential) y datos personales.
+respaldo/
+*.dump
 
 # --- Java / Maven --------------------------------------------------------------------
 target/

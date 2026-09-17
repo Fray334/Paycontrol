@@ -91,9 +91,53 @@ public class SharePointListClient {
         return new Pagina(elementos, siguiente);
     }
 
+    /** Como {@link #listarAnticipos} pero trayendo solo las columnas indicadas. */
+    public Pagina listarAnticiposConCampos(List<String> campos, String nextLink) {
+        URI url = nextLink != null && !nextLink.isBlank()
+                ? URI.create(nextLink)
+                : baseAnticipos()
+                        .queryParam("$expand", codificar("fields($select=" + String.join(",", campos) + ")"))
+                        .queryParam("$top", 999)
+                        .build(true)
+                        .toUri();
+        return pagina(http.get(url, TokenAudience.GRAPH));
+    }
+
     // ---------------------------------------------------------------------------------
     // Lista de cuentas bancarias (catalogos y correlativo FFWW)
     // ---------------------------------------------------------------------------------
+
+    /** Crea un elemento en la lista de cuentas y devuelve su ID. */
+    public long crearCuenta(Map<String, Object> campos) {
+        URI url = baseCuentas().build(true).toUri();
+        JsonNode respuesta = http.post(url, Map.of("fields", campos), TokenAudience.GRAPH);
+        if (respuesta == null || !respuesta.hasNonNull("id")) {
+            throw new GraphException("SharePoint no devolvio el id del elemento creado en la lista de cuentas");
+        }
+        return Long.parseLong(respuesta.get("id").asText());
+    }
+
+    /** Pagina la lista de cuentas trayendo solo las columnas indicadas. */
+    public Pagina listarCuentasConCampos(List<String> campos, String nextLink) {
+        URI url = nextLink != null && !nextLink.isBlank()
+                ? URI.create(nextLink)
+                : baseCuentas()
+                        .queryParam("$expand", codificar("fields($select=" + String.join(",", campos) + ")"))
+                        .queryParam("$top", 999)
+                        .build(true)
+                        .toUri();
+        return pagina(http.get(url, TokenAudience.GRAPH));
+    }
+
+    private static Pagina pagina(JsonNode respuesta) {
+        List<JsonNode> elementos = respuesta == null || !respuesta.has("value")
+                ? List.of()
+                : iterar(respuesta.get("value"));
+        String siguiente = respuesta != null && respuesta.hasNonNull("@odata.nextLink")
+                ? respuesta.get("@odata.nextLink").asText()
+                : null;
+        return new Pagina(elementos, siguiente);
+    }
 
     public JsonNode obtenerCuenta(long itemId) {
         URI url = baseCuentas()
@@ -149,7 +193,21 @@ public class SharePointListClient {
         URI url = (deltaLink != null && !deltaLink.isBlank())
                 ? URI.create(deltaLink)
                 : baseAnticipos().path("/delta").build(true).toUri();
+        return recorrerDelta(url);
+    }
 
+    /**
+     * Consulta incremental de LISTA DE CUENTAS BANCARIAS, con la misma mecanica que la de
+     * anticipos: la primera llamada trae todo y un enlace; las siguientes, solo lo que cambio.
+     */
+    public Delta deltaCuentas(String deltaLink) {
+        URI url = (deltaLink != null && !deltaLink.isBlank())
+                ? URI.create(deltaLink)
+                : baseCuentas().path("/delta").build(true).toUri();
+        return recorrerDelta(url);
+    }
+
+    private Delta recorrerDelta(URI url) {
         List<JsonNode> acumulados = new java.util.ArrayList<>();
         String siguienteDelta = null;
         URI actual = url;
@@ -299,7 +357,7 @@ public class SharePointListClient {
             } else {
                 url = UriComponentsBuilder.fromUriString(props.graph().graphBaseUrl())
                         .pathSegment("sites", siteId, "lists", listId, "items")
-                        .queryParam("$expand", "fields($select=" + nombreInterno + ")")
+                        .queryParam("$expand", codificar("fields($select=" + nombreInterno + ")"))
                         .queryParam("$top", 999)
                         .build(true)
                         .toUri();
@@ -344,7 +402,11 @@ public class SharePointListClient {
                 .toList();
     }
 
-    /** Codifica el valor de $filter conservando los caracteres que OData exige literales. */
+    /**
+     * Codifica un valor de consulta OData ($filter, $expand) para las URL que se construyen con
+     * {@code build(true)}, que exige los componentes ya codificados. Sin esto, el {@code =} de
+     * {@code fields($select=...)} hace fallar la construccion con "Invalid character '='".
+     */
     private static String codificar(String filtro) {
         return org.springframework.web.util.UriUtils.encodeQueryParam(filtro, java.nio.charset.StandardCharsets.UTF_8);
     }

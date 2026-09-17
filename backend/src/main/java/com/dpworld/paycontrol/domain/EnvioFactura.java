@@ -71,6 +71,9 @@ public class EnvioFactura {
 
     private String error;
 
+    /** Comentario opcional de quien rinde. Solo interno: no se escribe en SharePoint. */
+    private String comentario;
+
     @Column(name = "creado_en", nullable = false)
     private Instant creadoEn = Instant.now();
 
@@ -207,5 +210,13 @@ public class EnvioFactura {
 
     public void setCompletadoEn(Instant completadoEn) {
         this.completadoEn = completadoEn;
+    }
+
+    public String getComentario() {
+        return comentario;
+    }
+
+    public void setComentario(String comentario) {
+        this.comentario = comentario;
     }
 }

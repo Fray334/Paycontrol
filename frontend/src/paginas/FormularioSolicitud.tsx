@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
+import { ErrorTurnstile, obtenerTokenTurnstile } from '../api/turnstile';
 import type {
   AreaGeneral,
   Beneficiario,
@@ -10,6 +11,7 @@ import type {
   SolicitudRespuesta,
 } from '../api/tipos';
 import { BuscadorCatalogo } from '../componentes/BuscadorCatalogo';
+import { ListaReferencias, unirReferencias } from '../componentes/ListaReferencias';
 
 /**
  * Formulario de solicitud de anticipo.
@@ -28,7 +30,8 @@ interface Props {
   claveAprobacion: string;
   alRegistrar: (respuesta: SolicitudRespuesta) => void;
   alCancelar: () => void;
-  tokenTurnstile?: string;
+  /** Lleva al módulo de alta; el formulario se conserva mientras tanto. */
+  alIrACatalogos?: () => void;
 }
 
 const CONCEPTO_LIBRE = 'Otros (Ingresar Manualmente)';
@@ -39,7 +42,7 @@ export function FormularioSolicitud({
   claveAprobacion,
   alRegistrar,
   alCancelar,
-  tokenTurnstile,
+  alIrACatalogos,
 }: Props) {
   const esCompleto = areaGeneral.formulario === 'COMPLETO';
   const esFfww = areaGeneral.clave === 'FFWW';
@@ -47,6 +50,9 @@ export function FormularioSolicitud({
   const [conceptos, setConceptos] = useState<Concepto[]>([]);
   const [ejecutivos, setEjecutivos] = useState<Ejecutivo[]>([]);
   const [lineasBudget, setLineasBudget] = useState<string[]>([]);
+  // La lista de sedes la da el backend, que es quien la valida: así no hay dos copias.
+  const [sedes, setSedes] = useState<string[]>([]);
+  const [sede, setSede] = useState('');
   // Se conserva el objeto elegido, no solo el texto: el RUC y la cuenta salen de aqui.
   const [beneficiarioElegido, setBeneficiarioElegido] = useState<Beneficiario | null>(null);
 
@@ -61,6 +67,10 @@ export function FormularioSolicitud({
   const [asumeLogistics, setAsumeLogistics] = useState('No');
   const [referenciaBl, setReferenciaBl] = useState('');
   const [referenciaBk, setReferenciaBk] = useState('');
+  // En el formulario completo cada BL y cada BK va en su casilla; el reducido y la línea de
+  // budget de FFWW siguen siendo un único valor.
+  const [referenciasBl, setReferenciasBl] = useState<string[]>(['']);
+  const [referenciasBk, setReferenciasBk] = useState<string[]>(['']);
   const [cliente, setCliente] = useState('');
 
   const [error, setError] = useState<string | null>(null);
@@ -78,11 +88,13 @@ export function FormularioSolicitud({
         control.signal,
       ),
       api.get<ResultadoBusqueda<string>>('/api/v1/catalogos/lineas-budget?limite=100', control.signal),
+      api.get<{ sedes?: string[] }>('/api/v1/catalogos/opciones', control.signal),
     ])
-      .then(([c, e, l]) => {
+      .then(([c, e, l, o]) => {
         setConceptos(c);
         setEjecutivos(e);
         setLineasBudget(l.items);
+        setSedes(o.sedes ?? []);
       })
       .catch((e) => {
         if ((e as Error).name !== 'AbortError') {
@@ -120,6 +132,8 @@ export function FormularioSolicitud({
   const conceptoElegido = conceptos.find((c) => c.etiqueta === concepto);
   const permiteTextoLibre = conceptoElegido?.permiteTextoLibre ?? concepto === CONCEPTO_LIBRE;
   const esExportacion = tipoOperacion === 'Exportación';
+  const blEfectivo = esCompleto ? unirReferencias(referenciasBl) : referenciaBl.trim();
+  const bkEfectivo = esCompleto && !esFfww ? unirReferencias(referenciasBk) : referenciaBk.trim();
 
   const tiposOperacion = esFfww
     ? ['Marítimo', 'Aéreo']
@@ -129,6 +143,7 @@ export function FormularioSolicitud({
 
   function validarEnCliente(): Record<string, string> {
     const fallos: Record<string, string> = {};
+    if (!sede) fallos.sede = 'Seleccione la sede';
     if (!solicitante) fallos.solicitante = 'Seleccione el ejecutivo';
     if (!concepto) fallos.concepto = 'Seleccione el concepto';
     if (permiteTextoLibre && !conceptoPersonalizado.trim()) {
@@ -143,11 +158,14 @@ export function FormularioSolicitud({
     } else if (Math.round(valor * 100) !== valor * 100) {
       fallos.importe = 'Máximo 2 decimales';
     }
-    if (!referenciaBl.trim()) fallos.referenciaBl = 'Indique la referencia o BL';
+    if (!blEfectivo) fallos.referenciaBl = 'Indique la referencia o BL';
+    else if (blEfectivo.length > 255) fallos.referenciaBl = 'Los BL no caben: máximo 255 caracteres en total';
     if (esCompleto && !tipoOperacion) fallos.tipoOperacion = 'Indique el tipo de operación';
     // Regla portada: en exportación el BK es obligatorio porque el Integral se busca por él.
-    if (esExportacion && !referenciaBk.trim()) {
+    if (esExportacion && !bkEfectivo) {
       fallos.referenciaBk = 'El BK es obligatorio en operaciones de exportación';
+    } else if (bkEfectivo.length > 255) {
+      fallos.referenciaBk = 'Los BK no caben: máximo 255 caracteres en total';
     }
     if (!cuentaCorriente.trim()) fallos.cuentaCorriente = 'Indique la cuenta o código de pago';
     return fallos;
@@ -173,20 +191,23 @@ export function FormularioSolicitud({
       cuentaCorriente: cuentaBloqueada ? undefined : cuentaCorriente.trim(),
       tipoOperacion: tipoOperacion || undefined,
       asumeLogistics,
-      referenciaBl: referenciaBl.trim(),
-      referenciaBk: referenciaBk.trim() || undefined,
+      referenciaBl: blEfectivo,
+      referenciaBk: bkEfectivo || undefined,
       cliente: cliente.trim() || undefined,
+      sede,
     };
 
     setEnviando(true);
     try {
-      alRegistrar(
-        await api.post<SolicitudRespuesta>('/api/v1/solicitudes', peticion, tokenTurnstile),
-      );
+      // El token se pide aqui y no al montar: solo vale para un envio y caduca en minutos.
+      const token = await obtenerTokenTurnstile();
+      alRegistrar(await api.post<SolicitudRespuesta>('/api/v1/solicitudes', peticion, token));
     } catch (e) {
       if (e instanceof ErrorApi) {
         setError(e.message);
         if (e.campos) setErroresCampo(e.campos);
+      } else if (e instanceof ErrorTurnstile) {
+        setError(e.message);
       } else {
         setError('No se pudo registrar la solicitud.');
       }
@@ -216,7 +237,18 @@ export function FormularioSolicitud({
       )}
 
       <div className="rejilla-campos">
-        <Campo etiqueta="1. Ejecutivo de servicio" error={campo('solicitante')} requerido>
+        <Campo etiqueta="1. Sede" error={campo('sede')} requerido>
+          <select value={sede} onChange={(e) => setSede(e.target.value)}>
+            <option value="">Seleccione…</option>
+            {sedes.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </Campo>
+
+        <Campo etiqueta="2. Ejecutivo de servicio" error={campo('solicitante')} requerido>
           <select value={solicitante} onChange={(e) => setSolicitante(e.target.value)}>
             <option value="">Seleccione…</option>
             {ejecutivos.map((e) => (
@@ -227,7 +259,7 @@ export function FormularioSolicitud({
           </select>
         </Campo>
 
-        <Campo etiqueta="2. Concepto" error={campo('concepto')} requerido>
+        <Campo etiqueta="3. Concepto" error={campo('concepto')} requerido>
           <select value={concepto} onChange={(e) => setConcepto(e.target.value)}>
             <option value="">Seleccione…</option>
             {conceptos.map((c) => (
@@ -254,7 +286,7 @@ export function FormularioSolicitud({
           </Campo>
         )}
 
-        <Campo etiqueta="3. Razón social del beneficiario" error={campo('razonSocial')} requerido ancho>
+        <Campo etiqueta="4. Razón social del beneficiario" error={campo('razonSocial')} requerido ancho>
           <BuscadorCatalogo<Beneficiario>
             ruta="/api/v1/catalogos/beneficiarios"
             valor={razonSocial}
@@ -270,13 +302,18 @@ export function FormularioSolicitud({
             }
             marcador="Escriba el nombre o el RUC…"
           />
+          {alIrACatalogos && (
+            <button type="button" className="boton boton-texto enlace-catalogo" onClick={alIrACatalogos}>
+              ¿No está en la lista? Registrarlo
+            </button>
+          )}
         </Campo>
 
-        <Campo etiqueta="4. RUC del beneficiario" ayuda="Lo completa el sistema">
+        <Campo etiqueta="5. RUC del beneficiario" ayuda="Lo completa el sistema">
           <input value={beneficiarioElegido?.ruc ?? ''} readOnly disabled />
         </Campo>
 
-        <Campo etiqueta="5. Moneda" requerido>
+        <Campo etiqueta="6. Moneda" requerido>
           <select value={moneda} onChange={(e) => setMoneda(e.target.value)}>
             <option value="US$">US$</option>
             <option value="S/">S/</option>
@@ -284,7 +321,7 @@ export function FormularioSolicitud({
         </Campo>
 
         <Campo
-          etiqueta="6. Importe (incluido IGV)"
+          etiqueta="7. Importe (incluido IGV)"
           error={campo('importe')}
           ayuda="Use punto para los decimales"
           requerido
@@ -300,7 +337,7 @@ export function FormularioSolicitud({
         </Campo>
 
         <Campo
-          etiqueta="7. Número de cuenta o código de pago"
+          etiqueta="8. Número de cuenta o código de pago"
           error={campo('cuentaCorriente')}
           ayuda={cuentaBloqueada ? 'Cuenta registrada del beneficiario' : undefined}
           requerido
@@ -315,7 +352,7 @@ export function FormularioSolicitud({
         </Campo>
 
         {esCompleto && (
-          <Campo etiqueta="8. Tipo de operación" error={campo('tipoOperacion')} requerido>
+          <Campo etiqueta="9. Tipo de operación" error={campo('tipoOperacion')} requerido>
             <select value={tipoOperacion} onChange={(e) => setTipoOperacion(e.target.value)}>
               <option value="">Seleccione…</option>
               {tiposOperacion.map((t) => (
@@ -327,7 +364,7 @@ export function FormularioSolicitud({
           </Campo>
         )}
 
-        <Campo etiqueta="9. ¿Asume Logistics?" requerido>
+        <Campo etiqueta="10. ¿Asume Logistics?" requerido>
           <select value={asumeLogistics} onChange={(e) => setAsumeLogistics(e.target.value)}>
             <option value="No">No</option>
             <option value="Si">Sí</option>
@@ -335,22 +372,26 @@ export function FormularioSolicitud({
         </Campo>
 
         <Campo
-          etiqueta={esCompleto ? '10. BL' : '10. Referencia / tipo de pago'}
+          etiqueta={esCompleto ? '11. BL' : '11. Referencia / tipo de pago'}
           error={campo('referenciaBl')}
-          ayuda={esCompleto ? "Concatene con ' - ' si son varios" : undefined}
+          ayuda={esCompleto ? 'Un BL por casilla. Si pega una lista, se reparte sola.' : undefined}
           requerido
           ancho
         >
-          <input
-            value={referenciaBl}
-            onChange={(e) => setReferenciaBl(e.target.value)}
-            maxLength={255}
-          />
+          {esCompleto ? (
+            <ListaReferencias etiqueta="BL" valores={referenciasBl} alCambiar={setReferenciasBl} />
+          ) : (
+            <input
+              value={referenciaBl}
+              onChange={(e) => setReferenciaBl(e.target.value)}
+              maxLength={255}
+            />
+          )}
         </Campo>
 
         {esCompleto ? (
           <Campo
-            etiqueta="11. BK"
+            etiqueta="12. BK"
             error={campo('referenciaBk')}
             ayuda={
               esExportacion
@@ -362,16 +403,14 @@ export function FormularioSolicitud({
             requerido={esExportacion}
             ancho
           >
-            <input
-              value={referenciaBk}
-              onChange={(e) => setReferenciaBk(e.target.value)}
-              readOnly={esFfww}
-              disabled={esFfww}
-              maxLength={255}
-            />
+            {esFfww ? (
+              <input value={referenciaBk} readOnly disabled />
+            ) : (
+              <ListaReferencias etiqueta="BK" valores={referenciasBk} alCambiar={setReferenciasBk} />
+            )}
           </Campo>
         ) : (
-          <Campo etiqueta="10. Línea de Budget" ancho>
+          <Campo etiqueta="11. Línea de Budget" ancho>
             <select value={referenciaBk} onChange={(e) => setReferenciaBk(e.target.value)}>
               <option value="">Seleccione…</option>
               {lineasBudget.map((l) => (
@@ -384,7 +423,7 @@ export function FormularioSolicitud({
         )}
 
         {!esFfww && (
-          <Campo etiqueta="12. Cliente" error={campo('cliente')} ancho>
+          <Campo etiqueta="13. Cliente" error={campo('cliente')} ancho>
             <BuscadorCatalogo<string>
               ruta="/api/v1/catalogos/clientes"
               valor={cliente}
@@ -392,6 +431,11 @@ export function FormularioSolicitud({
               textoDe={(c) => c}
               marcador="Escriba para buscar entre los clientes…"
             />
+            {alIrACatalogos && (
+              <button type="button" className="boton boton-texto enlace-catalogo" onClick={alIrACatalogos}>
+                ¿No está en la lista? Registrarlo
+              </button>
+            )}
           </Campo>
         )}
       </div>

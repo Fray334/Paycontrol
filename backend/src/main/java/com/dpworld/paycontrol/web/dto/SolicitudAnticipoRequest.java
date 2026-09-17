@@ -85,7 +85,12 @@ public record SolicitudAnticipoRequest(
         String referenciaBk,
 
         @Size(max = 255)
-        String cliente) {
+        String cliente,
+
+        /** La obligatoriedad y la lista de sedes las comprueba el servicio contra {@code Sedes}. */
+        @Size(max = 10)
+        @Pattern(regexp = "|[A-Z]{2,10}", message = "Sede no válida")
+        String sede) {
 
     /** Concepto efectivo: el personalizado cuando el catalogo lo permite, si no el elegido. */
     public String conceptoEfectivo(boolean permiteTextoLibre) {

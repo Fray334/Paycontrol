@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
-import type { DetalleExpediente, FilaBandeja } from '../api/tipos';
+import type { AccionReciente, DetalleExpediente, FilaBandeja } from '../api/tipos';
+import { ETIQUETA_ESTADO } from '../api/expediente';
+import { Desplegable } from '../componentes/Desplegable';
 import { DocumentosAnticipo } from '../componentes/DocumentosAnticipo';
 import { HistorialExpediente } from '../componentes/HistorialExpediente';
 
@@ -100,28 +102,104 @@ const AYUDA: Record<ClaveBandeja, string> = {
     'Última revisión. Al dar conformidad, el anticipo queda como «Rendido a contabilidad» en SharePoint.',
 };
 
-const ETIQUETA_ESTADO: Record<string, string> = {
-  EN_COSTOS: 'En Costos',
-  OBSERVADO_POR_COSTOS: 'Observado por Costos',
-  EN_MESA_PARTES: 'En Mesa de Partes',
-  OBSERVADO_POR_MESA: 'Observado por Mesa de Partes',
-  EN_CONTABILIDAD: 'En Contabilidad',
-  OBSERVADO_POR_CONTABILIDAD: 'Observado por Contabilidad',
-  CERRADO: 'Rendido a contabilidad',
+interface FiltrosBandeja {
+  q: string;
+  sede: string;
+  tipoOperacion: string;
+  area: string;
+  solicitante: string;
+  desde: string;
+  hasta: string;
+}
+
+const FILTROS_VACIOS: FiltrosBandeja = {
+  q: '',
+  sede: '',
+  tipoOperacion: '',
+  area: '',
+  solicitante: '',
+  desde: '',
+  hasta: '',
 };
+
+/**
+ * Día del anticipo en la zona horaria de quien mira, como «2026-09-14». Cortar el ISO por el
+ * décimo carácter daría el día en UTC, y un anticipo de las 20:00 en Lima caería en el día
+ * siguiente del filtro.
+ */
+function diaLocal(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const dia = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${dia}`;
+}
+
+const claveFiltros = (clave: ClaveBandeja) => `paycontrol.filtros.bandeja.${clave}`;
+
+/** Minúsculas y sin tildes, para comparar como lo hace el buscador del historial. */
+function normalizar(texto: string): string {
+  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+/** El almacenamiento puede no estar disponible (modo privado, bloqueo del navegador). */
+function leerFiltros(clave: ClaveBandeja): FiltrosBandeja {
+  try {
+    const guardado = sessionStorage.getItem(claveFiltros(clave));
+    return guardado ? { ...FILTROS_VACIOS, ...JSON.parse(guardado) } : FILTROS_VACIOS;
+  } catch {
+    return FILTROS_VACIOS;
+  }
+}
+
+function guardarFiltros(clave: ClaveBandeja, filtros: FiltrosBandeja) {
+  try {
+    sessionStorage.setItem(claveFiltros(clave), JSON.stringify(filtros));
+  } catch {
+    // Sin almacenamiento la bandeja funciona igual; solo no recuerda los filtros.
+  }
+}
+
+/** Cuenta atrás legible: «quedan 12:04». */
+function minutosYSegundos(segundos: number): string {
+  const m = Math.floor(segundos / 60);
+  const s = segundos % 60;
+  return `quedan ${m}:${String(s).padStart(2, '0')}`;
+}
 
 export function Bandeja({ clave }: { clave: ClaveBandeja }) {
   const [filas, setFilas] = useState<FilaBandeja[] | null>(null);
   const [abierta, setAbierta] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [recargando, setRecargando] = useState(false);
+
+  const [recientes, setRecientes] = useState<AccionReciente[]>([]);
+  const [deshaciendo, setDeshaciendo] = useState<number | null>(null);
+
+  // Los filtros sobreviven a salir y volver a la bandeja. Cambiar de módulo desmonta la
+  // pantalla, y perder lo filtrado obligaba a rehacerlo cada vez que se consultaba el
+  // historial en medio de una revisión. Se guardan por bandeja y solo mientras dure la
+  // pestaña: filtros olvidados de ayer esconderían expedientes sin que nadie lo note.
+  const [filtros, setFiltros] = useState<FiltrosBandeja>(() => leerFiltros(clave));
+  useEffect(() => guardarFiltros(clave, filtros), [clave, filtros]);
+  const cambiar = (campo: keyof FiltrosBandeja, valor: string) =>
+    setFiltros((f) => ({ ...f, [campo]: valor }));
 
   const cargar = useCallback(async () => {
+    setRecargando(true);
     try {
-      setFilas(await api.get<FilaBandeja[]>(`/api/v1/expedientes/bandeja/${clave}`));
+      const [lista, ultimas] = await Promise.all([
+        api.get<FilaBandeja[]>(`/api/v1/expedientes/bandeja/${clave}`),
+        api.get<AccionReciente[]>(`/api/v1/expedientes/recientes?bandeja=${clave}`),
+      ]);
+      setFilas(lista);
+      setRecientes(ultimas);
       setError(null);
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : 'No se pudo cargar la bandeja.');
       setFilas([]);
+    } finally {
+      setRecargando(false);
     }
   }, [clave]);
 
@@ -130,21 +208,144 @@ export function Bandeja({ clave }: { clave: ClaveBandeja }) {
     setAbierta(null);
   }, [cargar]);
 
+  // La ventana para rectificar caduca sola: sin este repaso el boton seguiria ofreciendose
+  // pasado el plazo y el servidor rechazaria la accion sin que se entienda por que.
+  useEffect(() => {
+    if (recientes.length === 0) return;
+    const reloj = setInterval(() => {
+      setRecientes((previas) =>
+        previas
+          .map((a) => ({ ...a, segundosRestantes: a.segundosRestantes - 1 }))
+          .filter((a) => a.segundosRestantes > 0),
+      );
+    }, 1000);
+    return () => clearInterval(reloj);
+  }, [recientes.length]);
+
+  async function deshacer(anticipoSpId: number) {
+    setDeshaciendo(anticipoSpId);
+    setError(null);
+    try {
+      await api.post(`/api/v1/expedientes/${anticipoSpId}/deshacer?bandeja=${clave}`);
+      await cargar();
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : 'No se pudo deshacer la acción.');
+    } finally {
+      setDeshaciendo(null);
+    }
+  }
+
+  // El filtrado es local a propósito: el backend ya devolvió solo lo que corresponde a esta
+  // área, y esa lista es acotada. Pedirle al servidor en cada tecla no ganaría nada y añadiría
+  // esperas en la única pantalla donde se trabaja a ritmo.
+  //
+  // Las opciones salen de lo que hay en la bandeja, no de un catálogo: un desplegable con
+  // valores que aquí nunca devuelven nada hace dudar de si la lista está bien.
+  const lista = filas ?? [];
+  const opcionesDe = (valor: (f: FilaBandeja) => string | null) =>
+    [...new Set(lista.map(valor).filter((v): v is string => Boolean(v)))].sort((x, y) =>
+      x.localeCompare(y, 'es'),
+    );
+  const sedes = opcionesDe((f) => f.sede);
+  const tipos = opcionesDe((f) => f.tipoOperacion);
+  const areas = opcionesDe((f) => f.areaGeneral);
+  const solicitantes = opcionesDe((f) => f.solicitante);
+
+  // Cada palabra por separado, en cualquier orden y sin tildes: «5012 maersk» encuentra el
+  // VB5012-08-26 de MAERSK.
+  const terminos = normalizar(filtros.q).split(/\s+/).filter(Boolean);
+  const visibles = lista.filter((f) => {
+    if (filtros.sede && f.sede !== filtros.sede) return false;
+    if (filtros.tipoOperacion && f.tipoOperacion !== filtros.tipoOperacion) return false;
+    if (filtros.area && f.areaGeneral !== filtros.area) return false;
+    if (filtros.solicitante && f.solicitante !== filtros.solicitante) return false;
+    const dia = diaLocal(f.fecha);
+    if (filtros.desde && (!dia || dia < filtros.desde)) return false;
+    if (filtros.hasta && (!dia || dia > filtros.hasta)) return false;
+    if (terminos.length === 0) return true;
+    // Todo lo que la tarjeta muestra, y un poco más: si algo se ve, se encuentra.
+    const texto = normalizar(
+      [
+        f.codigoAnticipo, String(f.anticipoSpId), f.solicitante, f.emailUsuario, f.razonSocial,
+        f.cliente, f.referenciaBl, f.referenciaBk, f.integral, f.nFactura, f.areaGeneral, f.area,
+        f.sede, f.tipoOperacion, f.moneda, f.ultimaObservacion,
+        ETIQUETA_ESTADO[f.estado] ?? f.estado,
+        f.importe == null ? null : String(f.importe),
+      ]
+        .filter((v) => v != null)
+        .join(' '),
+    );
+    return terminos.every((t) => texto.includes(t));
+  });
+
+  const filtrando = Object.values(filtros).some((v) => v.trim() !== '');
+
   return (
     <div className="bandeja">
       <div className="cabecera-formulario">
         <div>
-          <h2>{TITULO[clave]}</h2>
+          {/* El recuento va en el titulo porque es el dato que se busca al abrir la bandeja:
+              sin el hay que desplazarse hasta el final para saber cuanto trabajo hay. */}
+          <h2>
+            {TITULO[clave]}
+            {filas !== null && (
+              <span className="conteo-bandeja">
+                {filtrando ? `${visibles.length} de ${filas.length}` : filas.length}
+              </span>
+            )}
+          </h2>
           <p className="texto-ayuda">{AYUDA[clave]}</p>
         </div>
-        <button type="button" className="boton boton-texto" onClick={() => void cargar()}>
-          Actualizar
+        {/* Recargar los mismos datos no cambia nada en pantalla, asi que sin este estado el
+            boton parecia averiado. */}
+        <button
+          type="button"
+          className="boton boton-texto"
+          onClick={() => void cargar()}
+          disabled={recargando}
+        >
+          {recargando ? 'Actualizando…' : 'Actualizar'}
         </button>
       </div>
 
       {error && (
         <div className="aviso aviso-error" role="alert">
           {error}
+        </div>
+      )}
+
+      {/* Tras devolver un expediente este sale de la bandeja, asi que la rectificacion tiene
+          que vivir aqui: es el unico sitio donde quien se equivoco lo vuelve a encontrar. */}
+      {recientes.length > 0 && (
+        <div className="tarjeta acciones-recientes">
+          <h3>Acabas de mover</h3>
+          <p className="texto-ayuda">
+            Tienes 5 minutos para deshacerlo, mientras el expediente siga donde lo dejaste.
+          </p>
+          <ul className="lista-recientes">
+            {recientes.map((a) => (
+              <li key={a.anticipoSpId}>
+                <div>
+                  <strong>{a.codigoAnticipo ?? `#${a.anticipoSpId}`}</strong>{' '}
+                  <span className="chip chip-pendiente">
+                    {ETIQUETA_ESTADO[a.estadoNuevo] ?? a.estadoNuevo}
+                  </span>
+                  {a.comentario && <p className="linea-comentario">{a.comentario}</p>}
+                </div>
+                <div className="reciente-acciones">
+                  <span className="texto-ayuda">{minutosYSegundos(a.segundosRestantes)}</span>
+                  <button
+                    type="button"
+                    className="boton boton-secundario"
+                    onClick={() => void deshacer(a.anticipoSpId)}
+                    disabled={deshaciendo === a.anticipoSpId}
+                  >
+                    {deshaciendo === a.anticipoSpId ? 'Deshaciendo…' : 'Deshacer'}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -156,7 +357,95 @@ export function Bandeja({ clave }: { clave: ClaveBandeja }) {
         </div>
       )}
 
-      {filas?.map((f) => (
+      {filas !== null && filas.length > 0 && (
+        <div className="panel-filtros">
+          <div className="rejilla-filtros">
+            <div className="campo campo-ancho">
+              <label htmlFor={`${clave}-q`}>Buscar</label>
+              <input
+                id={`${clave}-q`}
+                type="search"
+                value={filtros.q}
+                onChange={(e) => cambiar('q', e.target.value)}
+                placeholder="Código o número, beneficiario, BL/BK, Integral, cliente, sede, factura…"
+              />
+            </div>
+            <Desplegable
+              id={`${clave}-sede`}
+              etiqueta="Sede"
+              valor={filtros.sede}
+              opciones={sedes}
+              alCambiar={(v) => cambiar('sede', v)}
+            />
+            <Desplegable
+              id={`${clave}-tipo`}
+              etiqueta="Tipo de operación"
+              valor={filtros.tipoOperacion}
+              opciones={tipos}
+              alCambiar={(v) => cambiar('tipoOperacion', v)}
+            />
+            <Desplegable
+              id={`${clave}-area`}
+              etiqueta="Área"
+              valor={filtros.area}
+              opciones={areas}
+              alCambiar={(v) => cambiar('area', v)}
+            />
+            <Desplegable
+              id={`${clave}-solicitante`}
+              etiqueta="Solicitante"
+              valor={filtros.solicitante}
+              opciones={solicitantes}
+              alCambiar={(v) => cambiar('solicitante', v)}
+            />
+            <div className="campo">
+              <label htmlFor={`${clave}-desde`}>Desde</label>
+              <input
+                id={`${clave}-desde`}
+                type="date"
+                value={filtros.desde}
+                max={filtros.hasta || undefined}
+                onChange={(e) => cambiar('desde', e.target.value)}
+              />
+            </div>
+            <div className="campo">
+              <label htmlFor={`${clave}-hasta`}>Hasta</label>
+              <input
+                id={`${clave}-hasta`}
+                type="date"
+                value={filtros.hasta}
+                min={filtros.desde || undefined}
+                onChange={(e) => cambiar('hasta', e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="pie-filtros">
+            <span className="resumen-total">
+              {filtrando
+                ? `${visibles.length} de ${lista.length} expedientes`
+                : `${lista.length} expedientes`}
+            </span>
+            {filtrando && (
+              <button
+                type="button"
+                className="boton boton-texto"
+                onClick={() => setFiltros(FILTROS_VACIOS)}
+              >
+                Limpiar filtros
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {filas !== null && filas.length > 0 && visibles.length === 0 && (
+        <div className="tarjeta">
+          <p className="texto-ayuda">Ningún expediente coincide con la búsqueda.</p>
+        </div>
+      )}
+
+      {visibles.map((f) => (
         <article key={f.anticipoSpId} className="tarjeta expediente">
           <header className="expediente-cabecera">
             <div>
@@ -173,6 +462,8 @@ export function Bandeja({ clave }: { clave: ClaveBandeja }) {
             </button>
           </header>
 
+          {/* Los campos que pidió el área para poder revisar sin abrir el detalle. Los vacíos
+              no se pintan: una rejilla llena de guiones esconde los que sí traen dato. */}
           <dl className="detalle-anticipo">
             <Dato etiqueta="Beneficiario" valor={f.razonSocial} />
             <Dato
@@ -180,7 +471,14 @@ export function Bandeja({ clave }: { clave: ClaveBandeja }) {
               valor={f.importe != null ? `${f.moneda ?? ''} ${Number(f.importe).toFixed(2)}` : null}
             />
             <Dato etiqueta="Solicitante" valor={f.solicitante} />
+            <Dato etiqueta="Registrado por" valor={f.emailUsuario} />
+            <Dato etiqueta="Cliente" valor={f.cliente} />
+            <Dato etiqueta="Referencia (BL)" valor={f.referenciaBl} />
+            <Dato etiqueta="Referencia BK" valor={f.referenciaBk} />
+            <Dato etiqueta="Integral" valor={f.integral} />
+            <Dato etiqueta="N.º de factura" valor={f.nFactura} />
             <Dato etiqueta="Área" valor={f.areaGeneral} />
+            <Dato etiqueta="Sede" valor={f.sede} />
             <Dato etiqueta="En esta casilla desde" valor={fecha(f.actualizadoEn)} />
             <Dato etiqueta="Documentos" valor={String(f.documentos)} />
           </dl>

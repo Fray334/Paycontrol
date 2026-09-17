@@ -1,0 +1,816 @@
+<title>Puesta en Marcha PayControl</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Serif:wght@500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  :root {
+    --tinta: #10222c;
+    --tinta-media: #40565f;
+    --tinta-suave: #6b7f88;
+    --papel: #f6f8f9;
+    --superficie: #ffffff;
+    --superficie-hundida: #eef2f4;
+    --linea: #d7e0e5;
+    --linea-fuerte: #b9c8d0;
+    --marca: #195c7e;
+    --marca-viva: #2969b0;
+    --ok: #1c6b45;
+    --ok-fondo: #e6f2ec;
+    --aviso: #97561a;
+    --aviso-fondo: #fbf0e2;
+    --alto: #a3251c;
+    --alto-fondo: #fbeae8;
+    --sombra: 0 1px 2px rgba(16, 34, 44, .06), 0 8px 24px rgba(16, 34, 44, .06);
+  }
+
+  :root:not([data-theme="light"]) { color-scheme: light; }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --tinta: #e6edf1;
+      --tinta-media: #a9bcc5;
+      --tinta-suave: #7d929c;
+      --papel: #0e181d;
+      --superficie: #16242b;
+      --superficie-hundida: #1d2f38;
+      --linea: #2a3d47;
+      --linea-fuerte: #3b525e;
+      --marca: #6fb3d2;
+      --marca-viva: #7cb6e8;
+      --ok: #6cc79b;
+      --ok-fondo: #16332a;
+      --aviso: #e0a866;
+      --aviso-fondo: #33280f;
+      --alto: #e88b81;
+      --alto-fondo: #35191a;
+      --sombra: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .28);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --tinta: #e6edf1;
+    --tinta-media: #a9bcc5;
+    --tinta-suave: #7d929c;
+    --papel: #0e181d;
+    --superficie: #16242b;
+    --superficie-hundida: #1d2f38;
+    --linea: #2a3d47;
+    --linea-fuerte: #3b525e;
+    --marca: #6fb3d2;
+    --marca-viva: #7cb6e8;
+    --ok: #6cc79b;
+    --ok-fondo: #16332a;
+    --aviso: #e0a866;
+    --aviso-fondo: #33280f;
+    --alto: #e88b81;
+    --alto-fondo: #35191a;
+    --sombra: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .28);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--papel);
+    color: var(--tinta);
+    font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    padding-block: 0 72px;
+    padding-inline: 20px;
+  }
+
+  .envoltura { max-width: 780px; margin: 0 auto; }
+
+  .cabecera { padding-block: 56px 40px; border-bottom: 2px solid var(--tinta); margin-bottom: 44px; }
+  .eyebrow {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 12px; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--marca); margin: 0 0 14px;
+  }
+  h1 {
+    font-family: "IBM Plex Serif", Georgia, serif; font-weight: 600;
+    font-size: clamp(30px, 5.5vw, 42px); line-height: 1.12; letter-spacing: -.015em;
+    margin: 0 0 16px; text-wrap: balance;
+  }
+  .entradilla { font-size: 18px; color: var(--tinta-media); margin: 0; max-width: 60ch; }
+
+  h2 {
+    font-family: "IBM Plex Serif", Georgia, serif; font-weight: 600;
+    font-size: 25px; line-height: 1.25; letter-spacing: -.01em;
+    margin: 0 0 6px; text-wrap: balance;
+  }
+  h3 { font-size: 16px; font-weight: 600; margin: 0 0 8px; letter-spacing: -.005em; }
+  p { margin: 0 0 14px; max-width: 68ch; }
+  p:last-child { margin-bottom: 0; }
+  a { color: var(--marca-viva); text-underline-offset: 2px; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--marca-viva); outline-offset: 2px; }
+  strong { font-weight: 600; }
+  code {
+    font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .875em;
+    background: var(--superficie-hundida); border: 1px solid var(--linea);
+    border-radius: 4px; padding: .08em .35em; word-break: break-word;
+  }
+
+  section { margin-bottom: 52px; }
+  .seccion-intro { color: var(--tinta-media); margin-bottom: 22px; max-width: 68ch; }
+
+  .hechos {
+    list-style: none; margin: 0; padding: 0; display: grid; gap: 1px;
+    background: var(--linea); border: 1px solid var(--linea); border-radius: 6px; overflow: hidden;
+  }
+  .hechos li {
+    background: var(--superficie); padding: 13px 16px; display: grid;
+    grid-template-columns: 22px 1fr; gap: 12px; align-items: start; font-size: 15px;
+  }
+  .marca-ok { color: var(--ok); font-weight: 600; }
+  .hechos li span:last-child { color: var(--tinta-media); }
+  .hechos li b { color: var(--tinta); font-weight: 600; }
+
+  figure {
+    margin: 0 0 20px; border: 1px solid var(--linea); border-radius: 8px;
+    overflow: hidden; background: var(--superficie); box-shadow: var(--sombra);
+  }
+  figure img { display: block; width: 100%; height: auto; }
+  figcaption {
+    padding: 12px 16px; border-top: 1px solid var(--linea);
+    font-size: 13.5px; color: var(--tinta-suave); background: var(--superficie-hundida);
+  }
+
+  .veredicto {
+    border-left: 3px solid var(--marca); padding: 4px 0 4px 18px; margin: 0 0 20px;
+    font-size: 17px; color: var(--tinta); max-width: 64ch;
+  }
+
+  .tabla-marco { overflow-x: auto; border: 1px solid var(--linea); border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; min-width: 460px; }
+  th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+  thead th {
+    background: var(--superficie-hundida); font-size: 12px; letter-spacing: .07em;
+    text-transform: uppercase; color: var(--tinta-suave); font-weight: 600;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody td { background: var(--superficie); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .nota { border-radius: 6px; padding: 16px 18px; font-size: 15px; margin-bottom: 20px; }
+  .nota p { margin-bottom: 10px; }
+  .nota h3 { margin-bottom: 6px; }
+  .nota-aclara { background: var(--aviso-fondo); border: 1px solid var(--aviso); color: var(--tinta); }
+  .nota-aclara h3 { color: var(--aviso); }
+  .nota-alto { background: var(--alto-fondo); border: 1px solid var(--alto); color: var(--tinta); }
+  .nota-alto h3 { color: var(--alto); }
+
+  .fase {
+    display: grid; grid-template-columns: 54px 1fr; gap: 20px;
+    padding-top: 26px; border-top: 1px solid var(--linea); margin-top: 26px;
+  }
+  .fase:first-of-type { border-top: none; margin-top: 0; padding-top: 0; }
+  .fase-num {
+    font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13px; font-weight: 500;
+    color: var(--superficie); background: var(--marca); border-radius: 4px; height: 30px;
+    display: flex; align-items: center; justify-content: center; letter-spacing: .04em;
+  }
+  .fase-hecha .fase-num { background: var(--ok); }
+  .fase-cuerpo h2 { font-size: 21px; margin-bottom: 4px; }
+  .quien {
+    font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11.5px;
+    letter-spacing: .08em; text-transform: uppercase; color: var(--tinta-suave); margin: 0 0 12px;
+  }
+  .bloque { margin-bottom: 14px; }
+  .bloque ol, .bloque ul { margin: 0; padding-left: 20px; }
+  .bloque li { margin-bottom: 7px; max-width: 64ch; }
+  .bloque li:last-child { margin-bottom: 0; }
+
+  .criterio {
+    background: var(--ok-fondo); border: 1px solid var(--ok); border-radius: 6px;
+    padding: 13px 16px; font-size: 14.5px; margin-top: 14px;
+  }
+  .criterio b {
+    display: block; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11.5px;
+    letter-spacing: .08em; text-transform: uppercase; color: var(--ok); margin-bottom: 5px;
+  }
+  .criterio p { margin: 0; }
+
+  .si-falla {
+    font-size: 14px; color: var(--tinta-suave); margin-top: 10px;
+    padding-left: 14px; border-left: 2px solid var(--linea-fuerte); max-width: 64ch;
+  }
+
+  pre {
+    font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 13px;
+    background: var(--superficie-hundida); border: 1px solid var(--linea); border-radius: 6px;
+    padding: 13px 15px; overflow-x: auto; margin: 0 0 14px; line-height: 1.5;
+  }
+  pre code { background: none; border: none; padding: 0; font-size: inherit; }
+
+  .cierre { border-top: 2px solid var(--tinta); padding-top: 22px; color: var(--tinta-media); font-size: 15px; }
+
+
+  h3.grupo {
+    font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11.5px; font-weight: 500;
+    letter-spacing: .1em; text-transform: uppercase; color: var(--tinta-suave);
+    margin: 26px 0 10px;
+  }
+  section > h2 + .seccion-intro + h3.grupo { margin-top: 0; }
+  .marca-pendiente { color: var(--aviso); font-weight: 600; }
+
+  .hallazgos { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .hallazgo {
+    background: var(--superficie); border: 1px solid var(--linea); border-radius: 6px;
+    padding: 15px 17px; font-size: 15px;
+  }
+  .hallazgo h3 { margin-bottom: 6px; }
+  .hallazgo p { margin: 0; color: var(--tinta-media); }
+
+  .tabla-referencias td:first-child { min-width: 220px; }
+  .tabla-marco + .nota, .tabla-marco + .si-falla { margin-top: 18px; }
+  section > p + .tabla-marco { margin-top: 4px; }
+
+  .leyenda {
+    list-style: none; margin: 0 0 30px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px;
+    font-size: 13.5px; color: var(--tinta-media);
+  }
+  .leyenda li { display: flex; align-items: center; gap: 8px; }
+  .muestra { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+  .muestra-verificar { background: var(--aviso); }
+  .muestra-hecha { background: var(--ok); }
+  .muestra-siguiente { background: var(--marca); }
+  .fase-verificar .fase-num { background: var(--aviso); }
+  .fase-espera .fase-num { background: var(--superficie); color: var(--aviso); border: 2px solid var(--aviso); }
+  .bloque li ul { margin-top: 6px; }
+
+  @media (max-width: 520px) {
+    .fase { grid-template-columns: 1fr; gap: 12px; }
+    .fase-num { width: 54px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+<div class="envoltura">
+
+  <header class="cabecera">
+    <p class="eyebrow">PayControl · actualizado el 15 de septiembre de 2026, 11:00</p>
+    <h1>Puesta en Marcha PayControl</h1>
+    <p class="entradilla">
+      Qué está cerrado, qué está desplegado y espera tu prueba, cómo se busca ahora el Integral,
+      y las fases que faltan —con pasos y criterio de aprobación en cada una— para llegar a
+      producción sin sorpresas.
+    </p>
+  </header>
+
+  <section>
+    <h2>Dónde estamos</h2>
+    <p class="seccion-intro">
+      Todo lo de esta sección lo verificaste tú sobre el puerto 8081. Lo último desplegado
+      —buscadores, catálogos al instante y deshacer en 5 minutos— espera tu prueba en F6.
+    </p>
+
+    <h3 class="grupo">Verificado por ti</h3>
+    <ul class="hechos">
+      <li><span class="marca-ok">✓</span><span><b>Deshacer en bandejas</b> — ahora 5 minutos, sólo el área que actuó, con un evento <code>REVERSION</code> en el historial. Deshacer un cierre devuelve SharePoint a «Enviado a costos».</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Eliminar adjuntos</b> — sólo mientras el expediente siga en la etapa que aportó el documento. El botón no aparece cuando no se va a poder.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Traer cambios retira las bajas</b> — Graph marca los borrados con la faceta <code>deleted</code>, no con <code>@removed</code>.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Bandejas</b> — contador, buscador y filtros como el historial, que se conservan al cambiar de módulo.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Rendición</b> — comentario opcional que entra al historial del expediente, y Observaciones con una sola lectura: la de la última factura.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Envío de anticipo</b> — de 10 s a entre 1,6 y 3,6 s: el Integral se completa después de responder.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Formulario con varios BL y BK</b> — una casilla por documento, y todos los Integrales encontrados.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Probar referencias</b> — con un documento y con varios concatenados.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Volver a buscar Integral</b> — encontró muchos de los que faltaban en el histórico.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Sincronización fiel</b> — un BL y un importe corregidos en SharePoint llegan a PayControl con Traer cambios.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Integrales programados</b> — pasada de prueba a las 14:00: 1 430 anticipos revisados en 28 s, sin errores. Vuelve a su hora, las 4:30.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Alta de beneficiarios</b> — se registra y aparece en el formulario al momento.</span></li>
+    </ul>
+
+    <h3 class="grupo">Verificado el 14 y 15 de septiembre</h3>
+    <ul class="hechos">
+      <li><span class="marca-ok">✓</span><span><b>Alta de clientes con RUC</b> — se guarda en Cliente_4 como <code>RUC - RAZÓN SOCIAL</code>.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Formulario que no se pierde</b> — puedes salir a registrar un beneficiario o un cliente y volver con todo lo escrito; el campo busca de nuevo al enfocarlo.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Catálogos que se limpian</b> — un cliente o línea de budget borrado en SharePoint deja de ofrecerse en el formulario.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Cubo de Paita</b> — CUBO PAITA 1.xlsx configurado como segundo libro: 72 871 filas más. <code>ONEYLIMG16357900</code> ya da E26-488266.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Integrales cada noche, visto en vivo</b> — 15 de septiembre, 9:15: arrancó sola, revisó 1 436 anticipos en 56 s y completó 7 Integrales que habían llegado al cubo durante la noche.</span></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Cómo se busca el Integral ahora</h2>
+    <p class="seccion-intro">
+      Una sonda de sólo lectura dentro del backend midió el libro del cubo el 14 de septiembre.
+      Encontró dos fallos que explicaban los Integrales que no salían.
+    </p>
+
+    <div class="hallazgos">
+      <div class="hallazgo">
+        <h3>Los BK numéricos son números</h3>
+        <p>
+          En la hoja Expo, la columna «Documento» guarda <code>34311873</code> como número. Buscarlo
+          como texto daba <code>#N/A</code>; como número, la fila 54 593 con
+          <strong>E26-489683</strong>. Por eso el anticipo 5477 salió vacío.
+        </p>
+      </div>
+      <div class="hallazgo">
+        <h3>El cubo tiene filas canceladas</h3>
+        <p>
+          <code>PER8770050A</code> aparece dos veces: E25-450795 <em>Cancelado</em> y, más abajo,
+          E25-450833 <em>Activo</em>. Se tomaba la primera. Ahora se ignoran las canceladas y
+          gana la activa más reciente.
+        </p>
+      </div>
+    </div>
+
+    <p>
+      En vez de preguntarle a Excel documento por documento, el backend lee una vez las columnas
+      Documento, Integral y Estado de las dos hojas de los dos cubos —<span class="num">84 978</span>
+      filas del principal y <span class="num">72 871</span> del de Paita, en unos 20 segundos— y
+      busca en memoria. Si un documento no está en el principal, se busca en el de Paita. Cada documento tarda menos de un milisegundo, da igual si
+      está guardado como número o como texto. La lectura caduca a los 30 minutos y se repite antes
+      si algo no aparece, por si el BL llegó al cubo hace poco.
+    </p>
+
+    <h3 class="grupo">Cómo se lee lo que hay escrito en SharePoint</h3>
+    <p>
+      No se modifica nada: SharePoint conserva lo que se escribió. Se interpreta al buscar, con la
+      columna del tipo de operación primero (BK en exportación, BL en el resto) y siempre las dos
+      hojas.
+    </p>
+    <div class="tabla-marco">
+      <table class="tabla-referencias">
+        <thead><tr><th>Escrito en Referencia / REFERENCIA_BK</th><th>Documentos que se buscan</th><th>Regla</th></tr></thead>
+        <tbody>
+          <tr><td><code>34311873 - 1110141441 - ZIMULMA00022459</code></td><td>3</td><td>Espacios, comas, «;» y « - » siempre separan.</td></tr>
+          <tr><td><code>2335351750-6462053350-6462053340</code></td><td>3</td><td>«-» y «/» separan si cada trozo tiene 6 caracteres o más.</td></tr>
+          <tr><td><code>074-45871685 - SNZAS26G0109</code></td><td>2 · <code>074-45871685</code> entero</td><td>Un trozo corto vuelve a unirse: el guion es parte del documento.</td></tr>
+          <tr><td><code>A2796/2026</code> · <code>372-26-02692-372015</code></td><td>1 cada uno</td><td>Mismo criterio con «/». Si se partió y no aparece ningún trozo, se prueba el valor entero.</td></tr>
+          <tr><td><code>COSU6505538830</code> · <code>ONEYLIMG16357900</code></td><td>1, con variante <code>6505538830</code> · <code>LIMG16357900</code></td><td>Cuatro letras de naviera al inicio: se prueba también sin ellas, después del valor completo.</td></tr>
+          <tr><td><code>Segun lista</code> · <code>No aplica</code> · <code>6319.1002.OPE-18…</code></td><td>0</td><td>Palabras sin dígitos, «No aplica» y líneas de budget no son documentos.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="nota nota-aclara">
+      <h3>Lo que resolvió el cubo de Paita</h3>
+      <p>
+        De los anticipos que no encontraban nada en el cubo principal, ahora salen
+        <code>ONEYLIMG16357900</code> → E26-488266 (como <code>LIMG16357900</code>), los BK
+        <code>EBKG14847827 - EBKG14847925</code> → E25-456997 - E25-456996 y
+        <code>38534349 - 10764777</code> → E25-451563 - E25-451574.
+      </p>
+      <p style="margin-bottom:0">
+        Siguen sin aparecer en ninguno de los dos cubos <code>074-45871685</code> y
+        <code>SNZAS26G0109</code>. Tampoco los BL <code>MEDURU…</code> y <code>HLCULI…</code>,
+        pero esos anticipos ya tienen Integral por su BK.
+      </p>
+    </div>
+  </section>
+
+  <section>
+    <h2>El plan, por fases</h2>
+    <p class="seccion-intro">
+      El orden no es arbitrario. F1 a F5 cierran lo que ya está construido; F6 a F10 son el
+      camino a producción, y cada una desbloquea la siguiente: no hay QA de roles sin cuentas de
+      prueba, ni cuentas de prueba sin autorregistro.
+    </p>
+    <ul class="leyenda">
+      <li><span class="muestra muestra-hecha"></span>Cerrada</li>
+      <li><span class="muestra muestra-verificar"></span>Desplegada, falta tu prueba</li>
+      <li><span class="muestra muestra-siguiente"></span>Por construir</li>
+    </ul>
+
+    <div class="fase fase-hecha">
+      <div class="fase-num">F1</div>
+      <div class="fase-cuerpo">
+        <h2>Sede y varios BL/BK en el formulario · cerrada</h2>
+        <p class="quien">Aprobada por ti el 14 de septiembre</p>
+        <div class="bloque">
+          <ol>
+            <li>Abre el puerto 8081 y recarga con <strong>Ctrl+Shift+R</strong>, para no usar la versión en caché.</li>
+            <li><strong>Nueva solicitud</strong> → un área de formulario completo. El campo <strong>1. Sede</strong> ofrece CLL y PAI. Pulsa <strong>Enviar solicitud</strong> sin elegirla: debe aparecer «Seleccione la sede» en rojo y no crearse nada.</li>
+            <li>Elige <strong>PAI</strong> y tipo <strong>Importación</strong>. En BL escribe <code>34311873</code>, pulsa <strong>+ Añadir otro BL</strong>, escribe <code>1110141441</code>, añade otro y escribe <code>ZIMULMA00022459</code>.</li>
+            <li>Pega <code>A - B C</code> en una casilla vacía: se reparte en tres casillas. Quítalas con <strong>×</strong> antes de enviar.</li>
+            <li>Envía y espera 15–20 segundos: la primera búsqueda lee el cubo.</li>
+            <li><strong>Historial y rendición</strong> → abre la fila. Después abre el mismo item en SharePoint.</li>
+            <li>Rinde la factura de ese anticipo y abre <strong>Costos</strong>.</li>
+          </ol>
+        </div>
+        <div class="criterio">
+          <b>Criterio de aprobación</b>
+          <p>
+            En SharePoint: Sede <strong>PAI</strong>, Referencia
+            <code>34311873 - 1110141441 - ZIMULMA00022459</code> e Integral
+            <strong><code>E26-489683 - I26-488184 - E26-489823</code></strong>, lo mismo en
+            Historial. El filtro Sede de Historial ofrece PAI. En Costos la tarjeta muestra «Sede
+            PAI» y al filtrar por PAI el contador pasa a «1 de N».
+          </p>
+        </div>
+        <p class="si-falla">
+          <strong>Si algo falla:</strong> Integral vacío después de un minuto → pásame el número de
+          anticipo; la línea «Integral en segundo plano» del log dice qué documentos no encontró.
+          Si vuelve «La verificación antibot falló», el navegador sigue con el bundle anterior:
+          repite Ctrl+Shift+R.
+        </p>
+      </div>
+    </div>
+
+    <div class="fase fase-hecha">
+      <div class="fase-num">F2</div>
+      <div class="fase-cuerpo">
+        <h2>Integrales del histórico · cerrada</h2>
+        <p class="quien">Aprobada por ti el 14 de septiembre</p>
+        <p class="si-falla" style="margin-top:0;margin-bottom:14px">
+          <strong>Qué pasó:</strong> «La búsqueda se interrumpió: Invalid character '=' for
+          QUERY_PARAM». La consulta que lee la lista de anticipos pedía sólo seis columnas con
+          <code>fields($select=…)</code> y el <code>=</code> no se codificaba en la URL. El
+          probador no lo usa, por eso a ti te funcionó. Ya se codifica, y lo comprobé leyendo
+          999 anticipos con esa misma consulta.
+        </p>
+        <div class="bloque">
+          <ol>
+            <li><strong>Administración</strong> → pestaña <strong>Sincronización</strong> → tarjeta <strong>Integrales faltantes</strong>. Arriba verás cuántos anticipos no tienen Integral y cuántos tienen menos Integrales que documentos.</li>
+            <li>Abajo, en <strong>Probar referencias</strong> (no escribe nada), prueba:
+              <ul>
+                <li><code>PER8770059A-PER8770050A</code>, Exportación → <strong>E25-450815 - E25-450833</strong>.</li>
+                <li><code>074-45871685 - SNZAS26G0109</code> → 2 documentos y «No están en el cubo».</li>
+                <li><code>2335351750-6462053350-6462053340</code> → 3 documentos.</li>
+              </ul>
+            </li>
+            <li>Arriba, pulsa <strong>Volver a buscar Integral</strong> y acepta. Primero verás «Leyendo el cubo y la lista de anticipos…» durante unos 15 segundos, luego «En curso» con la barra de progreso.</li>
+            <li>En la tabla <strong>Antes / Ahora / Encontrado con</strong>, elige tres anticipos y ábrelos en SharePoint.</li>
+          </ol>
+        </div>
+        <div class="criterio">
+          <b>Criterio de aprobación</b>
+          <p>
+            Los tres casos del probador coinciden. En los tres anticipos, SharePoint tiene el valor
+            de «Ahora». Ningún anticipo pierde un Integral que ya tenía: sólo se añaden. Al
+            terminar, revisados es igual al total.
+          </p>
+        </div>
+        <p class="si-falla">
+          <strong>Si algo falla:</strong> «Falló — No se pudo leer el libro del cubo» → mira en la
+          misma pestaña la tabla <strong>Credenciales de Microsoft</strong>: GRAPH debe decir
+          Correcta. «Ya hay una búsqueda de Integrales en curso» → espera a que termine la
+          anterior. Muchos «con error» → pásame la hora.
+        </p>
+      </div>
+    </div>
+
+    <div class="fase fase-hecha">
+      <div class="fase-num">F3</div>
+      <div class="fase-cuerpo">
+        <h2>Beneficiarios y clientes · cerrada</h2>
+        <p class="quien">Aprobada por ti el 15 de septiembre</p>
+        <div class="bloque">
+          <p>
+            Lo que cambió desde tu prueba: el cliente se registra con <strong>RUC y razón
+            social</strong> y se guarda en Cliente_4 como <code>RUC - RAZÓN SOCIAL</code>, la forma
+            que ya usan la mayoría de clientes con RUC de la lista. El formulario de solicitud ya
+            no se pierde al cambiar de módulo, y el campo Cliente vuelve a consultar al enfocarlo:
+            antes seguía con la búsqueda vieja y había que recargar la página.
+          </p>
+          <ol>
+            <li>Recarga el 8081 con <strong>Ctrl+Shift+R</strong>.</li>
+            <li><strong>Nueva solicitud</strong> → rellena sede, ejecutivo, concepto, beneficiario, importe y BL. En <strong>13. Cliente</strong> escribe una empresa que no exista: sale «Sin coincidencias».</li>
+            <li>Pulsa <strong>¿No está en la lista? Registrarlo</strong>, bajo el campo Cliente.</li>
+            <li>En <strong>Nuevo cliente</strong> escribe razón social y RUC. Debajo aparece «Se guardará en la lista como <code>RUC - RAZÓN SOCIAL</code>». Pulsa <strong>Registrar cliente</strong>.</li>
+            <li>Menú lateral → <strong>Nueva solicitud</strong>. Haz clic en el campo Cliente y escribe el RUC.</li>
+            <li>Vuelve a registrar el mismo RUC con otra razón social.</li>
+            <li>Borra el cliente de prueba en LISTA DE CUENTAS BANCARIAS. En 15 minutos, o con <strong>Catálogos</strong> en Administración → Sincronización, búscalo en el formulario.</li>
+          </ol>
+        </div>
+        <div class="criterio">
+          <b>Criterio de aprobación</b>
+          <p>
+            En el paso 5 el formulario conserva todo lo que habías escrito y el cliente nuevo sale
+            al buscarlo, sin recargar la página. En SharePoint, Cliente_4 dice
+            <code>RUC - RAZÓN SOCIAL</code>. El paso 6 responde «Ese cliente ya está en la lista
+            como …». En el paso 7 el cliente borrado deja de aparecer.
+          </p>
+        </div>
+        <p class="si-falla">
+          <strong>Si algo falla:</strong> si el formulario sale vacío al volver, pulsaste la marca
+          PayControl de arriba (vuelve al inicio a propósito); usa el menú lateral. Si el cliente
+          no aparece al enfocar el campo, dime la hora del registro.
+        </p>
+      </div>
+    </div>
+
+    <div class="fase fase-hecha">
+      <div class="fase-num">F4</div>
+      <div class="fase-cuerpo">
+        <h2>Sincronización fiel e Integrales cada noche · cerrada</h2>
+        <p class="quien">Aprobada por ti el 15 de septiembre, viéndola en vivo</p>
+        <div class="bloque">
+          <p>
+            Traer cambios refleja en PayControl el BL y el importe corregidos en SharePoint. Y la
+            búsqueda de Integrales arrancó sola a las 9:15 sin que nadie pulsara nada: leyó los dos
+            cubos en 28 s, revisó los 1 436 candidatos en 56 s y escribió 7 Integrales que habían
+            llegado al cubo durante la noche, entre ellos VB5509-09-26 → E26-489030 y
+            VB5392-09-26 → I26-490174, comprobados en SharePoint.
+          </p>
+          <p>
+            <strong>Por qué tarda tan poco:</strong> cada pasada vuelve a buscar todos los
+            candidatos, también los 884 que siguen sin Integral; no omite ninguno. Lo lento es leer
+            los cubos (unas 158 000 filas, casi medio minuto). Después cada documento se busca en
+            memoria en menos de un milisegundo, y sólo se escribe en SharePoint lo que aparece.
+          </p>
+        </div>
+        <div class="criterio">
+          <b>Resultado</b>
+          <p>
+            «Última pasada terminada · SISTEMA (programada) · 9:15»: 7 completados, 545 ya
+            completos, 884 sin coincidencia, 0 errores. La hora volvió a las 4:30.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="fase fase-verificar">
+      <div class="fase-num">F5</div>
+      <div class="fase-cuerpo">
+        <h2>Buscadores, catálogos al instante y deshacer en 5 minutos</h2>
+        <p class="quien">Desplegada · la pruebas tú · 15 minutos</p>
+        <div class="bloque">
+          <p>
+            <strong>Buscadores.</strong> El del historial comparaba palabras enteras, así que
+            «5012» no encontraba «VB5012-08-26». Ahora cada palabra se busca como trozo en todos
+            los campos (código, número, beneficiario, RUC, BL, BK, Integral, cliente, factura,
+            solicitante, correo, concepto, observaciones, área, sede, estado, importe), en
+            cualquier orden y sin tildes, con un índice que responde en milisegundos. Los que
+            coinciden por código o número salen primero. Las bandejas y los buscadores de
+            beneficiario y cliente siguen el mismo criterio.
+          </p>
+          <p>
+            <strong>Catálogos como Traer cambios.</strong> Antes se releía la lista de cuentas
+            entera cada 15 minutos (unos 17 s aunque nadie la tocara). Ahora cada 5 minutos se
+            pregunta a SharePoint si cambió, y sólo entonces se relee. <strong>Usuarios de
+            sitio</strong> corre solo cada 10 minutos.
+          </p>
+          <ol>
+            <li>Ctrl+Shift+R en el 8081. <strong>Historial y rendición</strong> → marca <strong>Ver historial de toda la organización</strong> → en Buscar escribe <code>5012</code>.</li>
+            <li>Escribe ahora dos palabras en desorden, por ejemplo el nombre de un beneficiario y parte de su BL, y prueba un nombre con tilde escrito sin ella (<code>peru</code>).</li>
+            <li>En <strong>Costos</strong>, busca por sede, por número de anticipo y por parte de un Integral.</li>
+            <li>En <strong>LISTA DE CUENTAS BANCARIAS</strong>, añade un cliente de prueba en una celda libre de Cliente_4. Anota la hora.</li>
+            <li>Espera hasta 5 minutos y búscalo en <strong>Nueva solicitud</strong> → Cliente. Después bórralo en SharePoint y repite.</li>
+            <li><strong>Administración</strong> → <strong>Sincronización</strong> → tabla <strong>Estado</strong>: la fila CUENTAS dice «Activa» en consulta incremental y su última ejecución tiene menos de 5 minutos.</li>
+            <li>En una bandeja, mueve un expediente de prueba: el bloque «Acabas de mover» cuenta desde <strong>5:00</strong>.</li>
+          </ol>
+        </div>
+        <div class="criterio">
+          <b>Criterio de aprobación</b>
+          <p>
+            «5012» muestra VB5012-08-26 en primer lugar; dos palabras en desorden y «peru»
+            encuentran lo esperado. El cliente de prueba aparece en el formulario en 5 minutos o
+            menos y desaparece en otros 5 tras borrarlo. CUENTAS figura con consulta incremental
+            activa. Deshacer se ofrece durante 5 minutos, no 15.
+          </p>
+        </div>
+        <p class="si-falla">
+          <strong>Si algo falla:</strong> un cambio en la lista que no llega en 10 minutos → mira
+          la columna «Último error» de la fila CUENTAS y pásamela.
+        </p>
+      </div>
+    </div>
+
+    <div class="fase">
+      <div class="fase-num">F6</div>
+      <div class="fase-cuerpo">
+        <h2>Autorregistro con lista blanca</h2>
+        <p class="quien">Decidido · lo construyo yo</p>
+        <div class="bloque">
+          <p>
+            <strong>Invitación por enlace</strong>: el backend crea la cuenta con el SDK Admin y
+            envía un enlace de «defina su contraseña». Nadie se registra sin estar en la lista,
+            porque el alta la origina el servidor. El segundo factor TOTP sigue siendo obligatorio.
+          </p>
+          <p>
+            La lista se alimenta de dos fuentes: <strong>automática</strong>, con los correos de las
+            columnas Solicitante y Usuario de SharePoint, que quedan autorizados por defecto; y
+            <strong>manual</strong>, desde el panel, para quien todavía no aparece.
+          </p>
+        </div>
+        <div class="tabla-marco">
+          <table>
+            <thead><tr><th>Fuente</th><th class="num">Personas</th><th>Nota</th></tr></thead>
+            <tbody>
+              <tr><td>Columna <code>Usuario</code> del histórico</td><td class="num">51</td><td>correos de acceso, directamente utilizables</td></tr>
+              <tr><td>Ejecutivos activos</td><td class="num">39</td><td>correos de SharePoint; se traducen por <code>persona_alias</code></td></tr>
+              <tr><td><strong>Personas reales, sin duplicar</strong></td><td class="num">61</td><td>ninguna persona está en las dos listas</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="criterio">
+          <b>Criterio de aprobación</b>
+          <p>
+            Un correo autorizado completa el ciclo solo: recibe el enlace, define su contraseña,
+            inscribe su TOTP y entra. Un correo no autorizado es rechazado en el intento, no
+            después de entrar.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="fase">
+      <div class="fase-num">F7</div>
+      <div class="fase-cuerpo">
+        <h2>Cuentas de prueba y matriz de roles</h2>
+        <p class="quien">Yo preparo · tú validas los permisos</p>
+        <div class="bloque">
+          <p>El rol base es solicitante; los módulos aparecen conforme se conceden roles. Las cuentas cubren la lógica real:</p>
+          <ul>
+            <li>Solicitante que <strong>no</strong> es ejecutivo y pide a nombre de uno.</li>
+            <li>Ejecutivo a cuyo nombre se piden anticipos.</li>
+            <li>Aprobador que además solicita a nombre de ejecutivos.</li>
+            <li>Costos, Mesa de Partes y Contabilidad, uno por bandeja.</li>
+            <li>Administrador de área y administrador general.</li>
+          </ul>
+          <p>Los aprobadores siguen aprobando en Power Automate: la prueba es que ven lo suyo, no que aprueben.</p>
+        </div>
+        <div class="criterio">
+          <b>Criterio de aprobación</b>
+          <p>
+            Una tabla rol × módulo con cada celda comprobada: el módulo aparece cuando corresponde
+            y <strong>el backend rechaza la llamada directa</strong> cuando no. Ocultar el botón no
+            es un permiso.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="fase">
+      <div class="fase-num">F8</div>
+      <div class="fase-cuerpo">
+        <h2>QA de punta a punta sobre el bundle de producción</h2>
+        <p class="quien">Manual · lo hacemos juntos</p>
+        <div class="bloque">
+          <p>
+            Sobre el <strong>puerto 8081</strong>, no el 5173: el fallo del campo Cliente sólo
+            existía en el bundle ofuscado.
+          </p>
+          <ul>
+            <li>Registrar anticipos con uno y con varios BL/BK, en cada sede, y verificar en SharePoint código, aprobadores e Integral.</li>
+            <li>Rendir con importe que cuadra, que no cuadra, y con BL que no coincide.</li>
+            <li>Devolver desde cada área, volver a rendir y deshacer dentro de los 5 minutos.</li>
+            <li>Justificación, apelación y desbloqueo por rendición.</li>
+            <li>Alta de beneficiario y cliente, y su uso inmediato en el formulario.</li>
+          </ul>
+        </div>
+        <div class="criterio">
+          <b>Criterio de aprobación</b>
+          <p>
+            Cada flujo termina con el dato correcto <strong>en SharePoint</strong>, no sólo en la
+            pantalla. SharePoint es la fuente de verdad; el espejo puede mentir si la
+            sincronización falló.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="fase">
+      <div class="fase-num">F9</div>
+      <div class="fase-cuerpo">
+        <h2>Turnstile en el dominio real</h2>
+        <p class="quien">Lo haces tú · tutorial paso a paso</p>
+        <div class="bloque">
+          <ol>
+            <li>Entra a <a href="https://dash.cloudflare.com">dash.cloudflare.com</a> con la cuenta donde se creó el widget.</li>
+            <li>En el menú lateral, abre <strong>Turnstile</strong>.</li>
+            <li>Busca el widget cuya site key empieza por <code>0x4AAAAAAD_Xf</code> y pulsa <strong>Settings</strong>.</li>
+            <li>Baja hasta <strong>Hostname Management</strong>, la lista de dominios autorizados.</li>
+            <li>Pulsa <strong>Add hostname</strong>, agrega el dominio de producción y guarda con <strong>Save</strong>. El cambio es inmediato.</li>
+            <li>En el <code>.env</code> <strong>de la raíz</strong>: <code>TURNSTILE_ENABLED=true</code> y descomenta <code>VITE_TURNSTILE_SITE_KEY=0x4AAAAAAD_Xf--UxN8mteza</code>. En <code>frontend/.env</code>, pon la misma site key.</li>
+            <li><strong>Reconstruye la imagen</strong> del frontend. La site key se incrusta al compilar: reiniciar el contenedor no basta.</li>
+          </ol>
+        </div>
+        <div class="criterio">
+          <b>Criterio de aprobación</b>
+          <p>
+            Envías un anticipo desde el dominio de producción y <strong>no ves nada</strong>: ni
+            casilla ni error. El envío se completa y el panel de Turnstile muestra el intento como
+            resuelto.
+          </p>
+        </div>
+        <p class="si-falla">
+          <strong>Si algo falla:</strong> <code>110200</code> en la consola → el dominio no quedó
+          guardado o no coincide exactamente. «Falta la verificación antibot» del backend → la
+          imagen se construyó sin site key: faltó el <code>.env</code> de la raíz o reconstruir.
+        </p>
+      </div>
+    </div>
+
+    <div class="fase">
+      <div class="fase-num">F10</div>
+      <div class="fase-cuerpo">
+        <h2>Suite automatizada con claves de prueba</h2>
+        <p class="quien">Lo hago yo · tú apruebas el alcance</p>
+        <div class="bloque">
+          <p>Playwright recorriendo los flujos de F8 con las claves públicas de prueba de Cloudflare:</p>
+          <pre><code>TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
+VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA</code></pre>
+          <p>El widget devuelve un token ficticio, el backend lo acepta y la suite atraviesa el formulario sin intervención.</p>
+        </div>
+        <div class="criterio">
+          <b>Criterio de aprobación</b>
+          <p>
+            Corre entera sin que nadie toque el teclado, y si se rompe a propósito el campo Cliente
+            otra vez, <strong>falla</strong>. Una suite que siempre pasa no prueba nada.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Qué hace cada botón de Sincronización</h2>
+    <p class="seccion-intro">
+      Todo corre solo; los botones sólo adelantan una pasada. Horas de Lima.
+    </p>
+    <div class="tabla-marco">
+      <table>
+        <thead><tr><th>Botón</th><th>Corre solo</th><th>Qué hace</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Traer cambios</strong></td><td class="num">cada 5 min</td><td>Pide a SharePoint sólo lo que cambió, bajas incluidas. Si SharePoint invalida su punto de partida, pasa por sí solo a reconciliar todo.</td></tr>
+          <tr><td><strong>Reconciliar todo</strong></td><td class="num">cada noche, 3:30</td><td>Relee los ~4 500 anticipos y retira los que ya no existen aunque SharePoint nunca avisara de la baja. Crea los expedientes que falten.</td></tr>
+          <tr><td><strong>Volver a buscar Integral</strong></td><td class="num">cada noche, 4:30</td><td>Busca en los dos cubos los Integrales que faltan, con las referencias ya reconciliadas. Sólo añade.</td></tr>
+          <tr><td><strong>Catálogos</strong></td><td class="num">cada 5 min</td><td>Pregunta a SharePoint si LISTA DE CUENTAS BANCARIAS cambió y sólo entonces la relee: beneficiarios, clientes, líneas de budget y ejecutivos. Lo borrado allí deja de ofrecerse. El botón la relee entera en el acto.</td></tr>
+          <tr><td><strong>Usuarios de sitio</strong></td><td class="num">cada 10 min</td><td>Guarda los identificadores de persona de ambos sitios, que usan aprobadores y ejecutivos.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="si-falla">
+      Traer cambios y Reconciliar todo copian <strong>todas</strong> las columnas de SharePoint,
+      también los datos de la solicitud. Hasta el 14 de septiembre se conservaban los del
+      registro; lo decidiste así para que el espejo sea fiel.
+    </p>
+  </section>
+
+  <section>
+    <h2>Cloudflare ante una automatización</h2>
+    <p class="seccion-intro">
+      Referencia para F9 y F10: Chromium headless con Playwright contra el formulario, usando la
+      site key real de producción.
+    </p>
+
+    <figure>
+      <img src="data:image/png;base64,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eKEBqsaIESP69et344039u/fv3nz5tbCBx980ACoMoQO9Bg8eHBYWNj69euzs7NN5TVo0ODiiy8eNGiQAapMREREu3btvv/++zvuuOOKK64455xzfvrpJzny9ttvp6SktGnT5pVXXomNjZXxRfmXbLfbH3vssdatW3/11Vfjxo2LjIwcOnToxx9/LJe94IILUlNTmzRpkpSU5Fn5ypUr9+7d6/l4p0AOHDgwduzYQ4cOyWU9e3rJZWWFbdu23b9//8SJE6OiogygAqEDPRo2bHjfffcZoBorKiravHmzlIoceeSRR4x75kgOr7nmmvfee09CZ/ny5dI6MsN11llnbdmyZc6cOY8//viECRNee+0168P9pMhlKkpCZ9myZf/+9789a3a5XDfffLPD4ZCTJNm9r3Tq1KnW5wda3302efLkMWPGtGzZcuTIkZ5PdhYyyCTLV61aNXv27OHDhxtABUIHAIJkyZIlMh4j4zfx8fHen4AsevTo8dxzz0kA1a1bt06dOnPnzv3666+l3WX0xel01q5d2/MRxl26dJE2knGgRo0aeX8opc1mk7GiPXv2nH322T7XK1NmMllmSvfRSU9PX7BggXF/GYV36DRu3Ni4vww1tB8lBZxehA4ABIkM21jB4f+9quHh4S1atJCxnD//+c/y4/z58xctWiRjP9OmTZMZq7y8PCmSuLg468ydO3eW2SX/j8/+8MMPTQUkJCTceuutnm939+yqLFcnhzJlFugzOYGaiNABgGohKSlpyJAh1rd3yVjO+PHjPV/ALlNXycnJMn4zdOhQKSFJHBmbmTFjhjkpMj/11FNPyZiQzHPJLJVn+e7duwcOHBgdHV3Zby4DqjO+AgJVIiRfAQGcIWTuadasWTKoY06flStXbtq0adiwYeWfja+AQI3DiA4AVLm0tLSKfBpkRbzzzjtPPvlkampqTEzMddddJ8VTzplXrVplTZad0LvvviuHsk7rR+sr0AEFGNFBlWBEB1CJER3UOHwyMgAAUIvQAQAAahE6AABALUIHAACoRegAAAC1CB0AAKAWoQMAANQidAAAgFqEDgAAUIvQAQAAahE6AABALUIHNUx0dHReXp4BEHTy1JMnoAFqFL69HDVM48aNDxw48PPPPxsAwSWVI09AA9QohA5qnkZuBgCAE2HqCgAAqEXoAAAAtQgdAACgFqEDAADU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" alt="Captura del navegador automatizado: sobre el texto «Enviando solicitud…» aparece una tarjeta blanca con la casilla «Verify you are human» y el logotipo de Cloudflare.">
+      <figcaption>
+        Chromium headless, site key <code>0x4AAAAAAD_Xf…</code>. El reto apareció a los pocos
+        segundos: tarjeta de 334×106 px sobre el formulario. Playwright <strong>no pudo</strong>
+        pulsar la casilla — el iframe es de otro origen y resiste la automatización por diseño.
+      </figcaption>
+    </figure>
+
+    <p class="veredicto">
+      Turnstile hace su trabajo, y por eso <strong>ninguna suite de Playwright o Puppeteer va a
+      poder atravesarlo</strong> con las claves reales. No es un fallo de configuración: es el
+      producto funcionando.
+    </p>
+
+    <div class="nota nota-aclara">
+      <h3>La clave está en dos archivos</h3>
+      <p>
+        Las claves de producción ya existen y son válidas; para producción sólo falta registrar el
+        dominio (el error <code>110200</code> es un dominio no autorizado, no una clave inválida).
+      </p>
+      <p style="margin-bottom:0">
+        La site key se lee de <strong>dos</strong> <code>.env</code>: <code>frontend/.env</code>
+        para el 5173 y el de la raíz para construir la imagen del 8081. El 14 de septiembre sólo
+        estaba vacía en el primero, y al reconstruir el frontend por la Sede volvió el recuadro de
+        Cloudflare. Ahora está vacía en los dos, con la línea original comentada.
+      </p>
+    </div>
+
+    <div class="tabla-marco">
+      <table>
+        <thead><tr><th>Entorno</th><th>Qué claves</th><th>Comportamiento</th></tr></thead>
+        <tbody>
+          <tr><td>Producción</td><td><code>0x4AAA…</code> (las nuestras)</td><td>Reto real. Invisible para humanos, bloquea bots.</td></tr>
+          <tr><td>QA automatizado</td><td><code>1x00000000000000000000AA</code></td><td>Pasa siempre, sin reto. Verificado: token obtenido dos veces.</td></tr>
+          <tr><td>Desarrollo local</td><td>vacías en los dos <code>.env</code> + <code>TURNSTILE_ENABLED=false</code></td><td>Turnstile desaparece del bundle. Es el estado actual.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <div class="nota nota-alto">
+      <h3>Lo que no se puede automatizar</h3>
+      <p style="margin-bottom:0">
+        El captcha real en producción sólo se verifica con <strong>una persona haciendo un envío
+        de verdad</strong> tras el despliegue. Son dos minutos y es inevitable: si un robot pudiera
+        comprobarlo, el captcha no serviría para nada. La vigilancia continua sí queda cubierta: el
+        panel de Turnstile muestra retos emitidos y resueltos, y el backend registra cada rechazo.
+      </p>
+    </div>
+  </section>
+
+  <section class="cierre">
+    <p style="margin-bottom:0">
+      Este documento vive en <code>docs/puesta-en-marcha.html</code> y se publica como artifact
+      desde ahí. Editarlo y volver a publicar mantiene la misma URL.
+    </p>
+  </section>
+
+</div>
+

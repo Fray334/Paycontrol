@@ -35,9 +35,12 @@ const ETIQUETA_SUBIBLE: Record<string, string> = {
 export function DocumentosAnticipo({
   anticipoId,
   tiposPermitidos = [],
+  refresco = 0,
 }: {
   anticipoId: number;
   tiposPermitidos?: string[];
+  /** Cambiarlo vuelve a pedir la lista: lo usa quien adjunta desde fuera de este componente. */
+  refresco?: number;
 }) {
   const [documentos, setDocumentos] = useState<DocumentoAnticipo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +59,29 @@ export function DocumentosAnticipo({
 
   useEffect(() => {
     void cargar();
-  }, [cargar]);
+  }, [cargar, refresco]);
+
+  async function eliminar(doc: DocumentoAnticipo) {
+    // El acta, la orden de compra y los sustentos solo viven aquí: prometer que se quitan de
+    // SharePoint sería mentir, y el aviso perdería valor justo donde importa.
+    const aviso =
+      doc.origen === 'SHAREPOINT'
+        ? `¿Retirar "${doc.nombre}"? También se quitará del item en SharePoint.`
+        : `¿Retirar "${doc.nombre}"? Este documento solo existe en PayControl.`;
+    if (!window.confirm(aviso)) {
+      return;
+    }
+    setOcupado(doc.id);
+    setError(null);
+    try {
+      await api.borrar(`/api/v1/anticipos/${anticipoId}/documentos/${doc.id}`);
+      await cargar();
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : 'No se pudo eliminar el documento.');
+    } finally {
+      setOcupado(null);
+    }
+  }
 
   async function abrir(doc: DocumentoAnticipo, descargar: boolean) {
     setOcupado(doc.id);
@@ -142,6 +167,18 @@ export function DocumentosAnticipo({
               >
                 Descargar
               </button>
+              {/* El permiso lo calcula el servidor con la misma regla que aplica al borrar.
+                  Ofrecer un boton que va a fallar convierte una regla en una sorpresa. */}
+              {d.puedeEliminar && (
+                <button
+                  type="button"
+                  className="boton boton-texto boton-peligro"
+                  disabled={ocupado === d.id}
+                  onClick={() => void eliminar(d)}
+                >
+                  Eliminar
+                </button>
+              )}
             </li>
           ))}
         </ul>

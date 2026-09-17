@@ -39,11 +39,47 @@ services:
       - .env
     ports:
       - "127.0.0.1:8080:8080"
+    volumes:
+      # La service account de Firebase se monta, no se copia a la imagen: un secreto dentro
+      # de una capa viaja a donde vaya la imagen. Sin este montaje el contenedor busca
+      # FIREBASE_CREDENTIALS_PATH bajo /app, no lo encuentra, y arranca en modo degradado
+      # rechazando TODOS los inicios de sesion; el log lo dice, pero desde fuera parece que
+      # la aplicacion levanto bien.
+      - ./secrets:/app/secrets:ro
     # El backend maneja secretos: conviene que no pueda escribir en su propio sistema de
     # archivos ni escalar privilegios si alguien lograse ejecutar codigo dentro.
     read_only: true
     tmpfs:
       - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      # Vite incrusta estas variables en el bundle al construir, asi que van como argumentos
+      # de construccion y no como entorno de ejecucion. Se toman del .env de la raiz, que es
+      # el que lee Compose; `frontend/.env` solo lo usa `npm run dev`.
+      args:
+        VITE_API_URL: ""
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
+        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-}
+    container_name: paycontrol-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:8081:8080"
+    read_only: true
+    # Nginx escribe temporales y su PID; con la raiz de solo lectura necesita estos tmpfs.
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
     security_opt:
       - no-new-privileges:true
 

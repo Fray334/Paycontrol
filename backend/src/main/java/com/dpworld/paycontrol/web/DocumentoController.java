@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -73,6 +74,15 @@ public class DocumentoController {
                 // Es contenido privado: que no lo guarde ninguna cache compartida.
                 .header(HttpHeaders.CACHE_CONTROL, "private, max-age=300")
                 .body(c.bytes());
+    }
+
+    /** Retira un documento. Solo mientras el expediente siga en manos de quien lo retira. */
+    @DeleteMapping("/{documentoId}")
+    public ResponseEntity<Void> eliminar(@PathVariable long anticipoId,
+                                         @PathVariable long documentoId,
+                                         @AuthenticationPrincipal AuthenticatedUser usuario) {
+        documentos.eliminar(documentoId, usuario);
+        return ResponseEntity.noContent().build();
     }
 
     /** Sube un documento propio del flujo: acta, orden de compra o sustento de subsanacion. */

@@ -49,6 +49,10 @@ export function BuscadorCatalogo<T>({
   const [buscando, setBuscando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const [resaltado, setResaltado] = useState(-1);
+  // Se incrementa al enfocar el campo o al volver a la pestaña. Quien no encuentra un cliente
+  // sale a registrarlo y vuelve: sin esto el campo seguía mostrando la consulta de antes y había
+  // que recargar la página para ver el valor recién dado de alta.
+  const [recarga, setRecarga] = useState(0);
 
   const contenedor = useRef<HTMLDivElement>(null);
   const idLista = useId();
@@ -56,7 +60,7 @@ export function BuscadorCatalogo<T>({
   useEffect(() => setTexto(valor), [valor]);
 
   useEffect(() => {
-    if (!abierto) return;
+    if (!abierto && recarga === 0) return;
     const control = new AbortController();
     setBuscando(true);
 
@@ -91,7 +95,19 @@ export function BuscadorCatalogo<T>({
       clearTimeout(temporizador);
       control.abort();
     };
-  }, [texto, abierto, ruta]);
+  }, [texto, abierto, ruta, recarga]);
+
+  useEffect(() => {
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') setRecarga((n) => n + 1);
+    };
+    window.addEventListener('focus', alVolver);
+    document.addEventListener('visibilitychange', alVolver);
+    return () => {
+      window.removeEventListener('focus', alVolver);
+      document.removeEventListener('visibilitychange', alVolver);
+    };
+  }, []);
 
   // Cerrar al pulsar fuera.
   useEffect(() => {
@@ -145,7 +161,10 @@ export function BuscadorCatalogo<T>({
           // Mientras no coincida con un elemento, el valor seleccionado deja de ser valido.
           alCambiar(e.target.value, null);
         }}
-        onFocus={() => setAbierto(true)}
+        onFocus={() => {
+          setAbierto(true);
+          setRecarga((n) => n + 1);
+        }}
         onKeyDown={alTeclear}
         placeholder={marcador ?? 'Escriba para buscar…'}
         disabled={deshabilitado}
@@ -167,7 +186,10 @@ export function BuscadorCatalogo<T>({
           )}
           {resultados.map((r, indice) => {
             const etiqueta = textoDe(r);
-            const detalle = detalleDe?.(r);
+            // Comprobacion explicita en lugar de `detalleDe?.(r)`: el ofuscador de produccion
+            // convierte la llamada opcional en una llamada incondicional, asi que en el bundle
+            // —no en desarrollo— cualquier uso sin `detalleDe` reventaba con "no es una funcion".
+            const detalle = detalleDe ? detalleDe(r) : null;
             return (
               <button
                 type="button"

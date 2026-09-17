@@ -13,6 +13,7 @@ import type {
   UsuarioDirectorio,
 } from '../api/tipos';
 import { BuscadorPersona } from '../componentes/BuscadorPersona';
+import { PanelIntegrales } from '../componentes/PanelIntegrales';
 
 /**
  * Panel de administracion.
@@ -1093,12 +1094,12 @@ const OPERACIONES = [
   {
     clave: 'ejecutivos',
     etiqueta: 'Catálogos',
-    ayuda: 'Solicitantes, beneficiarios y clientes desde la lista de cuentas bancarias.',
+    ayuda: 'Relee ahora la lista de cuentas bancarias entera. Sola, cada 5 minutos, solo trae lo que cambió.',
   },
   {
     clave: 'usuarios',
     etiqueta: 'Usuarios de sitio',
-    ayuda: 'Cachea los identificadores de persona de ambos sitios de SharePoint.',
+    ayuda: 'Identificadores de persona de ambos sitios de SharePoint. Corre sola cada 10 minutos.',
   },
 ] as const;
 
@@ -1264,10 +1265,13 @@ function PanelSincronizacion() {
         </div>
 
         <p className="texto-ayuda nota-automatica">
-          Los cambios se traen solos cada 5 minutos, y cada madrugada se reconcilia la lista
-          completa. Los botones de abajo solo sirven para adelantar una pasada.
+          Anticipos y catálogos se revisan solos cada 5 minutos y los usuarios de sitio cada 10;
+          cada madrugada se reconcilia la lista de anticipos completa y se buscan los Integrales
+          que faltan. Los botones de abajo solo adelantan una pasada.
         </p>
       </div>
+
+      <PanelIntegrales />
 
       <div className="tarjeta">
         <h3>Ejecutar ahora</h3>

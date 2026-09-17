@@ -15,6 +15,7 @@ import type { Perfil } from '../api/tipos';
 export type ClaveModulo =
   | 'solicitud'
   | 'historial'
+  | 'catalogos'
   | 'costos'
   | 'mesa-partes'
   | 'contabilidad'
@@ -48,6 +49,14 @@ export const MODULOS: Modulo[] = [
     etiqueta: 'Historial y rendición',
     descripcion: 'Consultar anticipos y adjuntar facturas',
     icono: '☰',
+    grupo: 'Anticipos',
+    visible: SIEMPRE,
+  },
+  {
+    clave: 'catalogos',
+    etiqueta: 'Beneficiarios y clientes',
+    descripcion: 'Registrar en la lista de cuentas',
+    icono: '⊕',
     grupo: 'Anticipos',
     visible: SIEMPRE,
   },

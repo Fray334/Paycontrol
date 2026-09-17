@@ -80,9 +80,14 @@ public class DocumentoService {
         this.audit = audit;
     }
 
+    /**
+     * @param puedeEliminar lo calcula el servidor con la misma regla que aplica al borrar, para
+     *   que la interfaz no ofrezca un boton que va a fallar. No es el control: el borrado vuelve
+     *   a comprobarlo.
+     */
     public record Documento(long id, String origen, String tipo, String nombre, String contentType,
                             Long tamano, boolean enCache, String subidoPor, String nota,
-                            Instant creadoEn) {
+                            Instant creadoEn, boolean puedeEliminar) {
     }
 
     public record Contenido(String nombre, String contentType, byte[] bytes) {
@@ -112,13 +117,18 @@ public class DocumentoService {
                         anticipoSpId, e.getMessage());
             }
         }
-        return consultar(anticipoSpId);
+        return consultar(anticipoSpId, anticipo, usuario);
     }
 
-    private List<Documento> consultar(long anticipoSpId) {
+    private List<Documento> consultar(long anticipoSpId, Anticipo anticipo,
+                                      AuthenticatedUser usuario) {
+        ExpedienteService.Responsable responsable =
+                ExpedienteService.responsableDe(estadoDelExpediente(anticipoSpId));
+
         return jdbc.sql("""
                     SELECT id, origen, tipo, nombre, content_type, tamano,
-                           contenido IS NOT NULL AS en_cache, subido_por, nota, creado_en
+                           contenido IS NOT NULL AS en_cache, subido_por, nota, creado_en,
+                           subido_en_etapa
                     FROM documento
                     WHERE anticipo_sp_id = :id AND activo
                     ORDER BY creado_en, id
@@ -134,8 +144,37 @@ public class DocumentoService {
                         rs.getBoolean("en_cache"),
                         rs.getString("subido_por"),
                         rs.getString("nota"),
-                        rs.getTimestamp("creado_en").toInstant()))
+                        rs.getTimestamp("creado_en").toInstant(),
+                        puedeRetirar(rs.getString("subido_en_etapa"), rs.getString("subido_por"),
+                                anticipo, usuario, responsable)))
                 .list();
+    }
+
+    /**
+     * Si esta persona puede retirar ahora mismo ese documento.
+     *
+     * <p>Una sola regla para la lista y para el borrado: si viviera en dos sitios acabarian
+     * diciendo cosas distintas, y el sintoma seria un boton que falla al pulsarlo.
+     */
+    private boolean puedeRetirar(String etapaDocumento, String subidoPor, Anticipo anticipo,
+                                 AuthenticatedUser usuario,
+                                 ExpedienteService.Responsable responsable) {
+        // La etapa que lo aporto tiene que ser la que lo tiene ahora. Comparar contra el rol de
+        // quien lo intenta no basta: una cuenta con varios roles podria retirar un acta de Costos
+        // estando el expediente en Mesa de Partes, que es justo lo que la regla impide.
+        if (!responsable.name().equals(etapaDocumento)) {
+            return false;
+        }
+        boolean autor = subidoPor != null && subidoPor.equalsIgnoreCase(usuario.email());
+        return switch (responsable) {
+            case RENDIDOR -> autor || identidad.puedeRendir(
+                    anticipo.getEmailUsuario(), anticipo.getSolicitante(), anticipo.getArea(),
+                    usuario.email(), usuario.isAdmin());
+            case COSTOS -> autor && usuario.tieneRol(AuthenticatedUser.Role.COSTOS);
+            case MESA_PARTES -> autor && usuario.tieneRol(AuthenticatedUser.Role.MESA_PARTES);
+            case CONTABILIDAD -> autor && usuario.tieneRol(AuthenticatedUser.Role.CONTABILIDAD);
+            case CERRADO -> false;
+        };
     }
 
     /**
@@ -212,12 +251,23 @@ public class DocumentoService {
         for (SharePointRestClient.Adjunto a : enOrigen) {
             jdbc.sql("""
                         INSERT INTO documento (anticipo_sp_id, origen, tipo, nombre, content_type,
-                                               ruta_servidor)
-                        VALUES (:id, 'SHAREPOINT', :tipo, :nombre, :contentType, :ruta)
+                                               ruta_servidor, subido_en_etapa)
+                        VALUES (:id, 'SHAREPOINT', :tipo, :nombre, :contentType, :ruta, 'RENDIDOR')
                         ON CONFLICT (anticipo_sp_id, nombre) WHERE origen = 'SHAREPOINT'
                         DO UPDATE SET ruta_servidor = EXCLUDED.ruta_servidor,
                                       activo = TRUE,
-                                      actualizado_en = NOW()
+                                      -- Solo se mueve la fecha si algo cambio de verdad. Este
+                                      -- repaso corre al abrir el detalle, y marcar los adjuntos
+                                      -- como tocados por el mero hecho de mirarlos hacia
+                                      -- desaparecer el boton de deshacer sin que nadie hubiera
+                                      -- editado nada: un sintoma imposible de explicar.
+                                      actualizado_en = CASE
+                                          WHEN documento.ruta_servidor
+                                               IS DISTINCT FROM EXCLUDED.ruta_servidor
+                                            OR NOT documento.activo
+                                          THEN NOW()
+                                          ELSE documento.actualizado_en
+                                      END
                         """)
                     .param("id", anticipoSpId)
                     .param("tipo", clasificar(a.nombre()))
@@ -287,7 +337,7 @@ public class DocumentoService {
     @Transactional
     public Documento subir(long anticipoSpId, String tipo, String nota, MultipartFile archivo,
                            AuthenticatedUser usuario) {
-        exigirAcceso(anticipoSpId, usuario);
+        Anticipo anticipo = exigirAcceso(anticipoSpId, usuario);
         if (archivo == null || archivo.isEmpty()) {
             throw new ReglaNegocioException("Adjunte un archivo");
         }
@@ -305,15 +355,21 @@ public class DocumentoService {
 
         String tipoFinal = tipoValido(tipo);
         exigirPuedeAportar(tipoFinal, usuario);
+        // Se guarda la etapa en la que se aporta, no quien la aporta: es lo que despues decide
+        // hasta cuando se puede retirar. Deducirlo mas tarde del rol de quien lo intenta falla
+        // en cuanto una cuenta acumula varios roles.
+        String etapa = ExpedienteService.responsableDe(estadoDelExpediente(anticipoSpId)).name();
+
         Long id = jdbc.sql("""
                         INSERT INTO documento (anticipo_sp_id, origen, tipo, nombre, content_type,
                                                tamano, sha256, contenido, subido_por, nota,
-                                               descargado_en)
+                                               descargado_en, subido_en_etapa)
                         VALUES (:id, 'APLICACION', :tipo, :nombre, :contentType, :tamano, :hash,
-                                :bytes, :usuario, :nota, NOW())
+                                :bytes, :usuario, :nota, NOW(), :etapa)
                         RETURNING id
                         """)
                 .param("id", anticipoSpId)
+                .param("etapa", etapa)
                 .param("tipo", tipoFinal)
                 .param("nombre", limpio)
                 .param("contentType", archivo.getContentType())
@@ -328,8 +384,94 @@ public class DocumentoService {
         audit.ok(usuario.email(), "DOCUMENTO_SUBIDO", "anticipo/" + anticipoSpId,
                 Map.of("documento", id, "tipo", tipoFinal, "nombre", limpio));
 
-        return consultar(anticipoSpId).stream().filter(d -> d.id() == id).findFirst()
+        return consultar(anticipoSpId, anticipo, usuario).stream().filter(d -> d.id() == id).findFirst()
                 .orElseThrow(() -> new ReglaNegocioException("No se pudo registrar el documento"));
+    }
+
+    /**
+     * Retira un documento del anticipo.
+     *
+     * <p>La regla sale del invariante del expediente: <b>solo se puede corregir lo propio
+     * mientras el expediente siga en las manos de uno</b>. En cuanto pasa al area siguiente
+     * queda congelado, porque quien lo reciba revisa sobre lo que ve; permitir que se retire
+     * un adjunto despues dejaria un expediente aprobado sin la evidencia que lo sustentaba.
+     *
+     * <p>En la etapa de rendicion pueden retirarlo tanto quien lo adjunto como el ejecutivo a
+     * cuyo nombre se pidio: los dos responden por esa rendicion y los dos pueden tener que
+     * corregirla. En las areas del flujo solo su autor, que es quien sabe por que lo puso.
+     *
+     * <p>La fila no se borra, se desactiva. Un anticipo tiene que poder contar su recorrido
+     * entero —incluido lo que se retiro y quien lo retiro— y una fila ausente no cuenta nada.
+     */
+    @Transactional
+    public void eliminar(long documentoId, AuthenticatedUser usuario) {
+        record Ficha(long anticipoSpId, String nombre, String origen, String subidoPor,
+                     String etapa) {
+        }
+        Ficha doc = jdbc.sql("""
+                        SELECT anticipo_sp_id, nombre, origen, subido_por, subido_en_etapa
+                        FROM documento WHERE id = :id AND activo
+                        """)
+                .param("id", documentoId)
+                .query((rs, n) -> new Ficha(rs.getLong("anticipo_sp_id"), rs.getString("nombre"),
+                        rs.getString("origen"), rs.getString("subido_por"),
+                        rs.getString("subido_en_etapa")))
+                .optional()
+                .orElseThrow(() -> new ReglaNegocioException("El documento ya no está disponible"));
+
+        Anticipo anticipo = exigirAcceso(doc.anticipoSpId(), usuario);
+
+        ExpedienteService.Responsable responsable =
+                ExpedienteService.responsableDe(estadoDelExpediente(doc.anticipoSpId()));
+
+        if (!puedeRetirar(doc.etapa(), doc.subidoPor(), anticipo, usuario, responsable)) {
+            audit.denegado(usuario.email(), "DOCUMENTO_BAJA_DENEGADA",
+                    "documento/" + documentoId, Map.of("responsable", responsable.name()));
+            throw new ReglaNegocioException(responsable == ExpedienteService.Responsable.CERRADO
+                    ? "El expediente está cerrado: sus documentos ya no se pueden modificar."
+                    : "Este anticipo está ahora en " + etiquetaResponsable(responsable)
+                      + ", así que sus documentos no se pueden modificar hasta que vuelva.");
+        }
+
+        // Primero SharePoint. Si falla no se toca el registro local: es preferible que el
+        // documento siga apareciendo a que desaparezca de la vista pero siga adjunto al item.
+        if ("SHAREPOINT".equals(doc.origen())) {
+            try {
+                sharePoint.eliminarAdjunto(doc.anticipoSpId(), doc.nombre());
+            } catch (Exception e) {
+                log.warn("No se pudo eliminar el adjunto '{}' del anticipo {}: {}",
+                        doc.nombre(), doc.anticipoSpId(), e.getMessage());
+                throw new ReglaNegocioException(
+                        "No se pudo eliminar el adjunto en SharePoint, así que no se cambió nada. "
+                        + "Inténtelo de nuevo en unos segundos.");
+            }
+        }
+
+        jdbc.sql("UPDATE documento SET activo = FALSE, actualizado_en = NOW() WHERE id = :id")
+                .param("id", documentoId)
+                .update();
+
+        audit.ok(usuario.email(), "DOCUMENTO_ELIMINADO", "anticipo/" + doc.anticipoSpId(),
+                Map.of("documento", documentoId, "nombre", doc.nombre(), "origen", doc.origen()));
+        log.info("Documento {} ('{}') retirado del anticipo {} por {}",
+                documentoId, doc.nombre(), doc.anticipoSpId(), usuario.email());
+    }
+
+    private String estadoDelExpediente(long anticipoSpId) {
+        return jdbc.sql("SELECT estado FROM expediente WHERE anticipo_sp_id = :id")
+                .param("id", anticipoSpId)
+                .query(String.class)
+                .optional()
+                .orElse(null);
+    }
+
+    private static String etiquetaResponsable(ExpedienteService.Responsable r) {
+        return switch (r) {
+            case COSTOS -> "Costos";
+            case MESA_PARTES -> "Mesa de Partes";
+            case CONTABILIDAD -> "Contabilidad";
+            default -> "otra área";
+        };
     }
 
     // ---------------------------------------------------------------------------------

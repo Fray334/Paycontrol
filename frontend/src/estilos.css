@@ -248,7 +248,8 @@ body {
 .campo label { font-weight: 600; font-size: 13px; }
 
 .campo input,
-.campo select {
+.campo select,
+.campo textarea {
   padding: 9px 11px;
   border: 1px solid var(--borde);
   border-radius: 8px;
@@ -259,7 +260,8 @@ body {
 }
 
 .campo input:focus,
-.campo select:focus {
+.campo select:focus,
+.campo textarea:focus {
   outline: 2px solid var(--azul-claro);
   outline-offset: 1px;
   border-color: var(--azul-claro);
@@ -1033,3 +1035,141 @@ body {
 
 .linea-actor { margin: 0; font-size: 12px; color: var(--texto-suave); }
 .linea-comentario { margin: 3px 0 0; font-size: 13px; }
+
+/* El comentario de rendicion crece hacia abajo, nunca hacia los lados de la rejilla. */
+.campo textarea { resize: vertical; min-height: 72px; line-height: 1.4; }
+.campo-comentario { margin-top: 14px; }
+
+/* Retirar es la unica accion destructiva del detalle: se distingue del resto por color. */
+.boton-texto.boton-peligro { color: var(--error); }
+
+/* --- Rectificar una accion recien hecha ---------------------------------------------- */
+
+/* Separado del resto: es un bloque de otra naturaleza —lo que ya no está en la bandeja— y
+   pegado a la primera tarjeta se leía como si fuera parte de la lista. */
+.acciones-recientes { border-left: 3px solid var(--aviso); margin-bottom: 24px; }
+.acciones-recientes h3 { margin: 0 0 4px; font-size: 15px; }
+
+.lista-recientes { list-style: none; margin: 12px 0 0; padding: 0; }
+
+.lista-recientes li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid var(--borde);
+}
+
+.reciente-acciones { display: flex; align-items: center; gap: 12px; }
+.reciente-acciones .texto-ayuda { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Recuento de expedientes en la cabecera de cada bandeja. */
+.conteo-bandeja {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--azul-oscuro);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Verificacion antibot (Turnstile) ------------------------------------------------ */
+
+/*
+ * El widget corre en modo `interaction-only`: el contenedor queda vacio —y por tanto sin
+ * tamano ni sombra— salvo que Cloudflare decida pedir interaccion. Solo entonces aparece
+ * centrado, porque un reto que el usuario no ve es un envio que se queda colgado sin motivo
+ * aparente.
+ */
+.turnstile-contenedor {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 100;
+}
+
+.turnstile-contenedor:not(:empty) {
+  padding: 16px;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+}
+
+/* Progreso de «Volver a buscar Integral». */
+.progreso-rebusqueda {
+  width: 100%;
+  height: 0.6rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+/* Varios BL/BK, uno por casilla. */
+.lista-referencias {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.fila-referencia {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+.fila-referencia input {
+  flex: 1;
+  min-width: 0;
+}
+.quitar-referencia {
+  font-size: 1.2rem;
+  line-height: 1;
+  padding-inline: 0.5rem;
+}
+.pie-referencias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+/* Beneficiarios y clientes. */
+.catalogos .tarjeta {
+  margin-bottom: 1rem;
+}
+.parecidos {
+  margin: 0.5rem 0 1rem;
+}
+.parecidos ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+}
+
+/* Probador de referencias del panel de Integrales. */
+.probador-referencias {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+.chips-documentos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.25rem 0 0.75rem;
+}
+.celda-detalle {
+  font-size: 0.85em;
+}
+
+/* Enlace del formulario al alta de beneficiarios y clientes. */
+.enlace-catalogo {
+  align-self: flex-start;
+  padding-inline: 0;
+  font-size: 0.85rem;
+}

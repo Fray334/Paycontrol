@@ -89,7 +89,11 @@ public class ExpedienteService {
                               String areaGeneral, String area, String solicitante,
                               String razonSocial, String moneda, java.math.BigDecimal importe,
                               Instant fecha, Instant actualizadoEn, int documentos,
-                              String ultimaObservacion) {
+                              String ultimaObservacion,
+                              // Los que pidio el area para poder revisar sin abrir el detalle.
+                              String emailUsuario, String referenciaBl, String referenciaBk,
+                              String integral, String cliente, String nFactura,
+                              String tipoOperacion, String sede) {
     }
 
     // ---------------------------------------------------------------------------------
@@ -103,7 +107,7 @@ public class ExpedienteService {
      * vuelve a Costos con el evento que lo explica.
      */
     @Transactional
-    public void alRendirFactura(long anticipoSpId, AuthenticatedUser usuario) {
+    public void alRendirFactura(long anticipoSpId, AuthenticatedUser usuario, String comentario) {
         String anterior = estadoActual(anticipoSpId);
         String areaGeneral = jdbc.sql("SELECT area_general FROM anticipo WHERE sp_id = :id")
                 .param("id", anticipoSpId).query(String.class).optional().orElse(null);
@@ -122,7 +126,10 @@ public class ExpedienteService {
 
         registrar(anticipoSpId, anterior == null ? "ENVIO" : "SUBSANACION", anterior, EN_COSTOS,
                 usuario.email(), "SOLICITANTE",
-                anterior == null ? "Factura rendida" : "Rendicion corregida");
+                // Lo que escribio quien rinde queda en el historial trazable; sin comentario se
+                // conserva el texto de siempre, que al menos distingue rendir de corregir.
+                comentario != null ? comentario
+                        : anterior == null ? "Factura rendida" : "Rendicion corregida");
     }
 
     // ---------------------------------------------------------------------------------
@@ -246,6 +253,8 @@ public class ExpedienteService {
                 SELECT e.anticipo_sp_id, e.estado, e.actualizado_en,
                        a.codigo_anticipo, a.area_general, a.area, a.solicitante, a.razon_social,
                        a.moneda, a.importe, a.fecha, a.adjuntos_count,
+                       a.email_usuario, a.referencia_bl, a.referencia_bk, a.integral,
+                       a.cliente, a.n_factura, a.tipo_operacion, a.sede,
                        (SELECT ev.comentario FROM expediente_evento ev
                          WHERE ev.anticipo_sp_id = e.anticipo_sp_id
                            AND ev.tipo IN ('OBSERVACION', 'DEVOLUCION')
@@ -279,7 +288,15 @@ public class ExpedienteService {
                         rs.getTimestamp("fecha") == null ? null : rs.getTimestamp("fecha").toInstant(),
                         rs.getTimestamp("actualizado_en").toInstant(),
                         rs.getInt("adjuntos_count"),
-                        rs.getString("ultima_observacion")))
+                        rs.getString("ultima_observacion"),
+                        rs.getString("email_usuario"),
+                        rs.getString("referencia_bl"),
+                        rs.getString("referencia_bk"),
+                        rs.getString("integral"),
+                        rs.getString("cliente"),
+                        rs.getString("n_factura"),
+                        rs.getString("tipo_operacion"),
+                        rs.getString("sede")))
                 .list();
     }
 
@@ -320,6 +337,158 @@ public class ExpedienteService {
             }
         }
         return total;
+    }
+
+    /** Quien tiene el expediente en sus manos ahora mismo. */
+    public enum Responsable { RENDIDOR, COSTOS, MESA_PARTES, CONTABILIDAD, CERRADO }
+
+    /**
+     * Un expediente esta siempre bajo un unico responsable, nunca en dos casillas a la vez.
+     *
+     * <p>Es el invariante del modulo, y de el se deduce todo lo demas: quien puede moverlo, quien
+     * puede corregir sus adjuntos y hasta cuando. Un estado observado devuelve la responsabilidad
+     * a quien tiene que subsanar, no a quien observo.
+     */
+    public static Responsable responsableDe(String estado) {
+        if (estado == null) {
+            // Sin expediente el anticipo todavia no se ha rendido: es del rendidor.
+            return Responsable.RENDIDOR;
+        }
+        return switch (estado) {
+            case OBSERVADO_POR_COSTOS -> Responsable.RENDIDOR;
+            case EN_COSTOS, OBSERVADO_POR_MESA -> Responsable.COSTOS;
+            case EN_MESA_PARTES, OBSERVADO_POR_CONTABILIDAD -> Responsable.MESA_PARTES;
+            case EN_CONTABILIDAD -> Responsable.CONTABILIDAD;
+            case CERRADO -> Responsable.CERRADO;
+            default -> Responsable.RENDIDOR;
+        };
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Deshacer
+    // ---------------------------------------------------------------------------------
+
+    /** Ventana para rectificar una accion de bandeja. */
+    private static final int MINUTOS_PARA_DESHACER = 5;
+
+    /** Acciones que tiene sentido revertir: las que mueven el expediente de un area a otra. */
+    private static final String TIPOS_REVERSIBLES = "('OBSERVACION','DEVOLUCION','VISTO_BUENO','CIERRE')";
+
+    public record AccionReciente(long anticipoSpId, String codigoAnticipo, String tipo,
+                                 String estadoAnterior, String estadoNuevo, String comentario,
+                                 long segundosRestantes) {
+    }
+
+    /**
+     * Lo que esta persona movio en los ultimos minutos y todavia puede rectificar.
+     *
+     * <p>Existe porque tras devolver un expediente este sale de la bandeja de quien lo devolvio
+     * —pasa a un estado que esa bandeja no atiende— y con el se iria la unica forma de corregir
+     * una equivocacion. Sin esta lista, el unico remedio era rehacer el ciclo entero.
+     *
+     * <p>Solo se ofrece si el expediente sigue exactamente donde lo dejo: si otra area ya lo
+     * movio, deshacer pisaria trabajo ajeno.
+     */
+    public List<AccionReciente> accionesRecientes(AuthenticatedUser usuario, Role bandeja) {
+        return jdbc.sql("""
+                        SELECT v.anticipo_sp_id, a.codigo_anticipo, v.tipo, v.estado_anterior,
+                               v.estado_nuevo, v.comentario,
+                               EXTRACT(EPOCH FROM (v.creado_en
+                                   + make_interval(mins => :ventana) - NOW()))::bigint AS restantes
+                        FROM expediente_evento v
+                        JOIN expediente e ON e.anticipo_sp_id = v.anticipo_sp_id
+                        LEFT JOIN anticipo a ON a.sp_id = v.anticipo_sp_id
+                        WHERE LOWER(v.actor_email) = LOWER(:email)
+                          -- Deshace el area que actuo, no la persona. Con una cuenta que
+                          -- acumula roles, filtrar solo por correo dejaba que Costos revirtiera
+                          -- una devolucion de Mesa de Partes y quedara registrada como suya.
+                          AND v.actor_rol = :rol
+                          AND v.creado_en > NOW() - make_interval(mins => :ventana)
+                          AND v.tipo IN """ + TIPOS_REVERSIBLES + """
+                          AND v.estado_anterior IS NOT NULL
+                          AND e.estado = v.estado_nuevo
+                          AND v.id = (SELECT MAX(v2.id) FROM expediente_evento v2
+                                      WHERE v2.anticipo_sp_id = v.anticipo_sp_id)
+                          -- Si el area que lo recibio ya toco sus documentos, deshacer le
+                          -- retiraria el expediente de las manos con el trabajo a medias.
+                          AND NOT EXISTS (SELECT 1 FROM documento d
+                                          WHERE d.anticipo_sp_id = v.anticipo_sp_id
+                                            AND (d.creado_en > v.creado_en
+                                                 OR d.actualizado_en > v.creado_en))
+                        ORDER BY v.creado_en DESC
+                        """)
+                .param("email", usuario.email())
+                .param("rol", bandeja.name())
+                .param("ventana", MINUTOS_PARA_DESHACER)
+                .query((rs, n) -> new AccionReciente(
+                        rs.getLong("anticipo_sp_id"),
+                        rs.getString("codigo_anticipo"),
+                        rs.getString("tipo"),
+                        rs.getString("estado_anterior"),
+                        rs.getString("estado_nuevo"),
+                        rs.getString("comentario"),
+                        Math.max(0, rs.getLong("restantes"))))
+                .list();
+    }
+
+    /**
+     * Devuelve el expediente al estado en que estaba antes de la ultima accion de esta persona.
+     *
+     * <p>El evento equivocado <b>no se borra</b>: se anade una {@code REVERSION} que deja las dos
+     * cosas visibles. Un historial que se puede maquillar no sirve para discutir quien retraso
+     * que, y ese historial es justamente lo que da valor al modulo.
+     *
+     * <p>A diferencia del resto de transiciones, aqui se escribe <b>primero en SharePoint</b> y
+     * si eso falla no se toca nada mas. En una transicion normal el expediente manda y un fallo
+     * del sitio lo arregla la reconciliacion; en una reversion no, porque el usuario acaba de
+     * decir que el estado que se publico esta mal: dejarlo publicado mientras el espejo dice
+     * otra cosa es el peor de los dos mundos.
+     */
+    @Transactional
+    public void deshacer(long anticipoSpId, AuthenticatedUser usuario, Role bandeja) {
+        exigirRol(usuario, bandeja);
+        AccionReciente accion = accionesRecientes(usuario, bandeja).stream()
+                .filter(a -> a.anticipoSpId() == anticipoSpId)
+                .findFirst()
+                .orElseThrow(() -> new ReglaNegocioException(
+                        "Ya no se puede deshacer: han pasado más de " + MINUTOS_PARA_DESHACER
+                        + " minutos, la acción fue de otra área, o el expediente ya se movió "
+                        + "o se editó después."));
+
+        // Efectivo y no directo: al revertir un cierre se vuelve a EN_CONTABILIDAD, que no se
+        // refleja en la lista. Sin esto no habia nada que escribir y SharePoint se quedaba en
+        // "Rendido a contabilidad" con el expediente ya devuelto.
+        String enSharePoint = estadoSharePointEfectivo(accion.estadoAnterior());
+        if (enSharePoint != null) {
+            try {
+                listClient.actualizarAnticipo(anticipoSpId, Map.of("Estado", enSharePoint));
+                jdbc.sql("UPDATE anticipo SET estado = :estado WHERE sp_id = :id")
+                        .param("estado", enSharePoint)
+                        .param("id", anticipoSpId)
+                        .update();
+            } catch (Exception e) {
+                log.warn("No se pudo revertir en SharePoint el anticipo {}: {}",
+                        anticipoSpId, e.getMessage());
+                throw new ReglaNegocioException(
+                        "No se pudo revertir el estado en SharePoint, así que no se cambió nada. "
+                        + "Inténtelo de nuevo en unos segundos.");
+            }
+        }
+
+        jdbc.sql("UPDATE expediente SET estado = :estado, actualizado_en = NOW() "
+                 + "WHERE anticipo_sp_id = :id")
+                .param("estado", accion.estadoAnterior())
+                .param("id", anticipoSpId)
+                .update();
+
+        registrar(anticipoSpId, "REVERSION", accion.estadoNuevo(), accion.estadoAnterior(),
+                usuario.email(), rolDe(accion.estadoAnterior()),
+                "Se deshizo: " + etiqueta(accion.estadoNuevo()));
+
+        audit.ok(usuario.email(), "EXPEDIENTE_REVERSION", "anticipo/" + anticipoSpId,
+                Map.of("desde", accion.estadoNuevo(), "hacia", accion.estadoAnterior()));
+        log.info("Anticipo {}: reversion {} -> {} por {}",
+                anticipoSpId, accion.estadoNuevo(), accion.estadoAnterior(), usuario.email());
     }
 
     // ---------------------------------------------------------------------------------
@@ -364,6 +533,57 @@ public class ExpedienteService {
             log.warn("No se pudo escribir el estado '{}' del anticipo {} en SharePoint: {}",
                     enSharePoint, anticipoSpId, e.getMessage());
         }
+    }
+
+    /**
+     * Crea el expediente de los anticipos que ya venian con estado desde SharePoint.
+     *
+     * <p>Hace falta porque el expediente solo nacia cuando la rendicion pasaba por PayControl.
+     * Todo lo anterior —162 anticipos en "Enviado a costos" el dia que se detecto— era invisible
+     * para las bandejas: Costos abria la suya y la veia vacia mientras el trabajo estaba ahi.
+     *
+     * <p>Solo se rellenan los que faltan, y nunca se toca uno existente. Es la regla que hace
+     * seguro llamar a esto en cada pasada de sincronizacion: los estados intermedios
+     * ({@code EN_MESA_PARTES} y compania) no existen en SharePoint, asi que derivarlos de su
+     * columna Estado los destruiria.
+     *
+     * <p>Cada expediente sembrado estrena su historial con un evento que dice de donde salio.
+     * Sin el, la linea de tiempo apareceria vacia y no habria forma de distinguir un expediente
+     * importado de uno que nadie ha movido.
+     */
+    @Transactional
+    public int sembrarDesdeEspejo() {
+        int sembrados = jdbc.sql("""
+                        WITH nuevos AS (
+                            INSERT INTO expediente (anticipo_sp_id, estado, area_general)
+                            SELECT a.sp_id,
+                                   CASE a.estado
+                                       WHEN 'Enviado a costos'       THEN 'EN_COSTOS'
+                                       WHEN 'En revisión'            THEN 'OBSERVADO_POR_COSTOS'
+                                       WHEN 'Rendido a contabilidad' THEN 'CERRADO'
+                                   END,
+                                   a.area_general
+                            FROM anticipo a
+                            WHERE a.estado IN ('Enviado a costos', 'En revisión',
+                                               'Rendido a contabilidad')
+                              AND NOT EXISTS (SELECT 1 FROM expediente e
+                                              WHERE e.anticipo_sp_id = a.sp_id)
+                            ON CONFLICT (anticipo_sp_id) DO NOTHING
+                            RETURNING anticipo_sp_id, estado
+                        )
+                        INSERT INTO expediente_evento (anticipo_sp_id, tipo, estado_anterior,
+                                                       estado_nuevo, actor_email, actor_rol,
+                                                       comentario)
+                        SELECT n.anticipo_sp_id, 'ENVIO', NULL, n.estado, 'sistema', 'SISTEMA',
+                               'Estado inicial tomado del histórico de SharePoint'
+                        FROM nuevos n
+                        """)
+                .update();
+
+        if (sembrados > 0) {
+            log.info("Expedientes sembrados desde el espejo: {}", sembrados);
+        }
+        return sembrados;
     }
 
     private void registrar(long anticipoSpId, String tipo, String anterior, String nuevo,
@@ -473,5 +693,26 @@ public class ExpedienteService {
     /** Estado que corresponde escribir en SharePoint, o nulo si este no se refleja alli. */
     public static String estadoParaSharePoint(String estado) {
         return ESTADO_EN_SHAREPOINT.get(estado == null ? "" : estado.toUpperCase(Locale.ROOT));
+    }
+
+    /**
+     * Lo que SharePoint deberia estar diciendo cuando el expediente esta en este estado.
+     *
+     * <p>Se diferencia de {@link #estadoParaSharePoint} en que nunca devuelve nulo para un
+     * estado vivo: los intermedios —Mesa de Partes y Contabilidad— no tienen representacion
+     * propia, pero eso no significa "no se sabe", significa que para SharePoint el anticipo
+     * sigue igual que cuando salio de la rendicion: "Enviado a costos".
+     *
+     * <p>Hace falta al deshacer. Al revertir un cierre, el expediente vuelve a
+     * {@code EN_CONTABILIDAD}, que no se refleja; mirando solo el mapa directo no habia nada
+     * que escribir y la lista se quedaba en "Rendido a contabilidad" mientras el expediente
+     * decia otra cosa. Justo la discrepancia que deshacer pretende evitar.
+     */
+    public static String estadoSharePointEfectivo(String estado) {
+        String directo = estadoParaSharePoint(estado);
+        if (directo != null) {
+            return directo;
+        }
+        return estado == null ? null : ESTADO_EN_SHAREPOINT.get(EN_COSTOS);
     }
 }

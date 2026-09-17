@@ -15,6 +15,7 @@ import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -72,14 +73,17 @@ public class SincronizacionService {
     private final JdbcClient jdbc;
     private final PaycontrolProperties props;
     private final IdentidadService identidad;
+    private final ExpedienteService expedientes;
 
     public SincronizacionService(SharePointListClient listClient,
                                  SharePointRestClient restClient,
                                  SpUserRepository spUsers,
                                  JdbcClient jdbc,
                                  PaycontrolProperties props,
-                                 IdentidadService identidad) {
+                                 IdentidadService identidad,
+                                 ExpedienteService expedientes) {
         this.identidad = identidad;
+        this.expedientes = expedientes;
         this.listClient = listClient;
         this.restClient = restClient;
         this.spUsers = spUsers;
@@ -122,10 +126,8 @@ public class SincronizacionService {
                     fila.put("contenido", esAnticipos
                             ? anticipos + " anticipos"
                             : beneficiarios + " beneficiarios · " + ejecutivos + " ejecutivos");
-                    // La lista de cuentas se lee entera cada vez; solo los anticipos usan
-                    // consulta incremental. Sin este dato, la pantalla marcaba a las cuentas
-                    // como si les faltara algo que nunca han tenido.
-                    fila.put("usaDelta", esAnticipos);
+                    // Desde el 2026-09-15 las dos listas usan consulta incremental.
+                    fila.put("usaDelta", true);
                     fila.put("tieneDelta", rs.getBoolean("tiene_delta"));
                     fila.put("ultimoError", rs.getString("ultimo_error"));
                     return fila;
@@ -200,6 +202,7 @@ public class SincronizacionService {
         Set<String> vistos = new HashSet<>();
         Set<String> titulosVistos = new HashSet<>();
         Map<String, Integer> vecesPorTitulo = new LinkedHashMap<>();
+        Map<String, Set<String>> valoresVistos = new HashMap<>();
 
         do {
             SharePointListClient.Pagina pagina =
@@ -262,16 +265,17 @@ public class SincronizacionService {
                 }
 
                 // --- Catalogos sueltos: cada columna es independiente de las demas
-                valores += insertarValor("CLIENTE", texto(campos, "Cliente_4"));
-                valores += insertarValor("LINEA_BUDGET", texto(campos, "Linea_budget"));
-                valores += insertarValor("PROVEEDOR_TRANSPORTE", texto(campos, "Proveedor_transporte"));
-                valores += insertarValor("CLIENTE_ARRUMAJE", texto(campos, "Clientes_arrumaje"));
+                valores += insertarValor("CLIENTE", texto(campos, "Cliente_4"), valoresVistos);
+                valores += insertarValor("LINEA_BUDGET", texto(campos, "Linea_budget"), valoresVistos);
+                valores += insertarValor("PROVEEDOR_TRANSPORTE", texto(campos, "Proveedor_transporte"), valoresVistos);
+                valores += insertarValor("CLIENTE_ARRUMAJE", texto(campos, "Clientes_arrumaje"), valoresVistos);
             }
             siguiente = pagina.siguienteEnlace();
         } while (siguiente != null && !siguiente.isBlank());
 
         int desactivados = desactivarEjecutivosAusentes(vistos);
         int beneficiariosRetirados = desactivarBeneficiariosAusentes(titulosVistos);
+        int valoresRetirados = desactivarValoresAusentes(valoresVistos);
 
         Long sinCorreo = jdbc.sql("SELECT COUNT(*) FROM ejecutivo WHERE activo AND email IS NULL")
                 .query(Long.class).single();
@@ -291,11 +295,13 @@ public class SincronizacionService {
 
         String detalle = String.format(
                 "%d filas con beneficiario -> %d beneficiarios activos (%d retirados), "
-                        + "%d valores de catalogo, %d correos asignados, %d ejecutivos desactivados, "
-                        + "%d activos sin correo, alias: %d por directorio / %d por historico / %d sin verificar",
-                beneficiarios, beneficiariosDistintos, beneficiariosRetirados, valores,
+                        + "%d valores de catalogo nuevos o reactivados (%d retirados), %d correos asignados, "
+                        + "%d ejecutivos desactivados, "
+                        + "%d activos sin correo, alias: %d por directorio / %d por historico / "
+                        + "%d sin verificar / %d huerfanos retirados",
+                beneficiarios, beneficiariosDistintos, beneficiariosRetirados, valores, valoresRetirados,
                 correosAsignados, desactivados, sinCorreo,
-                alias.porGraph(), alias.porHistorico(), alias.sinVerificar());
+                alias.porGraph(), alias.porHistorico(), alias.sinVerificar(), alias.retirados());
         log.info("Catalogos sincronizados desde Graph: {} filas procesadas. {}", procesados, detalle);
         return new Resultado("ejecutivos", procesados, correosAsignados, detalle);
     }
@@ -375,6 +381,77 @@ public class SincronizacionService {
         return retirados;
     }
 
+    /**
+     * Retira de los catalogos sueltos (clientes, lineas de budget...) lo que ya no esta en la
+     * lista de cuentas. Por tipo y con la misma salvaguarda que los beneficiarios: si una pasada no
+     * vio ningun valor de un tipo, no se toca ese tipo, porque es mas probable un fallo de lectura
+     * que una columna vaciada.
+     */
+    private int desactivarValoresAusentes(Map<String, Set<String>> vistos) {
+        int retirados = 0;
+        for (String tipo : List.of("CLIENTE", "LINEA_BUDGET", "PROVEEDOR_TRANSPORTE", "CLIENTE_ARRUMAJE")) {
+            Set<String> delTipo = vistos.getOrDefault(tipo, Set.of());
+            if (delTipo.isEmpty()) {
+                log.warn("La lista de cuentas no devolvio valores de {}; no se retira ninguno", tipo);
+                continue;
+            }
+            int n = jdbc.sql("""
+                            UPDATE catalogo_valor SET activo = FALSE, actualizado_en = NOW()
+                            WHERE tipo = :tipo AND activo AND LOWER(TRIM(valor)) NOT IN (:valores)
+                            """)
+                    .param("tipo", tipo)
+                    .param("valores", delTipo)
+                    .update();
+            if (n > 0) {
+                log.info("Retirados {} valores de {}: ya no figuran en la lista de cuentas", n, tipo);
+            }
+            retirados += n;
+        }
+        return retirados;
+    }
+
+    /** Lo que respondio SharePoint al preguntarle si la lista de cuentas cambio. */
+    public record CambiosEnCuentas(boolean hayCambios, int elementos, String deltaLink) {
+    }
+
+    /**
+     * Pregunta a SharePoint si LISTA DE CUENTAS BANCARIAS cambio desde la ultima pasada, como hace
+     * "Traer cambios" con los anticipos. Cuesta una llamada cuando no hay nada nuevo; releer la
+     * lista entera y resolver los alias costaba unos 17 s cada vez.
+     *
+     * <p>Si algo cambio se relee la lista completa ({@link #sincronizarEjecutivos()}) en vez de
+     * aplicar solo los elementos cambiados: una fila guarda valores de catalogos independientes
+     * (un beneficiario y un cliente que no tienen nada que ver) y retirar lo que ya no esta exige
+     * ver la lista entera. El enlace nuevo solo se guarda con {@link #confirmarDeltaCuentas} cuando
+     * esa relectura termina bien; si falla, la proxima pasada lo vuelve a intentar.
+     */
+    public CambiosEnCuentas revisarCambiosEnCuentas() {
+        String deltaLink = jdbc.sql("SELECT delta_link FROM sync_state WHERE clave = :c")
+                .param("c", CLAVE_CUENTAS)
+                .query(String.class)
+                .optional()
+                .orElse(null);
+
+        SharePointListClient.Delta delta;
+        try {
+            delta = listClient.deltaCuentas(deltaLink);
+        } catch (GraphException e) {
+            if (!esDeltaCaducado(e) || deltaLink == null) {
+                throw e;
+            }
+            log.warn("El enlace incremental de la lista de cuentas ya no vale ({}); se empieza de nuevo", e.statusCode());
+            deltaLink = null;
+            delta = listClient.deltaCuentas(null);
+        }
+        boolean sinPuntoDePartida = deltaLink == null || deltaLink.isBlank();
+        return new CambiosEnCuentas(sinPuntoDePartida || !delta.elementos().isEmpty(),
+                delta.elementos().size(), delta.deltaLink());
+    }
+
+    public void confirmarDeltaCuentas(String deltaLink) {
+        marcarSync(CLAVE_CUENTAS, deltaLink, 0);
+    }
+
     /** Misma forma que la clave unica de la tabla, para poder compararlas en SQL. */
     private static String clave(String nombre, String area) {
         return nombre.trim().toLowerCase(Locale.ROOT) + "|" + area;
@@ -406,13 +483,18 @@ public class SincronizacionService {
         repetidos.stream().limit(20).forEach(e -> log.warn("   {} (x{})", e.getKey(), e.getValue()));
     }
 
-    private int insertarValor(String tipo, String valor) {
-        if (valor == null) {
+    private int insertarValor(String tipo, String valor, Map<String, Set<String>> vistos) {
+        if (valor == null || valor.isBlank()) {
             return 0;
         }
+        vistos.computeIfAbsent(tipo, t -> new HashSet<>()).add(valor.trim().toLowerCase(Locale.ROOT));
+        // Un valor que vuelve a la lista se reactiva. Antes era DO NOTHING y, como ademas nunca se
+        // retiraba nada, un cliente borrado en SharePoint se seguia ofreciendo en el formulario.
         return jdbc.sql("""
                         INSERT INTO catalogo_valor (tipo, valor) VALUES (:tipo, :valor)
-                        ON CONFLICT (tipo, LOWER(TRIM(valor))) DO NOTHING
+                        ON CONFLICT (tipo, LOWER(TRIM(valor))) DO UPDATE
+                            SET activo = TRUE, actualizado_en = NOW()
+                            WHERE NOT catalogo_valor.activo
                         """)
                 .param("tipo", tipo)
                 .param("valor", valor)
@@ -460,9 +542,18 @@ public class SincronizacionService {
         int retirados = podarAusentes(vistos);
 
         marcarSync(CLAVE_ANTICIPOS, null, procesados);
+        int sembrados = expedientes.sembrarDesdeEspejo();
         log.info("Backfill completo: {} anticipos, {} retirados del espejo", procesados, retirados);
+
+        List<String> notas = new ArrayList<>();
+        if (retirados > 0) {
+            notas.add(retirados + " anticipos retirados por no existir ya en SharePoint");
+        }
+        if (sembrados > 0) {
+            notas.add(sembrados + " expedientes creados desde el histórico");
+        }
         return new Resultado("backfill", procesados, procesados,
-                retirados > 0 ? retirados + " anticipos retirados por no existir ya en SharePoint" : null);
+                notas.isEmpty() ? null : String.join("; ", notas));
     }
 
     /**
@@ -539,29 +630,51 @@ public class SincronizacionService {
         }
 
         marcarSync(CLAVE_ANTICIPOS, delta.deltaLink(), actualizados);
+
+        // Un anticipo que llega ya "Enviado a costos" —lo normal cuando la rendicion se hizo
+        // desde la Power App— necesita su expediente o Costos no lo vera nunca.
+        int sembrados = expedientes.sembrarDesdeEspejo();
+
         if (actualizados > 0) {
             log.info("Sincronizacion incremental: {} anticipos actualizados", actualizados);
         }
-        return new Resultado("incremental", delta.elementos().size(), actualizados, null);
+        return new Resultado("incremental", delta.elementos().size(), actualizados,
+                sembrados > 0 ? sembrados + " expedientes creados" : null);
     }
 
     /**
      * Inserta o actualiza un elemento en el espejo.
      *
-     * <p>Solo se refrescan las columnas que puede modificar el proceso de aprobacion o la
-     * rendicion. Los datos de la solicitud original no se tocan: si divergen, es sintoma de
-     * un problema que conviene investigar, no algo que deba sobrescribirse en silencio.
+     * <p>Se refrescan todas las columnas que vienen de SharePoint, tambien los datos de la
+     * solicitud (BL, beneficiario, importe...). Hasta el 2026-09-14 esos se conservaban tal como
+     * se registraron, y una correccion hecha a mano en la lista no llegaba nunca a PayControl:
+     * el historial, las bandejas y la rendicion trabajaban con el dato viejo. Decidido con la
+     * usuaria: el espejo debe ser fiel a SharePoint.
      */
+    private static String iterarNombres(JsonNode item) {
+        List<String> nombres = new ArrayList<>();
+        item.fieldNames().forEachRemaining(nombres::add);
+        return String.join(", ", nombres);
+    }
+
     private boolean upsert(JsonNode item) {
         JsonNode campos = item.path("fields");
         if (campos.isMissingNode() || !campos.hasNonNull("id")) {
             // Los elementos borrados llegan con @removed y sin campos.
-            if (item.has("@removed") && item.hasNonNull("id")) {
+            // Graph marca las bajas de DOS formas segun el recurso: `@removed` en las unidades
+            // de OneDrive y la faceta `deleted` en los elementos de lista de SharePoint, que es
+            // la que llega aqui. Mirar solo la primera hacia que ninguna baja se procesara nunca:
+            // el anticipo seguia en el espejo, la pantalla ofrecia acciones sobre el, y
+            // SharePoint las rechazaba con "Item does not exist".
+            if ((item.has("@removed") || item.has("deleted")) && item.hasNonNull("id")) {
                 long id = Long.parseLong(item.get("id").asText());
                 jdbc.sql("DELETE FROM anticipo WHERE sp_id = :id").param("id", id).update();
+                jdbc.sql("DELETE FROM expediente WHERE anticipo_sp_id = :id").param("id", id).update();
                 log.info("Anticipo {} eliminado en SharePoint; se retira del espejo", id);
                 return true;
             }
+            log.warn("Elemento del delta sin campos y sin marca de baja; claves: {}",
+                    iterarNombres(item));
             return false;
         }
 
@@ -575,7 +688,7 @@ public class SincronizacionService {
                             factura_subida, pdf_generado, constancia_enviada, integral,
                             codigo_anticipo, n_factura, estado, observaciones, asume_logistics,
                             status_aprob, decision_tomada, area_general, area, email_agencia,
-                            sp_created, sp_modified, sp_etag, sincronizado_en)
+                            sp_created, sp_modified, sp_etag, sede, sincronizado_en)
                         VALUES (
                             :spId, :titulo, :emailUsuario, :fecha, :solicitante, :concepto,
                             :razonSocial, :ruc, :moneda, :importe, :cuenta,
@@ -583,8 +696,28 @@ public class SincronizacionService {
                             :facturaSubida, :pdfGenerado, :constanciaEnviada, :integral,
                             :codigo, :nFactura, :estado, :observaciones, :asumeLogistics,
                             :statusAprob, :decision, :areaGeneral, :area, :emailAgencia,
-                            :creado, :modificado, :etag, NOW())
+                            :creado, :modificado, :etag, :sede, NOW())
                         ON CONFLICT (sp_id) DO UPDATE SET
+                            titulo = EXCLUDED.titulo,
+                            email_usuario = EXCLUDED.email_usuario,
+                            fecha = EXCLUDED.fecha,
+                            solicitante = EXCLUDED.solicitante,
+                            concepto = EXCLUDED.concepto,
+                            razon_social = EXCLUDED.razon_social,
+                            ruc_beneficiario = EXCLUDED.ruc_beneficiario,
+                            moneda = EXCLUDED.moneda,
+                            importe = EXCLUDED.importe,
+                            cuenta_corriente = EXCLUDED.cuenta_corriente,
+                            tipo_operacion = EXCLUDED.tipo_operacion,
+                            referencia_bl = EXCLUDED.referencia_bl,
+                            referencia_bk = EXCLUDED.referencia_bk,
+                            cliente = EXCLUDED.cliente,
+                            asume_logistics = EXCLUDED.asume_logistics,
+                            area_general = EXCLUDED.area_general,
+                            area = EXCLUDED.area,
+                            email_agencia = EXCLUDED.email_agencia,
+                            sp_created = EXCLUDED.sp_created,
+                            sede = EXCLUDED.sede,
                             factura_subida = EXCLUDED.factura_subida,
                             pdf_generado = EXCLUDED.pdf_generado,
                             constancia_enviada = EXCLUDED.constancia_enviada,
@@ -632,6 +765,7 @@ public class SincronizacionService {
                 .param("creado", marcaTemporal(campos, "Created"))
                 .param("modificado", marcaTemporal(campos, "Modified"))
                 .param("etag", item.path("eTag").asText(null))
+                .param("sede", texto(campos, "Sede"))
                 .update();
         return true;
     }

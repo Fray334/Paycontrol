@@ -93,6 +93,15 @@ public class GlobalExceptionHandler {
         audit.error(null, "INTEGRACION_MICROSOFT", null,
                 Map.of("status", ex.statusCode(), "detalle", String.valueOf(ex.getMessage())));
 
+        // Que el elemento ya no exista no es una averia. Decirlo por su nombre evita que alguien
+        // reporte una falla del sistema cuando lo unico que pasa es que borraron el anticipo y
+        // su pantalla quedo abierta con datos de hace un rato.
+        if (ex.esElementoInexistente()) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(cuerpo("ya_no_existe",
+                    "Este anticipo ya no existe en SharePoint. Actualice la página: es probable "
+                    + "que alguien lo haya eliminado mientras usted lo tenía abierto."));
+        }
+
         String mensaje = ex.esReintentable()
                 ? "El servicio de Microsoft no está disponible en este momento. Intente nuevamente en unos minutos."
                 : "No se pudo completar la operación contra SharePoint. El equipo técnico ya fue notificado.";

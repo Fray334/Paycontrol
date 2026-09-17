@@ -410,7 +410,8 @@ public class IdentidadService {
     // Resolucion
     // ---------------------------------------------------------------------------------
 
-    public record ResultadoResolucion(int total, int porGraph, int porHistorico, int sinVerificar) {
+    public record ResultadoResolucion(int total, int porGraph, int porHistorico, int sinVerificar,
+                                      int retirados) {
     }
 
     /**
@@ -461,14 +462,48 @@ public class IdentidadService {
             }
         }
 
-        log.info("Alias de identidad: {} por directorio, {} confirmados por historico, {} sin verificar",
-                porGraph, porHistorico, sinVerificar);
+        int retirados = retirarAliasHuerfanos(ejecutivos.isEmpty());
+
+        log.info("Alias de identidad: {} por directorio, {} confirmados por historico, "
+                 + "{} sin verificar, {} huerfanos retirados",
+                porGraph, porHistorico, sinVerificar, retirados);
         if (porGraph == 0 && !ejecutivos.isEmpty()) {
             log.warn("El directorio no resolvio ningun alias. Revise el permiso User.Read.All: "
                      + "sin el, los ejecutivos que nunca registraron un anticipo se quedan sin "
                      + "poder rendir lo suyo.");
         }
-        return new ResultadoResolucion(ejecutivos.size(), porGraph, porHistorico, sinVerificar);
+        return new ResultadoResolucion(ejecutivos.size(), porGraph, porHistorico, sinVerificar,
+                retirados);
+    }
+
+    /**
+     * Retira los alias sin verificar que ya no corresponden a ningun ejecutivo activo.
+     *
+     * <p>Sin esto, dar de baja a alguien lo dejaba para siempre en la pantalla de identidad:
+     * el contador de la sincronizacion decia cero pendientes —porque cuenta ejecutivos sin
+     * correo— mientras la lista seguia mostrando filas de gente cesada.
+     *
+     * <p>Se limita a los NO verificados a proposito. Un alias verificado sigue haciendo falta
+     * despues de la baja: el nombre de esa persona esta escrito en anticipos historicos y el
+     * cruce entre su correo de acceso y el de SharePoint es lo que permite atribuir su deuda y
+     * leer lo suyo. Un alias sin verificar, en cambio, no concede ningun permiso: es solo una
+     * deduccion pendiente de confirmar, y de alguien que ya no esta no hay nada que confirmar.
+     *
+     * <p>Si la pasada no vio ningun ejecutivo no se toca nada, por la misma razon que en las
+     * demas reconciliaciones: es indistinguible de un fallo de lectura.
+     */
+    private int retirarAliasHuerfanos(boolean pasadaVacia) {
+        if (pasadaVacia) {
+            return 0;
+        }
+        return jdbc.sql("""
+                        DELETE FROM persona_alias
+                        WHERE NOT verificado
+                          AND LOWER(TRIM(email_claims)) NOT IN (
+                              SELECT LOWER(TRIM(email)) FROM ejecutivo
+                              WHERE activo AND email IS NOT NULL AND email <> '')
+                        """)
+                .update();
     }
 
     private record Ejecutivo(String nombre, String email) {

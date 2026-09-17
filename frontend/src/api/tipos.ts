@@ -102,6 +102,7 @@ export interface SolicitudRequest {
   referenciaBl: string;
   referenciaBk?: string;
   cliente?: string;
+  sede: string;
 }
 
 export interface SolicitudRespuesta {
@@ -138,6 +139,13 @@ export interface FilaHistorial {
   emailUsuario: string | null;
   adjuntos: number;
   puedeSubirFactura: boolean;
+  /**
+   * Estado interno del recorrido documental. `estado` es el de SharePoint, que dice
+   * «Enviado a costos» durante todo el trayecto; este distingue dónde está de verdad.
+   */
+  estadoExpediente: EstadoExpediente | null;
+  /** CLL o PAI. Vacía en lo registrado antes de existir la columna. */
+  sede: string | null;
 }
 
 export interface PaginaHistorial {
@@ -231,6 +239,8 @@ export interface DocumentoAnticipo {
   subidoPor: string | null;
   nota: string | null;
   creadoEn: string;
+  /** Lo decide el servidor: depende de quién lo aportó y de en qué área está el expediente. */
+  puedeEliminar: boolean;
 }
 
 /** Estados del expediente. Solo tres se reflejan en la columna Estado de SharePoint. */
@@ -242,6 +252,17 @@ export type EstadoExpediente =
   | 'EN_CONTABILIDAD'
   | 'OBSERVADO_POR_CONTABILIDAD'
   | 'CERRADO';
+
+/** Acción de bandeja que todavía se puede rectificar. */
+export interface AccionReciente {
+  anticipoSpId: number;
+  codigoAnticipo: string | null;
+  tipo: string;
+  estadoAnterior: EstadoExpediente;
+  estadoNuevo: EstadoExpediente;
+  comentario: string | null;
+  segundosRestantes: number;
+}
 
 export interface FilaBandeja {
   anticipoSpId: number;
@@ -256,6 +277,14 @@ export interface FilaBandeja {
   fecha: string | null;
   actualizadoEn: string;
   documentos: number;
+  emailUsuario: string | null;
+  referenciaBl: string | null;
+  referenciaBk: string | null;
+  integral: string | null;
+  cliente: string | null;
+  nFactura: string | null;
+  tipoOperacion: string | null;
+  sede: string | null;
   /** Último motivo de observación o devolución, para saber de qué va sin abrir el detalle. */
   ultimaObservacion: string | null;
 }
@@ -314,6 +343,58 @@ export interface ResultadoSincronizacion {
   procesados: number;
   actualizados: number;
   detalle: string | null;
+}
+
+/** Pasada de «Volver a buscar Integral». Los contadores son de la pasada en curso o la última. */
+export interface EstadoRebusquedaIntegral {
+  enCurso: boolean;
+  fase: 'INACTIVA' | 'PREPARANDO' | 'BUSCANDO' | 'TERMINADA' | 'DETENIDA' | 'FALLIDA';
+  mensaje: string | null;
+  /** Con BL/BK reconocible y sin ningún Integral. */
+  sinIntegral: number;
+  /** Con varios BL/BK y menos Integrales que documentos. */
+  posiblesIncompletos: number;
+  total: number;
+  revisados: number;
+  completados: number;
+  sinCoincidencia: number;
+  /** Se encontraron Integrales, pero ya estaban todos. */
+  yaCompletos: number;
+  /** Cambiaron durante la pasada o se borraron: no se tocaron. */
+  omitidos: number;
+  errores: number;
+  iniciadoPor: string | null;
+  iniciadoEn: string | null;
+  terminadoEn: string | null;
+  ultimos: {
+    anticipoSpId: number;
+    codigoAnticipo: string | null;
+    anterior: string | null;
+    integral: string;
+    detalle: string[];
+  }[];
+}
+
+export interface DocumentoAnalizado {
+  referencia: string;
+  /** El documento y, si aplica, su forma sin las cuatro letras de la naviera. */
+  variantes: string[];
+}
+
+/** Resultado del probador de referencias (solo lectura). */
+export interface PruebaIntegral {
+  segmentos: { documentos: DocumentoAnalizado[]; respaldo: DocumentoAnalizado | null }[];
+  coincidencias: { documento: string; buscado: string; integral: string; hoja: string }[];
+  sinCoincidencia: string[];
+  integral: string;
+  indiceCargadoEn: string | null;
+}
+
+export interface AltaCatalogo {
+  tipo: 'BENEFICIARIO' | 'CLIENTE';
+  valor: string;
+  elementoSharePoint: number;
+  filaNueva: boolean;
 }
 
 export interface Discrepancia {

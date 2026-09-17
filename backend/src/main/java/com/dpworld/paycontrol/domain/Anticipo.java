@@ -45,6 +45,9 @@ public class Anticipo {
     @Column(name = "tipo_operacion")
     private String tipoOperacion;
 
+    /** Columna de eleccion 'Sede' (CLL o PAI). Vacia en lo anterior a 2026-09-14. */
+    private String sede;
+
     /** Columna interna 'Referencia' de SharePoint. Contiene el BL. */
     @Column(name = "referencia_bl")
     private String referenciaBl;
@@ -227,6 +230,14 @@ public class Anticipo {
 
     public void setTipoOperacion(String tipoOperacion) {
         this.tipoOperacion = tipoOperacion;
+    }
+
+    public String getSede() {
+        return sede;
+    }
+
+    public void setSede(String sede) {
+        this.sede = sede;
     }
 
     public String getReferenciaBl() {

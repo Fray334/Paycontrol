@@ -2,7 +2,6 @@ package com.dpworld.paycontrol.service;
 
 import com.dpworld.paycontrol.config.PaycontrolProperties;
 import com.dpworld.paycontrol.domain.Anticipo;
-import com.dpworld.paycontrol.graph.ExcelIntegralClient;
 import com.dpworld.paycontrol.graph.SharePointListClient;
 import com.dpworld.paycontrol.repo.AnticipoRepository;
 import com.dpworld.paycontrol.repo.CatalogoRepository;
@@ -50,7 +49,7 @@ public class SolicitudService {
     private final SharePointListClient listClient;
     private final CodigoAnticipoService codigos;
     private final AprobadoresService aprobadores;
-    private final ExcelIntegralClient integrales;
+    private final IntegralEnSegundoPlano integralEnSegundoPlano;
     private final CorreoService correos;
     private final BloqueoService bloqueos;
     private final AnticipoRepository anticipos;
@@ -61,7 +60,7 @@ public class SolicitudService {
                             SharePointListClient listClient,
                             CodigoAnticipoService codigos,
                             AprobadoresService aprobadores,
-                            ExcelIntegralClient integrales,
+                            IntegralEnSegundoPlano integralEnSegundoPlano,
                             CorreoService correos,
                             BloqueoService bloqueos,
                             AnticipoRepository anticipos,
@@ -71,7 +70,7 @@ public class SolicitudService {
         this.listClient = listClient;
         this.codigos = codigos;
         this.aprobadores = aprobadores;
-        this.integrales = integrales;
+        this.integralEnSegundoPlano = integralEnSegundoPlano;
         this.correos = correos;
         this.bloqueos = bloqueos;
         this.anticipos = anticipos;
@@ -85,32 +84,63 @@ public class SolicitudService {
 
     public Resultado registrar(SolicitudAnticipoRequest req, AuthenticatedUser usuario) {
 
-        // 1. Nadie con pendientes de rendicion propios puede seguir solicitando. Los del
-        //    ejecutivo elegido no cuentan aqui: bloquean a quien puede rendirlos, no a un tercero.
-        bloqueos.exigirPuedeSolicitar(usuario.email());
+        // Cada paso se cronometra y se registra en una sola linea, tambien si alguno falla: sin
+        // medirlo, "el envio tarda" no dice si el tiempo se va en SharePoint, en el libro de
+        // Excel del Integral o en la base de datos, y optimizar a ciegas rompe lo que funciona.
+        Map<String, Long> tiempos = new LinkedHashMap<>();
+        long tTotal = System.nanoTime();
+        try {
+            // 1. Nadie con pendientes de rendicion propios puede seguir solicitando. Los del
+            //    ejecutivo elegido no cuentan aqui: bloquean a quien puede rendirlos, no a un tercero.
+            long t = System.nanoTime();
+            bloqueos.exigirPuedeSolicitar(usuario.email());
+            tiempos.put("bloqueo", ms(t));
 
-        // 2. Validacion contra catalogos y derivacion de campos automaticos.
-        DatosValidados datos = validarYDerivar(req, usuario);
+            // 2. Validacion contra catalogos y derivacion de campos automaticos.
+            t = System.nanoTime();
+            DatosValidados datos = validarYDerivar(req, usuario, tiempos);
+            tiempos.put("validacion", ms(t));
 
-        // 3. Alta en SharePoint: es quien asigna el ID que gobierna todo lo demas.
-        long spId = listClient.crearAnticipo(datos.campos());
+            // 3. Alta en SharePoint: es quien asigna el ID que gobierna todo lo demas.
+            t = System.nanoTime();
+            long spId = listClient.crearAnticipo(datos.campos());
+            tiempos.put("alta", ms(t));
 
-        // 4. Enriquecimiento posterior. Ninguno de estos pasos debe invalidar el alta.
-        String codigo = calcularCodigo(datos, spId);
-        String integral = resolverIntegral(datos);
-        aplicarActualizaciones(spId, codigo, integral, datos);
+            // 4. Enriquecimiento posterior. Ninguno de estos pasos debe invalidar el alta.
+            t = System.nanoTime();
+            String codigo = calcularCodigo(datos, spId);
+            tiempos.put("codigo", ms(t));
 
-        // 5. Espejo local y notificacion.
-        Anticipo espejo = guardarEspejo(spId, codigo, integral, datos, usuario);
-        correos.confirmacionSolicitud(espejo, datos.copiaCorreo());
+            t = System.nanoTime();
+            aplicarActualizaciones(spId, codigo, datos);
+            tiempos.put("actualizacion", ms(t));
 
-        audit.ok(usuario.email(), "SOLICITUD_CREADA", "anticipo/" + spId, Map.of(
-                "codigo", codigo == null ? "" : codigo,
-                "importe", datos.importe(),
-                "moneda", datos.moneda(),
-                "area", datos.areaEtiqueta() == null ? "" : datos.areaEtiqueta()));
+            // 5. Espejo local y notificacion.
+            t = System.nanoTime();
+            // El Integral aun no se conoce: lo escribe IntegralEnSegundoPlano en cuanto lo encuentra.
+            Anticipo espejo = guardarEspejo(spId, codigo, null, datos, usuario);
+            tiempos.put("espejo", ms(t));
 
-        return new Resultado(spId, codigo, integral, datos.fecha(), datos.cadena().correos());
+            t = System.nanoTime();
+            correos.confirmacionSolicitud(espejo, datos.copiaCorreo());
+            tiempos.put("correo", ms(t));
+
+            audit.ok(usuario.email(), "SOLICITUD_CREADA", "anticipo/" + spId, Map.of(
+                    "codigo", codigo == null ? "" : codigo,
+                    "importe", datos.importe(),
+                    "moneda", datos.moneda(),
+                    "area", datos.areaEtiqueta() == null ? "" : datos.areaEtiqueta()));
+
+            // 6. El Integral se busca despues de responder. La consulta al libro de Excel era el
+            //    77 % del envio (7,7 s de 10 medidos); el resto de pasos cabe en un par de segundos.
+            //    Se le pasan las dos referencias: el tipo de operacion solo decide cual va primero.
+            integralEnSegundoPlano.completar(spId, datos.referenciaBl(), datos.referenciaBk(),
+                    datos.exportacion());
+
+            return new Resultado(spId, codigo, null, datos.fecha(), datos.cadena().correos());
+        } finally {
+            log.info("Tiempos del envio (ms): total={} {}", ms(tTotal), tiempos);
+        }
     }
 
     // ---------------------------------------------------------------------------------
@@ -123,10 +153,11 @@ public class SolicitudService {
                                   String referenciaBl, String referenciaBk, String cliente,
                                   String asumeLogistics, String solicitante, Instant fecha,
                                   AprobadoresService.Cadena cadena, List<String> copiaCorreo,
-                                  boolean exportacion) {
+                                  boolean exportacion, String sede) {
     }
 
-    private DatosValidados validarYDerivar(SolicitudAnticipoRequest req, AuthenticatedUser usuario) {
+    private DatosValidados validarYDerivar(SolicitudAnticipoRequest req, AuthenticatedUser usuario,
+                                            Map<String, Long> tiempos) {
 
         CatalogoRepository.AreaGeneral areaGeneral = catalogos.areaGeneral(req.areaGeneral())
                 .orElseThrow(() -> new ReglaNegocioException("areaGeneral", "El área general no existe"));
@@ -193,6 +224,16 @@ public class SolicitudService {
             throw new ReglaNegocioException("tipoOperacion", "Debe indicar el tipo de operación");
         }
 
+        // La columna de SharePoint admite vacio por los registros que sigue creando la Power App,
+        // pero lo que nace aqui lleva siempre sede: es un filtro de las bandejas.
+        if (req.sede() == null || req.sede().isBlank()) {
+            throw new ReglaNegocioException("sede", "Debe indicar la sede");
+        }
+        String sede = req.sede().trim();
+        if (!Sedes.OPCIONES.contains(sede)) {
+            throw new ReglaNegocioException("sede", "La sede indicada no existe");
+        }
+
         boolean exportacion = "Exportación".equalsIgnoreCase(tipoOperacion);
         if (exportacion && (req.referenciaBk() == null || req.referenciaBk().isBlank())) {
             throw new ReglaNegocioException("referenciaBk",
@@ -202,8 +243,12 @@ public class SolicitudService {
         // La fecha es del servidor, en UTC. El cliente no puede antedatar una solicitud.
         Instant fecha = Instant.now();
 
+        // Se mide aparte porque puede esconder un ensureUser remoto por cada aprobador que
+        // aun no este en cache: sin separarlo, ese coste pareceria validacion de catalogos.
+        long tAprobadores = System.nanoTime();
         AprobadoresService.Cadena cadena =
                 aprobadores.resolver(req.solicitante(), claveAprobacion, req.importe());
+        tiempos.put("aprobadores", ms(tAprobadores));
 
         // Email_usuario y Email_agencia proceden del token, nunca del cuerpo de la peticion.
         String email = usuario.email().toLowerCase(Locale.ROOT);
@@ -235,6 +280,7 @@ public class SolicitudService {
         if (!SIN_DATO.equals(tipoOperacion)) {
             campos.put("Tipodeoperaci_x00f3_n", tipoOperacion);
         }
+        campos.put("Sede", sede);
 
         List<String> copia = cadena.ejecutivoEmail().map(List::of).orElse(List.of());
 
@@ -242,12 +288,16 @@ public class SolicitudService {
                 conceptoEfectivo, beneficiario.titulo(), beneficiario.ruc(), cuenta, req.moneda(),
                 req.importe(), tipoOperacion, req.referenciaBl().trim(), req.referenciaBk(),
                 req.cliente(), req.asumeLogistics(), req.solicitante().trim(), fecha, cadena, copia,
-                exportacion);
+                exportacion, sede);
     }
 
     // ---------------------------------------------------------------------------------
     // Enriquecimiento posterior al alta
     // ---------------------------------------------------------------------------------
+
+    private static long ms(long desdeNanos) {
+        return (System.nanoTime() - desdeNanos) / 1_000_000;
+    }
 
     private String calcularCodigo(DatosValidados datos, long spId) {
         try {
@@ -258,24 +308,10 @@ public class SolicitudService {
         }
     }
 
-    private String resolverIntegral(DatosValidados datos) {
-        try {
-            // Exportacion busca por BK; el resto por BL. Identico al flujo original.
-            String referencia = datos.exportacion() ? datos.referenciaBk() : datos.referenciaBl();
-            return integrales.buscar(referencia, datos.exportacion()).orElse(null);
-        } catch (Exception e) {
-            log.warn("No se pudo resolver el Integral: {}", e.getMessage());
-            return null;
-        }
-    }
-
-    private void aplicarActualizaciones(long spId, String codigo, String integral, DatosValidados datos) {
+    private void aplicarActualizaciones(long spId, String codigo, DatosValidados datos) {
         Map<String, Object> cambios = new LinkedHashMap<>();
         if (codigo != null) {
             cambios.put("C_x00f3_digoAnticipo", codigo);
-        }
-        if (integral != null) {
-            cambios.put("Integral", integral);
         }
         if (!datos.cadena().lookupIds().isEmpty()) {
             cambios.put("AprobadoresLookupId@odata.type", "Collection(Edm.Int32)");
@@ -289,7 +325,7 @@ public class SolicitudService {
         try {
             listClient.actualizarAnticipo(spId, cambios);
         } catch (Exception e) {
-            log.error("El anticipo {} se creó pero no se pudo completar (código/integral/aprobadores): {}",
+            log.error("El anticipo {} se creó pero no se pudo completar (código/aprobadores): {}",
                     spId, e.getMessage());
             audit.error(null, "SOLICITUD_ACTUALIZACION_PARCIAL", "anticipo/" + spId,
                     Map.of("motivo", e.getMessage()));
@@ -315,6 +351,7 @@ public class SolicitudService {
         a.setImporte(datos.importe());
         a.setCuentaCorriente(datos.cuenta());
         a.setTipoOperacion(datos.tipoOperacion());
+        a.setSede(datos.sede());
         a.setReferenciaBl(datos.referenciaBl());
         a.setReferenciaBk(datos.referenciaBk());
         a.setCliente(datos.cliente());

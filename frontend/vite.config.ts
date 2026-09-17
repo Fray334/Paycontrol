@@ -21,8 +21,17 @@ export default defineConfig(({ mode }) => {
         obfuscator({
           options: {
             compact: true,
-            controlFlowFlattening: true,
-            controlFlowFlatteningThreshold: 0.5,
+            // Desactivado a proposito, y no por gusto: `controlFlowFlattening` reescribe las
+            // llamadas a traves de un objeto despachador (`{n:function(A,B){return A(B)}}`) y
+            // al hacerlo convierte una llamada OPCIONAL en una incondicional. `detalleDe?.(r)`
+            // acababa ejecutando `undefined(r)` y tumbaba el formulario de solicitud, pero solo
+            // en el bundle de produccion: en `npm run dev` no se ofusca y todo parecia correcto.
+            //
+            // Las demas opciones se conservan. El renombrado y el array de cadenas siguen
+            // cubriendo la recomendacion del informe de seguridad —el bundle sigue sin ser
+            // legible— y ninguna de ellas altera la semantica del programa, que es justo lo que
+            // esta transformacion si hacia.
+            controlFlowFlattening: false,
             deadCodeInjection: false,
             debugProtection: false,
             identifierNamesGenerator: 'hexadecimal',

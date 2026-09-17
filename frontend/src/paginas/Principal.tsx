@@ -6,6 +6,7 @@ import { FormularioSolicitud } from './FormularioSolicitud';
 import { Confirmacion } from './Confirmacion';
 import { Historial } from './Historial';
 import { Administracion } from './Administracion';
+import { Catalogos } from './Catalogos';
 import { Bandeja, type ClaveBandeja } from './Bandeja';
 import { BarreraDeError } from '../componentes/BarreraDeError';
 import { NavegacionLateral, type ClaveModulo } from '../componentes/NavegacionLateral';
@@ -48,13 +49,18 @@ export function Principal() {
     setRevision((r) => r + 1);
   }, []);
 
-  const irAModulo = useCallback((clave: ClaveModulo) => {
-    setModulo(clave);
-    if (clave === 'solicitud') {
-      setPaso('seleccion');
-      setRevision((r) => r + 1);
-    }
-  }, []);
+  const irAModulo = useCallback(
+    (clave: ClaveModulo) => {
+      setModulo(clave);
+      // Un formulario a medio llenar se conserva: quien sale a registrar un beneficiario o un
+      // cliente vuelve a encontrarlo tal como lo dejó. Para empezar otro está «Cancelar».
+      if (clave === 'solicitud' && paso !== 'formulario') {
+        setPaso('seleccion');
+        setRevision((r) => r + 1);
+      }
+    },
+    [paso],
+  );
 
   return (
     <div className="aplicacion">
@@ -107,6 +113,27 @@ export function Principal() {
         {/* La barrera se reinicia al cambiar de modulo: la clave hace que React la remonte, de
             modo que un fallo en una pantalla no deja marcada a la siguiente. */}
         <main className="contenido">
+          {/* Fuera de la barrera con clave de módulo y oculto en vez de desmontado: cambiar de
+              módulo no debe borrar lo que ya se escribió. */}
+          {paso === 'formulario' && area && (
+            <div hidden={modulo !== 'solicitud'}>
+              <BarreraDeError key="formulario" alVolver={irAlInicioDeSolicitud}>
+                <FormularioSolicitud
+                  key={`${area.general.clave}-${area.etiqueta}-${revision}`}
+                  areaGeneral={area.general}
+                  areaEtiqueta={area.etiqueta}
+                  claveAprobacion={area.claveAprobacion}
+                  alRegistrar={(respuesta) => {
+                    setUltimaRespuesta(respuesta);
+                    setPaso('confirmacion');
+                  }}
+                  alCancelar={irAlInicioDeSolicitud}
+                  alIrACatalogos={() => setModulo('catalogos')}
+                />
+              </BarreraDeError>
+            </div>
+          )}
+
           <BarreraDeError key={modulo} alVolver={irAlInicioDeSolicitud}>
             {modulo === 'solicitud' && paso === 'seleccion' && (
               <SeleccionArea
@@ -119,19 +146,6 @@ export function Principal() {
               />
             )}
 
-            {modulo === 'solicitud' && paso === 'formulario' && area && (
-              <FormularioSolicitud
-                areaGeneral={area.general}
-                areaEtiqueta={area.etiqueta}
-                claveAprobacion={area.claveAprobacion}
-                alRegistrar={(respuesta) => {
-                  setUltimaRespuesta(respuesta);
-                  setPaso('confirmacion');
-                }}
-                alCancelar={irAlInicioDeSolicitud}
-              />
-            )}
-
             {modulo === 'solicitud' && paso === 'confirmacion' && ultimaRespuesta && (
               <Confirmacion
                 respuesta={ultimaRespuesta}
@@ -141,6 +155,8 @@ export function Principal() {
             )}
 
             {modulo === 'historial' && <Historial alVolver={irAlInicioDeSolicitud} />}
+
+            {modulo === 'catalogos' && <Catalogos />}
 
             {modulo === 'administracion' && <Administracion alVolver={irAlInicioDeSolicitud} />}
 

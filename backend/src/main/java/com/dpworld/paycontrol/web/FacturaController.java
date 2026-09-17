@@ -54,6 +54,7 @@ public class FacturaController {
     public ResponseEntity<FacturaService.Analisis> subir(
             @PathVariable long anticipoId,
             @RequestParam("archivos") List<MultipartFile> archivos,
+            @RequestParam(value = "comentario", required = false) String comentario,
             @RequestHeader(value = "X-Turnstile-Token", required = false) String turnstileToken,
             @AuthenticationPrincipal AuthenticatedUser usuario,
             HttpServletRequest request) {
@@ -64,7 +65,7 @@ public class FacturaController {
         }
         turnstile.exigir(turnstileToken, ClientIp.of(request));
 
-        return ResponseEntity.ok(facturas.analizar(anticipoId, archivos, usuario));
+        return ResponseEntity.ok(facturas.analizar(anticipoId, archivos, comentario, usuario));
     }
 
     /** Confirma el envio pese a las diferencias detectadas. */

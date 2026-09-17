@@ -55,7 +55,10 @@ export class BarreraDeError extends Component<Props, Estado> {
               className="boton boton-primario"
               onClick={() => {
                 this.setState({ error: null });
-                this.props.alVolver?.();
+                // Sin llamada opcional: el ofuscador de produccion la convierte en una llamada
+                // incondicional. Hoy el boton solo se pinta si `alVolver` existe, pero de esa
+                // forma el fallo no depende de que esa guarda siga estando.
+                if (this.props.alVolver) this.props.alVolver();
               }}
             >
               Volver

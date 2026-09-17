@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
 import type { FilaHistorial, PaginaHistorial } from '../api/tipos';
+import { esObservado, etiquetaEstado } from '../api/expediente';
 import { useSesion } from '../auth/SesionContexto';
+import { Desplegable } from '../componentes/Desplegable';
 import { RendirFactura } from '../componentes/RendirFactura';
 import { DocumentosAnticipo } from '../componentes/DocumentosAnticipo';
 import { HistorialExpediente } from '../componentes/HistorialExpediente';
@@ -25,6 +27,7 @@ interface FiltrosUi {
   q: string;
   estado: string;
   tipoOperacion: string;
+  sede: string;
   area: string;
   solicitante: string;
   facturaSubida: '' | 'true' | 'false';
@@ -36,6 +39,7 @@ const FILTROS_VACIOS: FiltrosUi = {
   q: '',
   estado: '',
   tipoOperacion: '',
+  sede: '',
   area: '',
   solicitante: '',
   facturaSubida: '',
@@ -46,6 +50,7 @@ const FILTROS_VACIOS: FiltrosUi = {
 interface Opciones {
   estados: string[];
   tiposOperacion: string[];
+  sedes: string[];
   areas: string[];
   solicitantes: string[];
 }
@@ -107,6 +112,7 @@ export function Historial({ alVolver }: { alVolver: () => void }) {
     if (qAplicado) p.set('q', qAplicado);
     if (filtros.estado) p.set('estado', filtros.estado);
     if (filtros.tipoOperacion) p.set('tipoOperacion', filtros.tipoOperacion);
+    if (filtros.sede) p.set('sede', filtros.sede);
     if (filtros.area) p.set('area', filtros.area);
     if (filtros.solicitante) p.set('solicitante', filtros.solicitante);
     if (filtros.facturaSubida) p.set('facturaSubida', filtros.facturaSubida);
@@ -194,7 +200,7 @@ export function Historial({ alVolver }: { alVolver: () => void }) {
               type="search"
               value={filtros.q}
               onChange={(e) => cambiar('q', e.target.value)}
-              placeholder="Código, beneficiario, RUC, BL/BK, cliente, nº de factura…"
+              placeholder="Código o número, beneficiario, RUC, BL/BK, Integral, cliente, factura, solicitante…"
             />
           </div>
 
@@ -211,6 +217,13 @@ export function Historial({ alVolver }: { alVolver: () => void }) {
             valor={filtros.tipoOperacion}
             opciones={opciones?.tiposOperacion}
             alCambiar={(v) => cambiar('tipoOperacion', v)}
+          />
+          <Desplegable
+            id="h-sede"
+            etiqueta="Sede"
+            valor={filtros.sede}
+            opciones={opciones?.sedes}
+            alCambiar={(v) => cambiar('sede', v)}
           />
           <Desplegable
             id="h-area"
@@ -387,37 +400,6 @@ export function Historial({ alVolver }: { alVolver: () => void }) {
   );
 }
 
-function Desplegable({
-  id,
-  etiqueta,
-  valor,
-  opciones,
-  alCambiar,
-}: {
-  id: string;
-  etiqueta: string;
-  valor: string;
-  opciones: string[] | undefined;
-  alCambiar: (valor: string) => void;
-}) {
-  return (
-    <div className="campo">
-      <label htmlFor={id}>{etiqueta}</label>
-      <select id={id} value={valor} onChange={(e) => alCambiar(e.target.value)}>
-        <option value="">Todos</option>
-        {/* Un valor filtrado que ya no figure entre las opciones se conserva para que el
-            desplegable no se vacie solo y descarte el filtro sin avisar. */}
-        {valor && !(opciones ?? []).includes(valor) && <option value={valor}>{valor}</option>}
-        {(opciones ?? []).map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
 function FilaAnticipo({
   fila,
   abierta,
@@ -430,6 +412,9 @@ function FilaAnticipo({
   alRendir: () => void;
 }) {
   const [rindiendo, setRindiendo] = useState(false);
+  // La lista de documentos se carga al montarse. Sin este contador, la factura recien
+  // adjuntada no aparecia hasta cerrar el detalle y volver a abrirlo.
+  const [refrescoDocs, setRefrescoDocs] = useState(0);
   return (
     <>
       <tr className={abierta ? 'fila-abierta' : undefined}>
@@ -448,7 +433,17 @@ function FilaAnticipo({
         <td className="celda-beneficiario">{fila.razonSocial ?? '—'}</td>
         <td className="celda-importe">{formatearImporte(fila.moneda, fila.importe)}</td>
         <td>
-          <span className={`chip ${claseEstado(fila.estado)}`}>{fila.estado ?? '—'}</span>
+          {/* SharePoint dice «Enviado a costos» durante todo el recorrido: aquí no hay motivo
+              para repetir esa simplificación, porque el estado interno sí sabe si está en Mesa
+              de Partes, en Contabilidad o devuelto para subsanar. Se muestra el fiel cuando
+              existe, y el de SharePoint mientras el expediente aún no ha nacido. */}
+          <span
+            className={`chip ${claseEstado(fila.estado)}${
+              esObservado(fila.estadoExpediente) ? ' chip-pendiente' : ''
+            }`}
+          >
+            {etiquetaEstado(fila.estadoExpediente) ?? fila.estado ?? '—'}
+          </span>
         </td>
         <td>
           {fila.facturaSubida ? (
@@ -468,6 +463,7 @@ function FilaAnticipo({
               <Dato etiqueta="RUC" valor={fila.rucBeneficiario} />
               <Dato etiqueta="Concepto" valor={fila.concepto} />
               <Dato etiqueta="Área" valor={juntar(fila.areaGeneral, fila.area)} />
+              <Dato etiqueta="Sede" valor={fila.sede} />
               <Dato etiqueta="Tipo de operación" valor={fila.tipoOperacion} />
               <Dato etiqueta="BL" valor={fila.referenciaBl} />
               <Dato etiqueta="BK" valor={fila.referenciaBk} />
@@ -485,20 +481,20 @@ function FilaAnticipo({
               )}
             </dl>
 
-            <DocumentosAnticipo anticipoId={fila.id} />
+            <DocumentosAnticipo anticipoId={fila.id} refresco={refrescoDocs} />
 
             {/* El recorrido por las areas, con las observaciones que haya que subsanar. */}
             <HistorialExpediente anticipoId={fila.id} />
 
             {/* `puedeSubirFactura` lo decide el servidor: quien lo registró, el ejecutivo a
                 cuyo nombre se pidió, o un administrador. No se deduce aquí. */}
-            {fila.puedeSubirFactura && !fila.facturaSubida && !rindiendo && (
+            {fila.puedeSubirFactura && !rindiendo && (
               <button
                 type="button"
                 className="boton boton-primario"
                 onClick={() => setRindiendo(true)}
               >
-                Rendir factura
+                {fila.facturaSubida ? 'Rendir de nuevo' : 'Rendir factura'}
               </button>
             )}
             {fila.facturaSubida && (
@@ -511,6 +507,7 @@ function FilaAnticipo({
                 fila={fila}
                 alTerminar={() => {
                   setRindiendo(false);
+                  setRefrescoDocs((n) => n + 1);
                   alRendir();
                 }}
               />

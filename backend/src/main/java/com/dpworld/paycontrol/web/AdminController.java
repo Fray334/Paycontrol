@@ -11,7 +11,9 @@ import com.dpworld.paycontrol.repo.MsCredentialRepository;
 import com.dpworld.paycontrol.security.AuditService;
 import com.dpworld.paycontrol.security.AuthenticatedUser;
 import com.dpworld.paycontrol.service.AprobadorReglaService;
+import com.dpworld.paycontrol.service.BuscadorIntegral;
 import com.dpworld.paycontrol.service.IdentidadService;
+import com.dpworld.paycontrol.service.RebusquedaIntegralService;
 import com.dpworld.paycontrol.service.RendicionService;
 import com.dpworld.paycontrol.service.SincronizacionService;
 import com.dpworld.paycontrol.service.SpUserService;
@@ -58,8 +60,12 @@ public class AdminController {
     private final IdentidadService identidad;
     private final AuditService audit;
     private final MsCredentialRepository credencialesRepo;
+    private final RebusquedaIntegralService rebusqueda;
+    private final BuscadorIntegral buscadorIntegral;
 
-    public AdminController(RendicionService rendicion,
+    public AdminController(RebusquedaIntegralService rebusqueda,
+                           BuscadorIntegral buscadorIntegral,
+                           RendicionService rendicion,
                            BloqueoRepository bloqueos,
                            AuditLogRepository auditoria,
                            SincronizacionService sincronizacion,
@@ -69,6 +75,8 @@ public class AdminController {
                            IdentidadService identidad,
                            AuditService audit,
                            MsCredentialRepository credencialesRepo) {
+        this.rebusqueda = rebusqueda;
+        this.buscadorIntegral = buscadorIntegral;
         this.credencialesRepo = credencialesRepo;
         this.identidad = identidad;
         this.audit = audit;
@@ -157,6 +165,34 @@ public class AdminController {
             default -> throw new com.dpworld.paycontrol.service.ReglaNegocioException(
                     "Operación no reconocida. Use: usuarios, ejecutivos, backfill o incremental");
         };
+    }
+
+    // --- Integrales faltantes --------------------------------------------------------
+
+    /** Cuantos anticipos siguen sin Integral y como va la ultima pasada. */
+    @GetMapping("/integral/rebusqueda")
+    public RebusquedaIntegralService.Estado estadoRebusqueda() {
+        return rebusqueda.estado();
+    }
+
+    /** Arranca la pasada en segundo plano y responde de inmediato; se sigue con el GET. */
+    @PostMapping("/integral/rebusqueda")
+    public RebusquedaIntegralService.Estado iniciarRebusqueda(@AuthenticationPrincipal AuthenticatedUser admin) {
+        return rebusqueda.iniciar(admin);
+    }
+
+    @PostMapping("/integral/rebusqueda/cancelar")
+    public RebusquedaIntegralService.Estado cancelarRebusqueda() {
+        return rebusqueda.cancelar();
+    }
+
+    /** Solo lectura: muestra como se separan unas referencias y que Integrales tendrian. */
+    @GetMapping("/integral/probar")
+    public BuscadorIntegral.Prueba probarIntegral(
+            @RequestParam(defaultValue = "") @Size(max = 1000) String bl,
+            @RequestParam(defaultValue = "") @Size(max = 1000) String bk,
+            @RequestParam(defaultValue = "false") boolean exportacion) {
+        return buscadorIntegral.probar(bl, bk, exportacion);
     }
 
     // --- Aprobadores fijos por area ---------------------------------------------------

@@ -21,15 +21,18 @@ public class SincronizacionProgramada {
     private static final Logger log = LoggerFactory.getLogger(SincronizacionProgramada.class);
 
     private final SincronizacionService sincronizacion;
+    private final RebusquedaIntegralService rebusquedaIntegral;
     private final FacturaStagingRepository staging;
     private final JdbcClient jdbc;
     private final PaycontrolProperties props;
 
     public SincronizacionProgramada(SincronizacionService sincronizacion,
+                                    RebusquedaIntegralService rebusquedaIntegral,
                                     FacturaStagingRepository staging,
                                     JdbcClient jdbc,
                                     PaycontrolProperties props) {
         this.sincronizacion = sincronizacion;
+        this.rebusquedaIntegral = rebusquedaIntegral;
         this.staging = staging;
         this.jdbc = jdbc;
         this.props = props;
@@ -61,7 +64,7 @@ public class SincronizacionProgramada {
      *
      * <p>Por defecto de madrugada, porque recorre la lista completa.
      */
-    @Scheduled(cron = "${paycontrol.sync.cron-reconciliacion:0 30 3 * * *}")
+    @Scheduled(cron = "${paycontrol.sync.cron-reconciliacion:0 30 3 * * *}", zone = "America/Lima")
     public void reconciliarConSharePoint() {
         if (!props.sync().enabled()) {
             return;
@@ -72,6 +75,70 @@ public class SincronizacionProgramada {
         } catch (Exception e) {
             log.warn("Fallo la reconciliacion diaria: {}", e.getMessage());
         }
+    }
+
+    /**
+     * Mantiene al dia LISTA DE CUENTAS BANCARIAS: beneficiarios, clientes, lineas de budget y
+     * ejecutivos.
+     *
+     * <p>Funciona como "Traer cambios": cada pocos minutos pregunta a SharePoint si la lista
+     * cambio, y solo si cambio la relee. Antes la releia entera cada 15 minutos, unos 17 s de
+     * trabajo aunque nadie la hubiera tocado, y un cambio podia tardar un cuarto de hora en llegar.
+     */
+    @Scheduled(fixedDelayString = "${paycontrol.sync.intervalo-catalogos-ms:300000}", initialDelay = 90_000)
+    public void traerCatalogos() {
+        if (!props.sync().enabled()) {
+            return;
+        }
+        try {
+            long inicio = System.nanoTime();
+            SincronizacionService.CambiosEnCuentas cambios = sincronizacion.revisarCambiosEnCuentas();
+            if (cambios.hayCambios()) {
+                sincronizacion.sincronizarEjecutivos();
+                log.info("Catalogos: {} elemento(s) cambiados en la lista de cuentas; releida en {} ms",
+                        cambios.elementos(), (System.nanoTime() - inicio) / 1_000_000);
+            }
+            sincronizacion.confirmarDeltaCuentas(cambios.deltaLink());
+        } catch (Exception e) {
+            log.warn("Fallo la sincronizacion de catalogos: {}", e.getMessage());
+            jdbc.sql("UPDATE sync_state SET ultimo_error = :e, ultima_ejecucion = NOW() WHERE clave = 'CUENTAS'")
+                    .param("e", recortar(e.getMessage()))
+                    .update();
+        }
+    }
+
+    /**
+     * Identificadores de persona de ambos sitios de SharePoint (el "LookupId" de las columnas de
+     * persona). Sin ellos, alguien que acaba de entrar a un sitio no se resuelve como aprobador ni
+     * como ejecutivo. SharePoint no ofrece consulta incremental para los usuarios de un sitio, asi
+     * que se leen enteros, cada 10 minutos: son un par de llamadas.
+     */
+    @Scheduled(fixedDelayString = "${paycontrol.sync.intervalo-usuarios-ms:600000}", initialDelay = 150_000)
+    public void traerUsuariosDeSitio() {
+        if (!props.sync().enabled()) {
+            return;
+        }
+        try {
+            sincronizacion.sincronizarUsuarios();
+        } catch (Exception e) {
+            log.warn("Fallo la sincronizacion de usuarios de sitio: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Busca cada noche los Integrales que faltan.
+     *
+     * <p>Los Integrales aparecen en el cubo con retraso: el anticipo se registra antes de que
+     * exista su fila, y la busqueda del alta no vuelve a intentarlo. Va despues de la
+     * reconciliacion (3:30) para trabajar ya con las referencias corregidas en SharePoint. La
+     * pasada corre en su propio hilo; este metodo solo la lanza.
+     */
+    @Scheduled(cron = "${paycontrol.sync.cron-integrales:0 30 4 * * *}", zone = "America/Lima")
+    public void buscarIntegralesFaltantes() {
+        if (!props.sync().enabled()) {
+            return;
+        }
+        rebusquedaIntegral.iniciarProgramada();
     }
 
     /** Libera los archivos de envios que nadie llego a confirmar. */

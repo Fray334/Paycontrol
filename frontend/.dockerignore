@@ -1,0 +1,8 @@
+# El .env local apunta a http://localhost:8080. Si entrase en el contexto de construccion,
+# Vite lo leeria y el bundle de produccion saldria llamando a localhost.
+.env
+.env.*
+!.env.example
+
+node_modules
+dist

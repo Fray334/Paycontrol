@@ -46,6 +46,7 @@ public class HistorialService {
     }
 
     public record Filtros(String q, String razonSocial, String solicitante, String tipoOperacion,
+                          String sede,
                           String areaGeneral, String area, String estado, Boolean facturaSubida,
                           Instant fechaDesde, Instant fechaHasta, String ordenarPor, String direccion,
                           Integer pagina, Integer tamano) {
@@ -56,10 +57,22 @@ public class HistorialService {
                        String referenciaBl, String referenciaBk, String tipoOperacion, String concepto,
                        String cliente, String estado, String statusAprob, boolean facturaSubida,
                        String nFactura, String integral, String observaciones, String areaGeneral,
-                       String area, String emailUsuario, int adjuntos, boolean puedeSubirFactura) {
+                       String area, String emailUsuario, int adjuntos, boolean puedeSubirFactura,
+                       /*
+                        * El estado interno del expediente, que SharePoint no sabe representar.
+                        * `estado` dice "Enviado a costos" durante todo el recorrido; este
+                        * distingue si esta en Mesa de Partes, en Contabilidad o devuelto.
+                        */
+                       String estadoExpediente,
+                       String sede) {
     }
 
     public record Pagina(List<Fila> filas, long total, int pagina, int tamano, boolean alcanceGlobal) {
+    }
+
+    /** Un expediente devuelto para subsanar. Los tres estados comparten prefijo por diseno. */
+    private static boolean fueObservado(String estadoExpediente) {
+        return estadoExpediente != null && estadoExpediente.startsWith("OBSERVADO_");
     }
 
     public Pagina buscar(Filtros filtros, AuthenticatedUser usuario, boolean solicitarGlobal) {
@@ -72,22 +85,15 @@ public class HistorialService {
             aplicarAlcance(where, params, usuario);
         }
 
-        if (tieneTexto(filtros.q())) {
-            where.append("""
-                     AND to_tsvector('simple',
-                            COALESCE(razon_social,'') || ' ' || COALESCE(ruc_beneficiario,'') || ' ' ||
-                            COALESCE(referencia_bl,'') || ' ' || COALESCE(referencia_bk,'') || ' ' ||
-                            COALESCE(solicitante,'') || ' ' || COALESCE(concepto,'') || ' ' ||
-                            COALESCE(codigo_anticipo,'') || ' ' || COALESCE(cliente,'') || ' ' ||
-                            COALESCE(n_factura,''))
-                         @@ plainto_tsquery('simple', :q)
-                    """);
-            params.put("q", filtros.q().trim());
-        }
+        // Cada palabra por subcadena en cualquier campo (columna texto_busqueda, V14). Con
+        // to_tsvector "5012" no encontraba "VB5012-08-26": comparaba palabras enteras.
+        where.append(com.dpworld.paycontrol.repo.BusquedaTexto.condicion(
+                filtros.q(), List.of("texto_busqueda"), params));
 
         agregarIgual(where, params, "razon_social", "razonSocial", filtros.razonSocial());
         agregarIgual(where, params, "solicitante", "solicitante", filtros.solicitante());
         agregarIgual(where, params, "tipo_operacion", "tipoOperacion", filtros.tipoOperacion());
+        agregarIgual(where, params, "sede", "sede", filtros.sede());
         agregarIgual(where, params, "area_general", "areaGeneral", filtros.areaGeneral());
         agregarIgual(where, params, "area", "area", filtros.area());
         agregarIgual(where, params, "estado", "estado", filtros.estado());
@@ -114,13 +120,26 @@ public class HistorialService {
                 filtros.ordenarPor() == null ? "fecha" : filtros.ordenarPor(), "fecha");
         String direccion = "asc".equalsIgnoreCase(filtros.direccion()) ? "ASC" : "DESC";
 
+        // Al buscar, primero los anticipos cuyo codigo o numero contiene lo escrito: quien teclea
+        // "5012" busca el VB5012-08-26, no los que llevan esa cifra en un RUC o un importe.
+        String prioridad = "";
+        if (params.containsKey("busqueda0")) {
+            prioridad = "CASE WHEN lower(COALESCE(codigo_anticipo, '')) LIKE :busqueda0 ESCAPE '\\' "
+                    + "OR sp_id::text LIKE :busqueda0 ESCAPE '\\' THEN 0 ELSE 1 END, ";
+        }
+
         String sql = """
                 SELECT sp_id, codigo_anticipo, fecha, solicitante, razon_social, ruc_beneficiario,
                        moneda, importe, referencia_bl, referencia_bk, tipo_operacion, concepto,
                        cliente, estado, status_aprob, factura_subida, n_factura, integral,
-                       observaciones, area_general, area, email_usuario, adjuntos_count
+                       observaciones, area_general, area, email_usuario, adjuntos_count, sede,
+                       -- Subconsulta y no JOIN: `expediente` tambien tiene `area_general` y el
+                       -- WHERE de arriba usa columnas sin cualificar, asi que un JOIN las
+                       -- volveria ambiguas. Va contra la clave primaria, es una busqueda directa.
+                       (SELECT e.estado FROM expediente e WHERE e.anticipo_sp_id = anticipo.sp_id)
+                           AS expediente_estado
                 FROM anticipo
-                """ + where + " ORDER BY " + columna + " " + direccion + ", sp_id DESC "
+                """ + where + " ORDER BY " + prioridad + columna + " " + direccion + ", sp_id DESC "
                 + " LIMIT :limite OFFSET :desplazamiento";
 
         var spec = jdbc.sql(sql);
@@ -171,7 +190,16 @@ public class HistorialService {
                             email,
                             rs.getInt("adjuntos_count"),
                             // Y solo mientras el anticipo siga vivo.
-                            puedeRendir && !"Anulado".equalsIgnoreCase(String.valueOf(estado)));
+                            //
+                            // Con una factura ya enviada normalmente no hay nada que rendir, pero
+                            // si un area devolvio el expediente para subsanar hay que poder
+                            // reemplazarla: devolver algo solo tiene sentido si se puede corregir.
+                            // Sin esta excepcion los estados OBSERVADO_* eran un callejon sin salida.
+                            puedeRendir
+                            && !"Anulado".equalsIgnoreCase(String.valueOf(estado))
+                            && (!facturaSubida || fueObservado(rs.getString("expediente_estado"))),
+                            rs.getString("expediente_estado"),
+                            rs.getString("sede"));
                 })
                 .list();
 
@@ -197,6 +225,7 @@ public class HistorialService {
         Map<String, List<String>> opciones = new LinkedHashMap<>();
         opciones.put("estados", distintos("estado", usuario, global && usuario.isAdmin()));
         opciones.put("tiposOperacion", distintos("tipo_operacion", usuario, global && usuario.isAdmin()));
+        opciones.put("sedes", distintos("sede", usuario, global && usuario.isAdmin()));
         opciones.put("areas", distintos("area", usuario, global && usuario.isAdmin()));
         opciones.put("solicitantes", distintos("solicitante", usuario, global && usuario.isAdmin()));
         return opciones;

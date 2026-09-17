@@ -117,7 +117,8 @@ public class FacturaService {
     // ---------------------------------------------------------------------------------
 
     @Transactional
-    public Analisis analizar(long anticipoId, List<MultipartFile> archivos, AuthenticatedUser usuario) {
+    public Analisis analizar(long anticipoId, List<MultipartFile> archivos, String comentario,
+                             AuthenticatedUser usuario) {
 
         Anticipo anticipo = cargarPropio(anticipoId, usuario);
         validarArchivos(archivos);
@@ -127,6 +128,7 @@ public class FacturaService {
         envio.setEmailUsuario(usuario.email());
         envio.setArchivos(archivos.size());
         envio.setImporteAnticipo(anticipo.getImporte());
+        envio.setComentario(comentarioValido(comentario));
         envio = envios.save(envio);
 
         BigDecimal total = BigDecimal.ZERO;
@@ -336,7 +338,7 @@ public class FacturaService {
 
             // 6. Abrir el expediente: a partir de aqui el anticipo circula por las bandejas.
             //    Tambien cubre la subsanacion, que es rendir de nuevo algo ya observado.
-            expedientes.alRendirFactura(anticipo.getSpId(), usuario);
+            expedientes.alRendirFactura(anticipo.getSpId(), usuario, envio.getComentario());
 
             // 7. Si el usuario ya no tiene pendientes, se levanta el bloqueo.
             bloqueos.levantarBloqueosAutomaticos(usuario.email());
@@ -513,35 +515,77 @@ public class FacturaService {
     }
 
     private String construirObservaciones(EnvioFactura envio, Anticipo anticipo, boolean confirmado) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("BL/BKs encontrados: ").append(textoOVacio(envio.getReferenciasExtraidas()));
-        sb.append("; El monto de la(s) factura(s) es: ")
-                .append(envio.getTotalExtraido() == null ? "0" : envio.getTotalExtraido().toPlainString());
+        // Una sola linea y lo mas corta posible: esta columna se lee en la lista de SharePoint,
+        // donde el texto se corta, y cada rendicion anade otra. El detalle completo de la
+        // lectura vive en envio_factura y en audit_log, que es donde hay que buscarlo.
+        List<String> partes = new ArrayList<>();
+
+        String refs = textoOVacio(envio.getReferenciasExtraidas());
+        if (!refs.isBlank()) {
+            partes.add("BL/BK " + refs);
+        }
+        partes.add("facturado " + (envio.getTotalExtraido() == null
+                ? "0" : envio.getTotalExtraido().toPlainString()));
 
         if (Boolean.FALSE.equals(envio.getMontoCoincide()) && envio.getDiferencia() != null) {
-            sb.append("; DIFERENCIA con el anticipo (")
-                    .append(anticipo.getMoneda()).append(' ')
-                    .append(anticipo.getImporte() == null ? "0" : anticipo.getImporte().toPlainString())
-                    .append("): ").append(envio.getDiferencia().toPlainString());
+            partes.add("dif. " + envio.getDiferencia().toPlainString()
+                       + " sobre " + anticipo.getMoneda() + " "
+                       + (anticipo.getImporte() == null ? "0" : anticipo.getImporte().toPlainString()));
         }
         if (Boolean.FALSE.equals(envio.getBlCoincide())) {
-            sb.append("; La referencia de embarque no coincide con el BL registrado (")
-                    .append(textoOVacio(anticipo.getReferenciaBl())).append(')');
+            partes.add("BL no coincide");
         }
         if (confirmado && envio.isRequirioConfirmacion()) {
-            sb.append("; Enviado con confirmación explícita del solicitante pese a las diferencias");
+            partes.add("confirmado con diferencias");
         }
 
-        String previo = anticipo.getObservaciones();
+        StringBuilder sb = new StringBuilder(String.join(" · ", partes));
+
         String nuevo = sb.toString();
-        return (previo == null || previo.isBlank()) ? nuevo : previo + "\n" + nuevo;
+
+        // Solo cuenta la ultima lectura. Cada vez que se corrige y se vuelve a rendir la factura
+        // se anadia otra linea, y un anticipo rendido cuatro veces acababa con cuatro lecturas
+        // casi identicas donde solo la ultima es verdad. Pero no se sobrescribe la columna
+        // entera: puede traer notas escritas a mano desde la Power App de aprobacion, y esas no
+        // son de PayControl. Se retiran solo las lineas que PayControl genero, en su formato
+        // actual y en el anterior, y se conserva todo lo demas.
+        String previo = anticipo.getObservaciones();
+        if (previo == null || previo.isBlank()) {
+            return nuevo;
+        }
+        List<String> ajenas = previo.lines()
+                .filter(l -> !l.isBlank() && !LECTURA_DE_PAYCONTROL.matcher(l.strip()).find())
+                .toList();
+        return ajenas.isEmpty() ? nuevo : String.join("\n", ajenas) + "\n" + nuevo;
     }
+
+    /**
+     * Reconoce una linea de lectura escrita por PayControl: la actual («BL/BK X · facturado N»
+     * o «facturado N · …») y la de antes del cambio de formato («BL/BKs encontrados: …»).
+     */
+    private static final java.util.regex.Pattern LECTURA_DE_PAYCONTROL = java.util.regex.Pattern.compile(
+            "^(BL/BKs encontrados: |(BL/BK .+ · )?facturado -?\\d)");
 
     private static List<String> partir(String valor, String separador) {
         if (valor == null || valor.isBlank()) {
             return List.of();
         }
         return List.of(valor.split(java.util.regex.Pattern.quote(separador)));
+    }
+
+    private static final int MAX_COMENTARIO = 1000;
+
+    /** Opcional: vacio cuenta como ausente, para no dejar eventos con un comentario en blanco. */
+    private static String comentarioValido(String comentario) {
+        if (comentario == null || comentario.isBlank()) {
+            return null;
+        }
+        String limpio = comentario.strip();
+        if (limpio.length() > MAX_COMENTARIO) {
+            throw new ReglaNegocioException("comentario",
+                    "El comentario admite hasta " + MAX_COMENTARIO + " caracteres");
+        }
+        return limpio;
     }
 
     private static String textoOVacio(String valor) {

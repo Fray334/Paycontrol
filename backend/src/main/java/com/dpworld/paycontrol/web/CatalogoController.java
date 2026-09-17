@@ -1,10 +1,19 @@
 package com.dpworld.paycontrol.web;
 
 import com.dpworld.paycontrol.repo.CatalogoRepository;
+import com.dpworld.paycontrol.security.AuthenticatedUser;
+import com.dpworld.paycontrol.service.AltaCatalogoService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,9 +32,39 @@ public class CatalogoController {
     private static final int LIMITE_MAXIMO = 100;
 
     private final CatalogoRepository catalogos;
+    private final AltaCatalogoService altas;
 
-    public CatalogoController(CatalogoRepository catalogos) {
+    public CatalogoController(CatalogoRepository catalogos, AltaCatalogoService altas) {
         this.catalogos = catalogos;
+        this.altas = altas;
+    }
+
+    public record NuevoBeneficiario(
+            @NotBlank(message = "La razón social es obligatoria") @Size(max = 255) String razonSocial,
+            @NotBlank(message = "El RUC es obligatorio")
+            @Pattern(regexp = "\\d{11}", message = "El RUC debe tener 11 dígitos") String ruc) {
+    }
+
+    public record NuevoCliente(
+            @NotBlank(message = "La razón social es obligatoria") @Size(max = 240) String razonSocial,
+            @NotBlank(message = "El RUC es obligatorio")
+            @Pattern(regexp = "\\d{11}", message = "El RUC debe tener 11 dígitos") String ruc) {
+    }
+
+    /**
+     * Registra un beneficiario en LISTA DE CUENTAS BANCARIAS. Abierto a cualquier usuario
+     * autenticado: la validacion de fondo la hacen Tesoreria y Contabilidad antes de pagar.
+     */
+    @PostMapping("/beneficiarios")
+    public AltaCatalogoService.Alta agregarBeneficiario(@Valid @RequestBody NuevoBeneficiario peticion,
+                                                        @AuthenticationPrincipal AuthenticatedUser usuario) {
+        return altas.agregarBeneficiario(peticion.razonSocial(), peticion.ruc(), usuario);
+    }
+
+    @PostMapping("/clientes")
+    public AltaCatalogoService.Alta agregarCliente(@Valid @RequestBody NuevoCliente peticion,
+                                                   @AuthenticationPrincipal AuthenticatedUser usuario) {
+        return altas.agregarCliente(peticion.razonSocial(), peticion.ruc(), usuario);
     }
 
     @GetMapping("/areas")
@@ -98,6 +137,7 @@ public class CatalogoController {
         return Map.of(
                 "monedas", List.of("US$", "S/"),
                 "tiposOperacion", List.of("Importación", "Exportación", "Marítimo", "Aéreo", "No aplica"),
-                "asumeLogistics", List.of("Si", "No"));
+                "asumeLogistics", List.of("Si", "No"),
+                "sedes", com.dpworld.paycontrol.service.Sedes.OPCIONES);
     }
 }

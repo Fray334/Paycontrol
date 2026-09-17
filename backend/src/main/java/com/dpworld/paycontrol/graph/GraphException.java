@@ -30,4 +30,21 @@ public class GraphException extends RuntimeException {
     public boolean esReintentable() {
         return statusCode == 429 || statusCode == 503 || statusCode == 504 || statusCode == 0;
     }
+
+    /**
+     * El elemento ya no esta en la lista.
+     *
+     * <p>No basta con mirar el codigo: la REST clasica de SharePoint responde <b>400</b> con una
+     * {@code System.ArgumentException} —no 404— cuando alguien borro el elemento. Se comprueba
+     * tambien el HRESULT {@code -2147024809}, que es estable, porque el texto viene en el idioma
+     * del inquilino y dejar la deteccion colgando de una frase en ingles seria fragil.
+     */
+    public boolean esElementoInexistente() {
+        if (statusCode == 404) {
+            return true;
+        }
+        String mensaje = getMessage() == null ? "" : getMessage();
+        return statusCode == 400
+               && (mensaje.contains("-2147024809") || mensaje.contains("does not exist"));
+    }
 }
