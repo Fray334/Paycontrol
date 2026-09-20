@@ -146,13 +146,15 @@ public record PaycontrolProperties(
     public record Gemini(
             @DefaultValue("true") boolean enabled,
             String apiKey,
-            @DefaultValue("gemini-2.5-flash") String model,
+            @DefaultValue("gemini-3.5-flash-lite") String model,
             @DefaultValue("https://generativelanguage.googleapis.com/v1beta") String baseUrl,
             /** Tolerancia relativa admitida entre el importe del anticipo y el total facturado. */
             @DefaultValue("0.01") java.math.BigDecimal toleranciaRelativa,
             /** Tolerancia absoluta admitida, en la moneda del anticipo. */
             @DefaultValue("1.00") java.math.BigDecimal toleranciaAbsoluta,
             @DefaultValue("10") int maxArchivosPorEnvio,
+            /** Facturas en PDF admitidas por envio una vez abiertos los comprimidos. */
+            @DefaultValue("40") int maxDocumentosPorEnvio,
             @DefaultValue("15728640") long maxBytesPorArchivo) {
     }
 

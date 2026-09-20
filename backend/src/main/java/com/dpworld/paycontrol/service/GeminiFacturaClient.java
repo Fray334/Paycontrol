@@ -50,10 +50,15 @@ public class GeminiFacturaClient {
               Factura, Factura Electronica, N de factura, or similar.
             - "total": the final payable invoice total only. Do not use subtotal, taxable amount or
               line amounts. Prefer Total, Monto Total, Invoice Total, Amount Due.
-            - "shipping_reference": the shipment reference, searching for BL, B/L, HBL, House BL,
-              Booking, Booking number, Bill of Lading or Bill No.
+            - "shipping_reference": the shipment/customs document, searching for BL, B/L, MBL,
+              Master BL, HBL, House BL, BK, Booking, Booking number, Bill of Lading, Bill No,
+              Conocimiento de embarque, Referencia, Ref. embarque or Documento.
             - Search shipping_reference carefully in all parts of the invoice, especially
-              observations, notes, descriptions and footer sections.
+              observations, notes, descriptions, line item text and footer sections.
+            - Return the document code exactly as printed, with no label and no extra words.
+            - Never use a container number, a RUC/tax id, a booking date or the invoice number
+              itself as shipping_reference. If an invoice cites several documents, return the one
+              the charges belong to.
             - Preserve the correct relationship between invoice_number, total and shipping_reference
               for each invoice. Never mix values from different invoices.
             - Ignore non-invoice pages or sections.

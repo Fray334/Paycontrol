@@ -56,11 +56,15 @@ public class FacturaService {
     private static final String AREA_FFWW = "FFWW";
     private static final int MAX_LONGITUD_NFACTURA = 255;
 
+    /** Tope del multiplo admitido: por encima, cualquier total acabaria cuadrando con algo. */
+    private static final int MAX_VECES_IMPORTE = 50;
+
     private final AnticipoRepository anticipos;
     private final EnvioFacturaRepository envios;
     private final FacturaExtraidaRepository extraidas;
     private final FacturaStagingRepository staging;
     private final GeminiFacturaClient gemini;
+    private final ExpansorDeFacturas expansor;
     private final SharePointRestClient sharePointRest;
     private final SharePointListClient listClient;
     private final BloqueoService bloqueos;
@@ -75,6 +79,7 @@ public class FacturaService {
                           FacturaExtraidaRepository extraidas,
                           FacturaStagingRepository staging,
                           GeminiFacturaClient gemini,
+                          ExpansorDeFacturas expansor,
                           SharePointRestClient sharePointRest,
                           SharePointListClient listClient,
                           BloqueoService bloqueos,
@@ -91,6 +96,7 @@ public class FacturaService {
         this.extraidas = extraidas;
         this.staging = staging;
         this.gemini = gemini;
+        this.expansor = expansor;
         this.sharePointRest = sharePointRest;
         this.listClient = listClient;
         this.bloqueos = bloqueos;
@@ -105,10 +111,23 @@ public class FacturaService {
     public record Discrepancia(String tipo, String mensaje) {
     }
 
+    /** Una factura leida, tal como se muestra antes de rendir. */
+    public record FacturaDetalle(String archivo, String contenedor, String numero, BigDecimal total,
+                                 String referencia, boolean referenciaCoincide) {
+    }
+
+    /**
+     * @param veces               cuantas veces cabe el importe del anticipo en el total facturado
+     *                            (1 = coincide exacto, 2 o mas = multiplo, 0 = no cuadra)
+     * @param referenciasAnticipo documentos que el anticipo declara en REFERENCIA y REFERENCIA-BK
+     * @param avisos              incidencias no bloqueantes (por ejemplo, lo omitido de un comprimido)
+     */
     public record Analisis(long envioId, String estado, int archivos,
                            BigDecimal importeAnticipo, BigDecimal totalFacturado, BigDecimal diferencia,
-                           boolean montoCoincide, boolean blCoincide,
+                           boolean montoCoincide, boolean blCoincide, int veces,
                            List<String> numerosFactura, List<String> referencias,
+                           List<String> referenciasAnticipo, List<FacturaDetalle> facturas,
+                           List<String> avisos,
                            List<Discrepancia> discrepancias, String mensaje, boolean requiereConfirmacion) {
     }
 
@@ -123,10 +142,16 @@ public class FacturaService {
         Anticipo anticipo = cargarPropio(anticipoId, usuario);
         validarArchivos(archivos);
 
+        // Lo que sube el usuario puede ser PDF, comprimidos, o ambos: aqui queda todo en PDF.
+        ExpansorDeFacturas.Expansion expansion = expansor.expandir(archivos,
+                props.gemini().maxBytesPorArchivo(), props.gemini().maxDocumentosPorEnvio());
+        List<ExpansorDeFacturas.Documento> documentos = expansion.documentos();
+        List<String> avisos = new ArrayList<>(expansion.avisos());
+
         EnvioFactura envio = new EnvioFactura();
         envio.setAnticipoSpId(anticipoId);
         envio.setEmailUsuario(usuario.email());
-        envio.setArchivos(archivos.size());
+        envio.setArchivos(documentos.size());
         envio.setImporteAnticipo(anticipo.getImporte());
         envio.setComentario(comentarioValido(comentario));
         envio = envios.save(envio);
@@ -137,14 +162,17 @@ public class FacturaService {
         boolean huboLecturaFallida = false;
         String motivoLectura = null;
 
-        for (MultipartFile archivo : archivos) {
-            byte[] contenido = leer(archivo);
-            String nombre = SharePointRestClient.sanearNombre(archivo.getOriginalFilename());
+        List<FacturaDetalle> detalles = new ArrayList<>();
+        java.util.Set<String> documentosAnticipo = documentosDe(anticipo);
 
-            staging.guardar(envio.getId(), nombre, archivo.getContentType(), contenido);
+        for (ExpansorDeFacturas.Documento documento : documentos) {
+            byte[] contenido = documento.contenido();
+            String nombre = SharePointRestClient.sanearNombre(documento.nombre());
+
+            staging.guardar(envio.getId(), nombre, documento.contentType(), contenido);
 
             GeminiFacturaClient.Resultado lectura =
-                    gemini.extraer(nombre, contenido, archivo.getContentType());
+                    gemini.extraer(nombre, contenido, documento.contentType());
 
             if (!lectura.exito() || lectura.facturas().isEmpty()) {
                 huboLecturaFallida = true;
@@ -176,6 +204,8 @@ public class FacturaService {
                 if (f.shippingReference() != null) {
                     referencias.add(f.shippingReference());
                 }
+                detalles.add(new FacturaDetalle(nombre, documento.contenedor(), f.numeroFactura(), f.total(),
+                        f.shippingReference(), coincideConAlguno(f.shippingReference(), documentosAnticipo)));
             }
         }
 
@@ -184,8 +214,9 @@ public class FacturaService {
         // Conciliacion
         BigDecimal importe = anticipo.getImporte() == null ? BigDecimal.ZERO : anticipo.getImporte();
         BigDecimal diferencia = total.subtract(importe).setScale(2, RoundingMode.HALF_UP);
-        boolean montoCoincide = dentroDeTolerancia(total, importe);
-        boolean blCoincide = referenciaCoincide(referencias, anticipo);
+        int veces = vecesElImporte(total, importe);
+        boolean montoCoincide = veces >= 1;
+        boolean blCoincide = detalles.stream().anyMatch(FacturaDetalle::referenciaCoincide);
 
         List<Discrepancia> discrepancias = new ArrayList<>();
         if (huboLecturaFallida) {
@@ -199,16 +230,19 @@ public class FacturaService {
                     "No se detectó ningún monto en los documentos adjuntos."));
         } else if (!montoCoincide) {
             discrepancias.add(new Discrepancia("MONTO", String.format(Locale.ROOT,
-                    "El total facturado (%s %s) no coincide con el anticipo (%s %s). Diferencia: %s %s.",
+                    "El total facturado (%s %s) no coincide con el importe del anticipo (%s %s) "
+                    + "ni es un múltiplo suyo. Diferencia: %s %s.",
                     anticipo.getMoneda(), total.toPlainString(),
                     anticipo.getMoneda(), importe.toPlainString(),
                     anticipo.getMoneda(), diferencia.toPlainString())));
         }
         if (!blCoincide) {
             discrepancias.add(new Discrepancia("BL", referencias.isEmpty()
-                    ? "No se detectó ninguna referencia de embarque (BL/Booking) en las facturas."
-                    : "La referencia de las facturas (" + String.join(", ", referencias)
-                      + ") no coincide con la del anticipo (" + textoOVacio(anticipo.getReferenciaBl()) + ")."));
+                    ? "No se detectó ningún documento (BL/BK/HBL) en las facturas."
+                    : "Los documentos de las facturas (" + String.join(", ", referencias)
+                      + ") no figuran entre los del anticipo ("
+                      + (documentosAnticipo.isEmpty() ? "el anticipo no declara ninguno"
+                                                      : String.join(", ", documentosAnticipo)) + ")."));
         }
 
         envio.setTotalExtraido(total);
@@ -235,10 +269,11 @@ public class FacturaService {
             return completar(envio.getId(), usuario, false);
         }
 
-        return new Analisis(envio.getId(), envio.getEstado(), archivos.size(), importe, total, diferencia,
-                montoCoincide, blCoincide, new ArrayList<>(numeros), new ArrayList<>(referencias),
+        return new Analisis(envio.getId(), envio.getEstado(), documentos.size(), importe, total, diferencia,
+                montoCoincide, blCoincide, veces, new ArrayList<>(numeros), new ArrayList<>(referencias),
+                new ArrayList<>(documentosAnticipo), detalles, avisos,
                 discrepancias,
-                "Se detectaron diferencias. Revise el detalle y confirme si desea enviar las facturas de todos modos.",
+                "Se detectaron diferencias. Revise el detalle y confirme si desea rendir de todos modos.",
                 true);
     }
 
@@ -353,8 +388,10 @@ public class FacturaService {
                     envio.getImporteAnticipo(), envio.getTotalExtraido(), envio.getDiferencia(),
                     Boolean.TRUE.equals(envio.getMontoCoincide()),
                     Boolean.TRUE.equals(envio.getBlCoincide()),
+                    Boolean.TRUE.equals(envio.getMontoCoincide()) ? 1 : 0,
                     partir(envio.getNumerosFactura(), "/"),
                     partir(envio.getReferenciasExtraidas(), " - "),
+                    List.of(), detallesDe(envioId), List.of(),
                     List.of(),
                     "Las facturas se enviaron correctamente. El anticipo quedó como '" + estado + "'.",
                     false);
@@ -425,14 +462,15 @@ public class FacturaService {
                         + "' supera el tamaño máximo permitido");
             }
             // No basta con la extension ni con el content type declarado: ambos los controla
-            // el cliente. Se comprueba la firma real del fichero.
-            byte[] cabecera = new byte[5];
+            // el cliente. Se comprueba la firma real del fichero, que ha de ser PDF o un
+            // comprimido con PDF dentro (lo que abre despues el expansor).
+            byte[] cabecera = new byte[8];
             try (var in = archivo.getInputStream()) {
                 int leidos = in.read(cabecera);
-                if (leidos < 5 || cabecera[0] != '%' || cabecera[1] != 'P'
-                        || cabecera[2] != 'D' || cabecera[3] != 'F') {
+                byte[] firma = java.util.Arrays.copyOf(cabecera, Math.max(leidos, 0));
+                if (!ExpansorDeFacturas.esPdf(firma) && !ExpansorDeFacturas.esZip(firma)) {
                     throw new ReglaNegocioException("El archivo '" + archivo.getOriginalFilename()
-                            + "' no es un PDF válido");
+                            + "' no es un PDF ni un comprimido (.zip) de facturas en PDF");
                 }
             } catch (java.io.IOException e) {
                 throw new ReglaNegocioException("No se pudo leer el archivo '"
@@ -454,16 +492,95 @@ public class FacturaService {
      * del relativo. El absoluto cubre los redondeos de centimos en importes pequenos; el
      * relativo evita que un anticipo grande pase por alto una diferencia significativa.
      */
-    private boolean dentroDeTolerancia(BigDecimal total, BigDecimal importe) {
-        if (total == null || importe == null || importe.signum() == 0) {
+    /**
+     * Cuantas veces cabe el importe del anticipo en el total facturado.
+     *
+     * <p>Lo corriente es rendir con varias facturas que suman justo el anticipo, pero tambien es
+     * habitual que el mismo anticipo cubra varias operaciones iguales y lo facturado sea un
+     * multiplo exacto del importe. Cualquiera de los dos casos cuadra; el resto, no.
+     *
+     * @return 1 si coincide con el importe, 2 o mas si es ese multiplo, 0 si no cuadra
+     */
+    private int vecesElImporte(BigDecimal total, BigDecimal importe) {
+        if (total == null || importe == null || importe.signum() <= 0 || total.signum() <= 0) {
+            return 0;
+        }
+        int veces = total.divide(importe, 0, RoundingMode.HALF_UP).intValue();
+        if (veces < 1 || veces > MAX_VECES_IMPORTE) {
+            return 0;
+        }
+        return dentroDeTolerancia(total, importe.multiply(BigDecimal.valueOf(veces)), veces) ? veces : 0;
+    }
+
+    /** La tolerancia absoluta se multiplica por las veces: cada factura redondea a su modo. */
+    private boolean dentroDeTolerancia(BigDecimal total, BigDecimal esperado, int veces) {
+        if (total == null || esperado == null || esperado.signum() == 0) {
             return false;
         }
-        BigDecimal diferencia = total.subtract(importe).abs();
-        if (diferencia.compareTo(props.gemini().toleranciaAbsoluta()) <= 0) {
+        BigDecimal diferencia = total.subtract(esperado).abs();
+        if (diferencia.compareTo(props.gemini().toleranciaAbsoluta().multiply(BigDecimal.valueOf(veces))) <= 0) {
             return true;
         }
-        BigDecimal relativa = diferencia.divide(importe.abs(), 6, RoundingMode.HALF_UP);
+        BigDecimal relativa = diferencia.divide(esperado.abs(), 6, RoundingMode.HALF_UP);
         return relativa.compareTo(props.gemini().toleranciaRelativa()) <= 0;
+    }
+
+    /**
+     * Documentos que declara el anticipo, sacados de REFERENCIA y REFERENCIA-BK con el mismo
+     * analizador que usa el formulario: ambos campos pueden traer varios documentos juntos,
+     * separados de maneras distintas segun quien los escribiera.
+     */
+    private static java.util.Set<String> documentosDe(Anticipo anticipo) {
+        LinkedHashSet<String> documentos = new LinkedHashSet<>();
+        for (ReferenciasDocumento.Segmento segmento
+                : ReferenciasDocumento.analizar(anticipo.getReferenciaBl(), anticipo.getReferenciaBk())) {
+            for (ReferenciasDocumento.Documento d : segmento.documentos()) {
+                documentos.add(d.referencia());
+            }
+            if (segmento.documentos().isEmpty() && segmento.respaldo() != null) {
+                documentos.add(segmento.respaldo().referencia());
+            }
+        }
+        return documentos;
+    }
+
+    /**
+     * Si el documento leido en una factura es uno de los del anticipo.
+     *
+     * <p>Se compara sin signos ni espacios y admitiendo que uno contenga al otro, porque el mismo
+     * embarque aparece como MEDUXX123456, MEDU-XX123456 o solo XX123456 segun quien lo escriba.
+     * Por debajo de cinco caracteres no se admite la coincidencia parcial: a esa longitud empareja
+     * cualquier cosa.
+     */
+    private static boolean coincideConAlguno(String referencia, java.util.Set<String> documentosAnticipo) {
+        String r = normalizar(referencia);
+        if (r.isEmpty() || documentosAnticipo.isEmpty()) {
+            return false;
+        }
+        for (String documento : documentosAnticipo) {
+            String d = normalizar(documento);
+            if (d.isEmpty()) {
+                continue;
+            }
+            if (d.equals(r)) {
+                return true;
+            }
+            int minimo = Math.min(d.length(), r.length());
+            if (minimo >= 5 && (d.contains(r) || r.contains(d))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Lo leido en un envio, para mostrarlo tambien cuando ya se completo. */
+    private List<FacturaDetalle> detallesDe(long envioId) {
+        List<FacturaDetalle> detalles = new ArrayList<>();
+        for (FacturaExtraida f : extraidas.findByEnvioId(envioId)) {
+            detalles.add(new FacturaDetalle(f.getArchivoNombre(), null, f.getNumeroFactura(), f.getTotal(),
+                    f.getShippingReference(), false));
+        }
+        return detalles;
     }
 
     /**
@@ -471,29 +588,6 @@ public class FacturaService {
      * alfanumerico en mayusculas porque las facturas escriben el mismo BL con guiones,
      * espacios o barras segun el emisor.
      */
-    private boolean referenciaCoincide(java.util.Set<String> referencias, Anticipo anticipo) {
-        if (referencias.isEmpty()) {
-            return false;
-        }
-        String bl = normalizar(anticipo.getReferenciaBl());
-        String bk = normalizar(anticipo.getReferenciaBk());
-        if (bl.isEmpty() && bk.isEmpty()) {
-            return false;
-        }
-        for (String referencia : referencias) {
-            String r = normalizar(referencia);
-            if (r.isEmpty()) {
-                continue;
-            }
-            // El BL del anticipo puede concatenar varios separados por ' - '.
-            if ((!bl.isEmpty() && (bl.contains(r) || r.contains(bl)))
-                    || (!bk.isEmpty() && (bk.contains(r) || r.contains(bk)))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private static String normalizar(String valor) {
         return valor == null ? "" : valor.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
     }

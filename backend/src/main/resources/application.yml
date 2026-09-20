@@ -163,10 +163,11 @@ paycontrol:
   gemini:
     enabled: ${GEMINI_ENABLED:true}
     api-key: ${GEMINI_API_KEY:}
-    model: ${GEMINI_MODEL:gemini-2.5-flash}
+    model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
     tolerancia-relativa: ${FACTURA_TOLERANCIA_RELATIVA:0.01}
     tolerancia-absoluta: ${FACTURA_TOLERANCIA_ABSOLUTA:1.00}
     max-archivos-por-envio: 10
+    max-documentos-por-envio: 40
     max-bytes-por-archivo: 15728640
 
   # -----------------------------------------------------------------------------------

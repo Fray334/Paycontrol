@@ -69,6 +69,17 @@ public class MigracionHistoricoService {
 
     private static final Duration VIGENCIA_PREPARACION = Duration.ofMinutes(1);
 
+    /**
+     * Cuando se cae la conexion con Microsoft, el lote se para en vez de seguir quemando la cola.
+     *
+     * <p>El 20/09 una caida de red a las 16:47 dejo 2 322 anticipos «con error» en cuatro horas:
+     * cada uno fallaba al instante en la primera lectura. Ahora cada anticipo se reintenta tras una
+     * espera y, si fallan varios seguidos por lo mismo, el lote se detiene y el resto queda
+     * pendiente para el siguiente intento.
+     */
+    private static final int FALLOS_SEGUIDOS_MAX = 10;
+    private static final List<Duration> ESPERAS_REINTENTO = List.of(Duration.ofSeconds(30), Duration.ofSeconds(120));
+
     private final SharePointListClient listas;
     private final SharePointRestClient rest;
     private final PreparacionHistorico preparacion;
@@ -472,7 +483,11 @@ public class MigracionHistoricoService {
                            JsonNode autor) {
     }
 
-    private record Resultado(String resultado, int versionesCopiadas, int adjuntosCopiados) {
+    private record Resultado(String resultado, int versionesCopiadas, int adjuntosCopiados, boolean transitorio) {
+
+        Resultado(String resultado, int versionesCopiadas, int adjuntosCopiados) {
+            this(resultado, versionesCopiadas, adjuntosCopiados, false);
+        }
     }
 
     private record Control(String estado, Long historicoId) {
@@ -503,8 +518,16 @@ public class MigracionHistoricoService {
     }
 
     public Progreso reintentarFallidos(String actor) {
-        List<Long> seleccion = jdbc.sql("SELECT origen_sp_id FROM migracion_item WHERE estado <> 'COMPLETO' "
-                        + "ORDER BY origen_sp_id")
+        List<Long> seleccion = jdbc.sql("""
+                        SELECT origen_sp_id FROM migracion_item WHERE estado NOT IN ('COMPLETO', 'OMITIDO')
+                        UNION
+                        SELECT e.origen_sp_id FROM migracion_evento e
+                        WHERE e.resultado = 'ERROR'
+                          AND NOT EXISTS (SELECT 1 FROM migracion_item m
+                                          WHERE m.origen_sp_id = e.origen_sp_id
+                                            AND m.estado IN ('COMPLETO', 'OMITIDO'))
+                        ORDER BY 1
+                        """)
                 .query(Long.class).list();
         if (seleccion.isEmpty()) {
             throw new ReglaNegocioException("No hay anticipos fallidos que reintentar");
@@ -529,7 +552,7 @@ public class MigracionHistoricoService {
                           AND NOT EXISTS (SELECT 1 FROM migracion_item m
                                           WHERE m.origen_sp_id = e.origen_sp_id AND m.estado = 'COMPLETO')
                         UNION
-                        SELECT m.origen_sp_id FROM migracion_item m WHERE m.estado <> 'COMPLETO'
+                        SELECT m.origen_sp_id FROM migracion_item m WHERE m.estado NOT IN ('COMPLETO', 'OMITIDO')
                         ORDER BY 1
                         """)
                 .param("sim", simulacion)
@@ -643,12 +666,37 @@ public class MigracionHistoricoService {
             Contexto ctx = preparar(lote);
             total.set(ids.size());
             fase = "MIGRANDO";
+            int seguidos = 0;
             for (long id : ids) {
                 if (cancelar.get()) {
                     estadoFinal = "DETENIDO";
                     break;
                 }
                 Resultado r = migrarUno(ctx, id);
+                for (int intento = 0; r.transitorio() && intento < ESPERAS_REINTENTO.size() && !cancelar.get(); intento++) {
+                    Duration espera = ESPERAS_REINTENTO.get(intento);
+                    log.info("Anticipo {}: fallo de conexion, se reintenta en {} s", id, espera.toSeconds());
+                    fase = "ESPERANDO_CONEXION";
+                    if (!dormir(espera)) {
+                        break;
+                    }
+                    fase = "MIGRANDO";
+                    r = migrarUno(ctx, id);
+                }
+                if (r.transitorio()) {
+                    seguidos++;
+                    if (seguidos >= FALLOS_SEGUIDOS_MAX) {
+                        estadoFinal = "DETENIDO";
+                        mensaje = "Se detuvo tras " + seguidos + " anticipos seguidos sin poder hablar con Microsoft; "
+                                + "el resto queda pendiente. Revise la conexión y vuelva a lanzarlo.";
+                        log.warn("Lote de migracion {} detenido: {}", lote, mensaje);
+                        resultados.merge(r.resultado(), 1, Integer::sum);
+                        procesados.incrementAndGet();
+                        break;
+                    }
+                } else {
+                    seguidos = 0;
+                }
                 resultados.merge(r.resultado(), 1, Integer::sum);
                 versionesCopiadas += r.versionesCopiadas();
                 adjuntosCopiados += r.adjuntosCopiados();
@@ -716,10 +764,15 @@ public class MigracionHistoricoService {
         int adjOrigen = 0;
         int adjCopiados = 0;
         try {
+            // Antes de hablar con Microsoft: si la red se cae en la primera lectura, el anticipo
+            // tiene que quedar registrado igual, o «Reintentar fallidos» no lo vera nunca
+            // (lote 5 del 20/09: 2 322 fallos sin rastro por este motivo).
+            iniciarControl(id, ctx.lote(), null);
             JsonNode f = llamada(() -> listas.obtenerElemento(ctx.origen(), id)).path("fields");
             detalle.put("codigo", f.path("C_x00f3_digoAnticipo").asText(null));
             if (!ESTADO_RENDIDO.equalsIgnoreCase(f.path("Estado").asText(""))) {
                 avisos.add("Su estado ya no es «Rendido a contabilidad» sino «" + f.path("Estado").asText("") + "»");
+                guardarControl(id, "OMITIDO", null, null, null, null, null, problemas, avisos, null, null, false);
                 return registrar(ctx, id, "OMITIDO", detalle, problemas, avisos, inicio, 0, 0);
             }
             Control control = leerControl(id);
@@ -728,7 +781,7 @@ public class MigracionHistoricoService {
                 avisos.add("Ya estaba migrado: no se copia dos veces");
                 return registrar(ctx, id, "YA_MIGRADO", detalle, problemas, avisos, inicio, 0, 0);
             }
-            iniciarControl(id, ctx.lote(), f.path("C_x00f3_digoAnticipo").asText(null));
+            anotarCodigo(id, f.path("C_x00f3_digoAnticipo").asText(null));
             destino = control == null ? null : control.historicoId();
             if (destino == null) {
                 List<Long> existentes = llamada(() -> listas.buscarPorNumero(ctx.historico(), "ID_Origen", id));
@@ -852,7 +905,10 @@ public class MigracionHistoricoService {
             if (destino != null) {
                 detalle.put("historicoId", destino);
             }
-            return registrar(ctx, id, "ERROR", detalle, problemas, avisos, inicio, 0, adjCopiados);
+            boolean transitorio = esFalloDeConexion(e);
+            detalle.put("transitorio", transitorio);
+            registrar(ctx, id, "ERROR", detalle, problemas, avisos, inicio, 0, adjCopiados);
+            return new Resultado("ERROR", 0, adjCopiados, transitorio);
         }
     }
 
@@ -1134,6 +1190,35 @@ public class MigracionHistoricoService {
                 .update();
     }
 
+    /** Solo el codigo: no cuenta como intento nuevo. */
+    private void anotarCodigo(long id, String codigo) {
+        if (codigo == null || codigo.isBlank()) {
+            return;
+        }
+        jdbc.sql("UPDATE migracion_item SET codigo_anticipo = :codigo, actualizado_en = NOW() WHERE origen_sp_id = :id")
+                .param("codigo", codigo)
+                .param("id", id)
+                .update();
+    }
+
+    /**
+     * Si el fallo es de red o de renovacion de credenciales, no es culpa del anticipo: reintentarlo
+     * mas tarde tiene sentido y el lote no deberia darlo por perdido.
+     */
+    private static boolean esFalloDeConexion(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String m = t.getMessage();
+            if (m != null && (m.contains("Fallo de red hablando con Microsoft")
+                    || m.contains("Fallo la renovacion del token"))) {
+                return true;
+            }
+            if (t instanceof java.io.IOException || t instanceof java.net.UnknownHostException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void guardarControl(long id, String estado, Long historicoId, Integer versionesOrigen,
                                 Integer versionesCopiadas, Integer adjuntosOrigen, Integer adjuntosCopiados,
                                 List<String> problemas, List<String> avisos, String error, String origenModificado,
@@ -1268,6 +1353,23 @@ public class MigracionHistoricoService {
                 .param("resultado", resultado)
                 .param("detalle", escribirJson(detalle))
                 .update();
+    }
+
+    /** Espera salvo que pidan detener; devuelve false si hay que dejarlo. */
+    private boolean dormir(Duration espera) {
+        long fin = System.nanoTime() + espera.toNanos();
+        while (System.nanoTime() < fin) {
+            if (cancelar.get()) {
+                return false;
+            }
+            try {
+                Thread.sleep(1000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return true;
     }
 
     private void guardarContadores(long lote, Map<String, Object> contadores) {

@@ -41,8 +41,9 @@ export function RendirFactura({
     for (const f of Array.from(nuevos)) {
       // Se comprueba aquí por comodidad; el backend vuelve a validar la firma real del
       // fichero, porque la extensión y el tipo declarado los controla el navegador.
-      if (!f.name.toLowerCase().endsWith('.pdf')) {
-        setError(`"${f.name}" no es un PDF. Solo se aceptan facturas en PDF.`);
+      const nombre = f.name.toLowerCase();
+      if (!nombre.endsWith('.pdf') && !nombre.endsWith('.zip')) {
+        setError(`"${f.name}" no es un PDF ni un .zip de facturas en PDF.`);
         continue;
       }
       if (f.size > MAX_BYTES) {
@@ -151,7 +152,7 @@ export function RendirFactura({
             }}
           >
             <p>
-              Arrastre aquí las facturas en PDF o{' '}
+              Arrastre aquí las facturas (PDF o .zip) o{' '}
               <button
                 type="button"
                 className="boton boton-texto"
@@ -161,13 +162,15 @@ export function RendirFactura({
               </button>
             </p>
             <p className="texto-ayuda">
-              Hasta {MAX_ARCHIVOS} archivos, 15 MB cada uno. Se leerán los importes y las
-              referencias para compararlos con el anticipo.
+              Hasta {MAX_ARCHIVOS} archivos de 15 MB. Puede subir un PDF por factura, un PDF con
+              varias facturas dentro o un .zip con todas: se abren y se leen igual. De cada factura
+              se extraen el importe, el número y el documento (BL/BK/HBL) para compararlos con el
+              anticipo.
             </p>
             <input
               ref={entradaRef}
               type="file"
-              accept="application/pdf,.pdf"
+              accept="application/pdf,.pdf,application/zip,.zip"
               multiple
               hidden
               onChange={(e) => {
@@ -288,10 +291,64 @@ function ResumenAnalisis({
           valor={analisis.numerosFactura.length > 0 ? analisis.numerosFactura.join(', ') : null}
         />
         <Dato
-          etiqueta="Referencias leídas"
-          valor={analisis.referencias.length > 0 ? analisis.referencias.join(', ') : null}
+          etiqueta="Documentos del anticipo"
+          valor={
+            analisis.referenciasAnticipo.length > 0 ? analisis.referenciasAnticipo.join(', ') : null
+          }
         />
       </dl>
+
+      {analisis.veces > 1 && (
+        <p className="texto-ayuda">
+          El total facturado equivale a <strong>{analisis.veces} veces</strong> el importe del
+          anticipo, que es un múltiplo exacto y se da por bueno.
+        </p>
+      )}
+
+      {analisis.facturas.length > 0 && (
+        <div className="contenedor-tabla">
+          <table className="tabla-historial">
+            <thead>
+              <tr>
+                <th scope="col">Archivo</th>
+                <th scope="col">Nº de factura</th>
+                <th scope="col">Importe</th>
+                <th scope="col">Documento</th>
+              </tr>
+            </thead>
+            <tbody>
+              {analisis.facturas.map((f, i) => (
+                <tr key={`${f.archivo}-${f.numero ?? i}`}>
+                  <td>
+                    {f.archivo}
+                    {f.contenedor && <div className="texto-ayuda">de {f.contenedor}</div>}
+                  </td>
+                  <td>{f.numero ?? '—'}</td>
+                  <td>{importe(simbolo, f.total) ?? '—'}</td>
+                  <td>
+                    {f.referencia ?? '—'}{' '}
+                    {f.referencia && (
+                      <span className={`chip ${f.referenciaCoincide ? 'chip-ok' : 'chip-pendiente'}`}>
+                        {f.referenciaCoincide ? 'coincide' : 'no figura en el anticipo'}
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {analisis.avisos.length > 0 && (
+        <ul className="lista-discrepancias">
+          {analisis.avisos.map((a, i) => (
+            <li key={`aviso-${i}`}>
+              <span className="chip">Archivos</span> {a}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {analisis.discrepancias.length > 0 && (
         <>

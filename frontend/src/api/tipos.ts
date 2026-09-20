@@ -491,6 +491,17 @@ export interface Discrepancia {
   mensaje: string;
 }
 
+/** Una factura leída por el modelo, tal como se muestra antes de rendir. */
+export interface FacturaLeida {
+  archivo: string;
+  /** Comprimido del que salió el PDF, si vino dentro de uno. */
+  contenedor: string | null;
+  numero: string | null;
+  total: number | null;
+  referencia: string | null;
+  referenciaCoincide: boolean;
+}
+
 export interface AnalisisFactura {
   envioId: number;
   estado: string;
@@ -500,8 +511,14 @@ export interface AnalisisFactura {
   diferencia: number | null;
   montoCoincide: boolean;
   blCoincide: boolean;
+  /** 1 = el total es el importe del anticipo; 2 o más = ese múltiplo; 0 = no cuadra. */
+  veces: number;
   numerosFactura: string[];
   referencias: string[];
+  /** Documentos que el anticipo declara en REFERENCIA y REFERENCIA-BK. */
+  referenciasAnticipo: string[];
+  facturas: FacturaLeida[];
+  avisos: string[];
   discrepancias: Discrepancia[];
   mensaje: string;
   requiereConfirmacion: boolean;

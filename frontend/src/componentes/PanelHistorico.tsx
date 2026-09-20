@@ -165,7 +165,9 @@ export function PanelHistorico() {
                   ? 'Leyendo las listas…'
                   : progreso.fase === 'PREPARANDO'
                     ? 'Preparando la lista histórica…'
-                    : `${progreso.fase === 'MIGRANDO' ? 'Migrando' : 'Revisando'} ${progreso.procesados.toLocaleString('es-PE')} de ${progreso.total.toLocaleString('es-PE')}`}
+                    : progreso.fase === 'ESPERANDO_CONEXION'
+                      ? `Sin conexión con Microsoft: esperando para reintentar (${progreso.procesados.toLocaleString('es-PE')} de ${progreso.total.toLocaleString('es-PE')})`
+                      : `${progreso.fase === 'MIGRANDO' ? 'Migrando' : 'Revisando'} ${progreso.procesados.toLocaleString('es-PE')} de ${progreso.total.toLocaleString('es-PE')}`}
               </strong>
               {progreso.inicio ? ` · desde ${hora(progreso.inicio)}` : ''}
             </p>
