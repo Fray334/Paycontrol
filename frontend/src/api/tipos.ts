@@ -397,6 +397,95 @@ export interface AltaCatalogo {
   filaNueva: boolean;
 }
 
+/** Migración de anticipos rendidos a Historico_Anticipos. Los nulos llegan ausentes. */
+export interface ContadoresMigracion {
+  revisados?: number;
+  pendientes?: number;
+  listos?: number;
+  conProblemas?: number;
+  yaMigrados?: number;
+  versionesTotal?: number;
+  versionesMax?: number;
+  anticipoVersionesMax?: number;
+  adjuntosTotal?: number;
+  expedientesAbiertos?: number;
+  msPorLectura?: number;
+  horasEstimadas?: number;
+  /** Lotes que escriben (piloto, copia): conteo por resultado y tiempos medidos. */
+  MIGRADO?: number;
+  MIGRADO_CON_INCIDENCIAS?: number;
+  ERROR?: number;
+  OMITIDO?: number;
+  YA_MIGRADO?: number;
+  versionesCopiadas?: number;
+  adjuntosCopiados?: number;
+  segundos?: number;
+  llamadas?: number;
+  msPorLlamada?: number;
+  segundosPorAnticipo?: number;
+  horasEstimadasTotal?: number;
+}
+
+export interface LoteMigracion {
+  id: number;
+  tipo: 'SIMULACION' | 'PILOTO' | 'COMPLETA' | 'REINTENTO' | 'NOCTURNA' | 'RETIRO';
+  iniciadoPor: string;
+  estado: 'EN_CURSO' | 'TERMINADO' | 'DETENIDO' | 'FALLIDO';
+  inicio: string;
+  fin?: string | null;
+  contadores?: ContadoresMigracion | null;
+  mensaje?: string | null;
+}
+
+export interface ProgresoMigracion {
+  enCurso: boolean;
+  loteId?: number | null;
+  tipo?: string | null;
+  /** LEYENDO_LISTAS o REVISANDO mientras corre. */
+  fase?: string | null;
+  total: number;
+  procesados: number;
+  inicio?: string | null;
+}
+
+export interface PreparacionHistoricoEstado {
+  columnasFaltantes: string[];
+  limiteVersiones: number;
+  versionado: boolean;
+  lista: boolean;
+  error?: string | null;
+}
+
+export interface EstadoMigracion {
+  progreso: ProgresoMigracion;
+  preparacion: PreparacionHistoricoEstado;
+  lotes: LoteMigracion[];
+}
+
+export interface EventoMigracion {
+  origenSpId: number;
+  resultado: string;
+  detalle?: {
+    codigo?: string | null;
+    /** ID del elemento en Historico_Anticipos, para buscarlo y revisarlo allí. */
+    historicoId?: number;
+    versiones?: number;
+    versionesCopiadas?: number;
+    adjuntos?: number;
+    adjuntosCopiados?: number;
+    duracionMs?: number;
+    problemas?: string[];
+    avisos?: string[];
+  } | null;
+  creadoEn: string;
+}
+
+export interface PaginaEventosMigracion {
+  items: EventoMigracion[];
+  total: number;
+  porResultado: Record<string, number>;
+}
+
 export interface Discrepancia {
   tipo: 'MONTO' | 'BL' | 'LECTURA' | 'SIN_MONTO';
   mensaje: string;

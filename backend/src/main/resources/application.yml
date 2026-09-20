@@ -109,6 +109,8 @@ paycontrol:
     lists:
       anticipos: ${SP_LIST_ANTICIPOS:6dea9127-f4fc-413a-8856-a3db36c95521}
       cuentas: ${SP_LIST_CUENTAS:dd2e642e-50ac-4fd5-a693-fb029d8ca125}
+      # Historico_Anticipos: destino de la migracion de rendidos (docs/specs/migracion-historico.md).
+      historico: ${SP_LIST_HISTORICO:796f7cd4-97e6-4ce4-82a4-b04810810330}
 
     mail:
       habilitado: ${MAIL_ENABLED:true}

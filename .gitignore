@@ -50,3 +50,7 @@ Thumbs.db
 # --- Logs -----------------------------------------------------------------------------
 *.log
 logs/
+
+# --- Ajustes de Docker propios de cada equipo ------------------------------------------
+docker-compose.override.yml
+docker-compose.diag.yml

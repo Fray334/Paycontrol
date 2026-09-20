@@ -88,7 +88,11 @@ public record PaycontrolProperties(
                 String cuentasWebUrl) {
         }
 
-        public record Lists(String anticipos, String cuentas) {
+        /**
+         * @param historico Historico_Anticipos: destino de los anticipos rendidos que se mueven
+         *                  fuera de la lista de trabajo (docs/specs/migracion-historico.md)
+         */
+        public record Lists(String anticipos, String cuentas, String historico) {
         }
 
         /**

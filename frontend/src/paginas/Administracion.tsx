@@ -14,6 +14,7 @@ import type {
 } from '../api/tipos';
 import { BuscadorPersona } from '../componentes/BuscadorPersona';
 import { PanelIntegrales } from '../componentes/PanelIntegrales';
+import { PanelHistorico } from '../componentes/PanelHistorico';
 
 /**
  * Panel de administracion.
@@ -27,7 +28,7 @@ import { PanelIntegrales } from '../componentes/PanelIntegrales';
  * cadena cuando llega una solicitud. Aqui se ve antes de que pase.
  */
 
-type Pestana = 'aprobadores' | 'identidad' | 'sincronizacion';
+type Pestana = 'aprobadores' | 'identidad' | 'sincronizacion' | 'historico';
 
 export function Administracion({ alVolver }: { alVolver: () => void }) {
   const [pestana, setPestana] = useState<Pestana>('aprobadores');
@@ -72,11 +73,21 @@ export function Administracion({ alVolver }: { alVolver: () => void }) {
         >
           Sincronización
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pestana === 'historico'}
+          className={`pestana${pestana === 'historico' ? ' activa' : ''}`}
+          onClick={() => setPestana('historico')}
+        >
+          Histórico
+        </button>
       </nav>
 
       {pestana === 'aprobadores' && <PanelAprobadores />}
       {pestana === 'identidad' && <PanelIdentidad />}
       {pestana === 'sincronizacion' && <PanelSincronizacion />}
+      {pestana === 'historico' && <PanelHistorico />}
     </div>
   );
 }

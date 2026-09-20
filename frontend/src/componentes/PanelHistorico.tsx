@@ -1,0 +1,473 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api, ErrorApi } from '../api/cliente';
+import type {
+  ContadoresMigracion,
+  EstadoMigracion,
+  LoteMigracion,
+  PaginaEventosMigracion,
+} from '../api/tipos';
+
+/**
+ * Migración de anticipos rendidos a Historico_Anticipos (docs/specs/migracion-historico.md).
+ *
+ * Fase 1: la simulación, que recorre lo pendiente sin escribir nada y deja un reporte. Los botones
+ * del piloto y de la copia completa se muestran ya, desactivados, para que el recorrido completo
+ * se vea desde el principio; se activan al aprobar cada fase.
+ */
+export function PanelHistorico() {
+  const [estado, setEstado] = useState<EstadoMigracion | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [pidiendo, setPidiendo] = useState(false);
+  const [loteAbierto, setLoteAbierto] = useState<number | null>(null);
+
+  const consultar = useCallback(async () => {
+    try {
+      setEstado(await api.get<EstadoMigracion>('/api/v1/admin/historico'));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : 'No se pudo consultar la migración.');
+    }
+  }, []);
+
+  useEffect(() => {
+    void consultar();
+  }, [consultar]);
+
+  const enCurso = estado?.progreso.enCurso ?? false;
+  useEffect(() => {
+    if (!enCurso) return;
+    const reloj = setInterval(() => void consultar(), 3000);
+    return () => clearInterval(reloj);
+  }, [enCurso, consultar]);
+
+  async function accion(ruta: string) {
+    setPidiendo(true);
+    setError(null);
+    try {
+      await api.post(ruta);
+      await consultar();
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : 'No se pudo completar la acción.');
+    } finally {
+      setPidiendo(false);
+    }
+  }
+
+  const progreso = estado?.progreso;
+  const prep = estado?.preparacion;
+  const ultimaSimulacion = estado?.lotes.find((l) => l.tipo === 'SIMULACION' && l.estado !== 'EN_CURSO');
+  const ultimoPiloto = estado?.lotes.find((l) => l.tipo === 'PILOTO');
+
+  return (
+    <>
+      {error && (
+        <div className="aviso aviso-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      <div className="tarjeta">
+        <h3>Migración al histórico</h3>
+        <p className="texto-ayuda">
+          Mueve a <strong>Historico_Anticipos</strong> los anticipos en «Rendido a contabilidad»,
+          con sus adjuntos y su historial de versiones. Primero se simula, después un lote piloto
+          y, cuando esté aprobado, todo lo pendiente.
+        </p>
+
+        {prep && (
+          <p className={prep.lista ? 'texto-ayuda' : 'aviso aviso-bloqueo'}>
+            {prep.error
+              ? prep.error
+              : prep.lista
+                ? `Lista histórica preparada: columnas de trazabilidad creadas y hasta ${prep.limiteVersiones} versiones por elemento.`
+                : `Falta preparar la lista histórica${
+                    prep.columnasFaltantes.length > 0 ? ` (columnas: ${prep.columnasFaltantes.join(', ')})` : ''
+                  }${prep.limiteVersiones < 500 ? ` · guarda solo ${prep.limiteVersiones} versiones` : ''}.`}
+          </p>
+        )}
+
+        <div className="acciones-migracion">
+          {enCurso ? (
+            <button
+              type="button"
+              className="boton boton-secundario"
+              disabled={pidiendo}
+              onClick={() => void accion('/api/v1/admin/historico/detener')}
+            >
+              Detener
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="boton boton-primario"
+              disabled={pidiendo || estado == null}
+              onClick={() => void accion('/api/v1/admin/historico/simular')}
+            >
+              Simular migración
+            </button>
+          )}
+          <button
+            type="button"
+            className="boton boton-secundario"
+            disabled={pidiendo || enCurso || estado == null}
+            onClick={() => {
+              if (
+                !confirm(
+                  'Se copiarán 10 anticipos rendidos a Historico_Anticipos, con sus versiones y adjuntos. ' +
+                    'La lista de trabajo no se toca. ¿Continuar?',
+                )
+              )
+                return;
+              void accion('/api/v1/admin/historico/piloto');
+            }}
+          >
+            Migrar lote piloto
+          </button>
+          <button type="button" className="boton boton-secundario" disabled title="Fase 3">
+            Migrar todo lo pendiente
+          </button>
+        </div>
+        <p className="texto-ayuda">
+          La simulación no escribe nada en SharePoint. Lee la lista de trabajo, cuenta versiones y
+          adjuntos de cada rendido y avisa de lo que daría problemas. Tarda varios minutos.
+        </p>
+
+        {progreso?.enCurso && (
+          <div className="progreso-migracion">
+            <p>
+              <strong>
+                {progreso.fase === 'LEYENDO_LISTAS'
+                  ? 'Leyendo las listas…'
+                  : progreso.fase === 'PREPARANDO'
+                    ? 'Preparando la lista histórica…'
+                    : `${progreso.fase === 'MIGRANDO' ? 'Migrando' : 'Revisando'} ${progreso.procesados.toLocaleString('es-PE')} de ${progreso.total.toLocaleString('es-PE')}`}
+              </strong>
+              {progreso.inicio ? ` · desde ${hora(progreso.inicio)}` : ''}
+            </p>
+            {progreso.total > 0 && (
+              <progress max={progreso.total} value={progreso.procesados} aria-label="Progreso de la simulación" />
+            )}
+          </div>
+        )}
+      </div>
+
+      {ultimoPiloto?.contadores && <ResumenPiloto lote={ultimoPiloto} c={ultimoPiloto.contadores} />}
+
+      {ultimaSimulacion?.contadores && <ResumenSimulacion lote={ultimaSimulacion} c={ultimaSimulacion.contadores} />}
+
+      <div className="tarjeta">
+        <h3>Lotes</h3>
+        {estado && estado.lotes.length === 0 && <p className="texto-ayuda">Todavía no se ha ejecutado ninguno.</p>}
+        {estado && estado.lotes.length > 0 && (
+          <div className="contenedor-tabla">
+            <table className="tabla-historial">
+              <thead>
+                <tr>
+                  <th scope="col">Lote</th>
+                  <th scope="col">Tipo</th>
+                  <th scope="col">Estado</th>
+                  <th scope="col">Inicio</th>
+                  <th scope="col">Fin</th>
+                  <th scope="col">Por</th>
+                  <th scope="col" />
+                </tr>
+              </thead>
+              <tbody>
+                {estado.lotes.map((l) => (
+                  <tr key={l.id} className={l.estado === 'FALLIDO' ? 'fila-atencion' : undefined}>
+                    <td>#{l.id}</td>
+                    <td>{ETIQUETA_TIPO[l.tipo] ?? l.tipo}</td>
+                    <td>
+                      <span className={`chip ${CLASE_ESTADO[l.estado] ?? ''}`}>{ETIQUETA_ESTADO[l.estado] ?? l.estado}</span>
+                      {l.mensaje && <div className="texto-ayuda">{l.mensaje}</div>}
+                    </td>
+                    <td>{hora(l.inicio)}</td>
+                    <td>{l.fin ? hora(l.fin) : '—'}</td>
+                    <td className="celda-correo">{l.iniciadoPor}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className="boton boton-texto"
+                        onClick={() => setLoteAbierto((a) => (a === l.id ? null : l.id))}
+                      >
+                        {loteAbierto === l.id ? 'Cerrar' : 'Ver detalle'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {loteAbierto != null && <DetalleLote loteId={loteAbierto} />}
+    </>
+  );
+}
+
+function ResumenSimulacion({ lote, c }: { lote: LoteMigracion; c: ContadoresMigracion }) {
+  const cifras: [string, string][] = [
+    ['Pendientes de migrar', numero(c.pendientes)],
+    ['Listos', numero(c.listos)],
+    ['Con problemas', numero(c.conProblemas)],
+    ['Ya en el histórico', numero(c.yaMigrados)],
+    ['Adjuntos a copiar', numero(c.adjuntosTotal)],
+    ['Versiones a reproducir', numero(c.versionesTotal)],
+    [
+      'Máximo de versiones',
+      c.versionesMax == null
+        ? '—'
+        : `${numero(c.versionesMax)}${c.anticipoVersionesMax ? ` (anticipo ${c.anticipoVersionesMax})` : ''}`,
+    ],
+    ['Con expediente abierto', numero(c.expedientesAbiertos)],
+  ];
+  return (
+    <div className="tarjeta">
+      <h3>
+        Última simulación · lote #{lote.id}
+        {lote.estado !== 'TERMINADO' && ` (${ETIQUETA_ESTADO[lote.estado] ?? lote.estado})`}
+      </h3>
+      <dl className="cifras-migracion">
+        {cifras.map(([etiqueta, valor]) => (
+          <div key={etiqueta}>
+            <dt>{etiqueta}</dt>
+            <dd>{valor}</dd>
+          </div>
+        ))}
+      </dl>
+      {c.horasEstimadas != null && (
+        <p className="texto-ayuda">
+          Duración estimada de la copia completa: <strong>≈ {c.horasEstimadas.toLocaleString('es-PE')} h</strong>{' '}
+          (con {numero(c.msPorLectura)} ms por consulta medidos ahora; el piloto dará la cifra real).
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ResumenPiloto({ lote, c }: { lote: LoteMigracion; c: ContadoresMigracion }) {
+  const cifras: [string, string][] = [
+    ['Migrados', numero(c.MIGRADO ?? 0)],
+    ['Migrados con incidencias', numero(c.MIGRADO_CON_INCIDENCIAS ?? 0)],
+    ['Con error', numero(c.ERROR ?? 0)],
+    ['Omitidos', numero((c.OMITIDO ?? 0) + (c.YA_MIGRADO ?? 0))],
+    ['Versiones copiadas', numero(c.versionesCopiadas)],
+    ['Adjuntos copiados', numero(c.adjuntosCopiados)],
+    ['Segundos por anticipo', numero(c.segundosPorAnticipo)],
+  ];
+  return (
+    <div className="tarjeta">
+      <h3>
+        Piloto · lote #{lote.id} · {ETIQUETA_ESTADO[lote.estado] ?? lote.estado}
+      </h3>
+      <dl className="cifras-migracion">
+        {cifras.map(([etiqueta, valor]) => (
+          <div key={etiqueta}>
+            <dt>{etiqueta}</dt>
+            <dd>{valor}</dd>
+          </div>
+        ))}
+      </dl>
+      {c.horasEstimadasTotal != null && (
+        <p className="texto-ayuda">
+          Con los tiempos medidos en el piloto ({numero(c.msPorLlamada)} ms por llamada), la copia completa
+          llevaría <strong>≈ {c.horasEstimadasTotal.toLocaleString('es-PE')} h</strong>.
+        </p>
+      )}
+      <p className="texto-ayuda">
+        Revise cada anticipo en SharePoint con su «ID en histórico»: campos, adjuntos e historial de versiones
+        deben coincidir con el original.
+      </p>
+    </div>
+  );
+}
+
+function DetalleLote({ loteId }: { loteId: number }) {
+  const [filtro, setFiltro] = useState('');
+  const [pagina, setPagina] = useState(0);
+  const [datos, setDatos] = useState<PaginaEventosMigracion | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const TAMANO = 50;
+
+  useEffect(() => {
+    const control = new AbortController();
+    const p = new URLSearchParams({ resultado: filtro, pagina: String(pagina), tamano: String(TAMANO) });
+    api
+      .get<PaginaEventosMigracion>(`/api/v1/admin/historico/lotes/${loteId}/eventos?${p.toString()}`, control.signal)
+      .then((d) => {
+        setDatos(d);
+        setError(null);
+      })
+      .catch((e) => {
+        if ((e as Error).name === 'AbortError') return;
+        setError(e instanceof ErrorApi ? e.message : 'No se pudo cargar el detalle.');
+      });
+    return () => control.abort();
+  }, [loteId, filtro, pagina]);
+
+  async function descargarCsv() {
+    try {
+      const blob = await api.descargar(`/api/v1/admin/historico/lotes/${loteId}/reporte.csv`);
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = `migracion-lote-${loteId}.csv`;
+      enlace.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : 'No se pudo descargar el reporte.');
+    }
+  }
+
+  const ultima = datos ? Math.max(Math.ceil(datos.total / TAMANO) - 1, 0) : 0;
+
+  return (
+    <div className="tarjeta">
+      <div className="barra-acciones">
+        <h3>Detalle del lote #{loteId}</h3>
+        <button type="button" className="boton boton-secundario" onClick={() => void descargarCsv()}>
+          Descargar CSV
+        </button>
+      </div>
+      {error && (
+        <div className="aviso aviso-error" role="alert">
+          {error}
+        </div>
+      )}
+      {datos && (
+        <div className="acciones-migracion">
+          <select
+            id={`filtro-lote-${loteId}`}
+            aria-label="Filtrar por resultado"
+            value={filtro}
+            onChange={(e) => {
+              setFiltro(e.target.value);
+              setPagina(0);
+            }}
+          >
+            <option value="">Todos ({numero(Object.values(datos.porResultado).reduce((a, b) => a + b, 0))})</option>
+            {Object.entries(datos.porResultado).map(([r, n]) => (
+              <option key={r} value={r}>
+                {ETIQUETA_RESULTADO[r] ?? r} ({numero(n)})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {datos && (
+        <div className="contenedor-tabla">
+          <table className="tabla-historial">
+            <thead>
+              <tr>
+                <th scope="col">Anticipo</th>
+                <th scope="col">Código</th>
+                <th scope="col">Resultado</th>
+                <th scope="col">ID en histórico</th>
+                <th scope="col" className="celda-importe">Versiones</th>
+                <th scope="col" className="celda-importe">Adjuntos</th>
+                <th scope="col">Problemas y avisos</th>
+              </tr>
+            </thead>
+            <tbody>
+              {datos.items.map((ev) => (
+                <tr key={ev.origenSpId} className={ev.resultado === 'CON_PROBLEMAS' ? 'fila-atencion' : undefined}>
+                  <td>{ev.origenSpId}</td>
+                  <td>{ev.detalle?.codigo ?? '—'}</td>
+                  <td>{ETIQUETA_RESULTADO[ev.resultado] ?? ev.resultado}</td>
+                  <td>{ev.detalle?.historicoId ?? '—'}</td>
+                  <td className="celda-importe">{copiadas(ev.detalle?.versionesCopiadas, ev.detalle?.versiones)}</td>
+                  <td className="celda-importe">{copiadas(ev.detalle?.adjuntosCopiados, ev.detalle?.adjuntos)}</td>
+                  <td className="celda-detalle">
+                    {(ev.detalle?.problemas ?? []).map((p) => (
+                      <div key={p}>{p}</div>
+                    ))}
+                    {(ev.detalle?.avisos ?? []).map((a) => (
+                      <div key={a} className="texto-ayuda">
+                        {a}
+                      </div>
+                    ))}
+                  </td>
+                </tr>
+              ))}
+              {datos.items.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="sin-resultados">
+                    Sin elementos con ese resultado.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {datos && ultima > 0 && (
+        <div className="acciones-migracion">
+          <button type="button" className="boton boton-texto" disabled={pagina === 0} onClick={() => setPagina((p) => p - 1)}>
+            Anterior
+          </button>
+          <span className="texto-ayuda">
+            Página {pagina + 1} de {ultima + 1}
+          </span>
+          <button
+            type="button"
+            className="boton boton-texto"
+            disabled={pagina >= ultima}
+            onClick={() => setPagina((p) => p + 1)}
+          >
+            Siguiente
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const ETIQUETA_TIPO: Record<string, string> = {
+  SIMULACION: 'Simulación',
+  PILOTO: 'Piloto',
+  COMPLETA: 'Copia completa',
+  REINTENTO: 'Reintento',
+  NOCTURNA: 'Nocturna',
+  RETIRO: 'Retiro del origen',
+};
+
+const ETIQUETA_ESTADO: Record<string, string> = {
+  EN_CURSO: 'En curso',
+  TERMINADO: 'Terminado',
+  DETENIDO: 'Detenido',
+  FALLIDO: 'Falló',
+};
+
+const CLASE_ESTADO: Record<string, string> = {
+  EN_CURSO: 'chip-pendiente',
+  TERMINADO: 'chip-ok',
+  DETENIDO: 'chip-pendiente',
+  FALLIDO: 'chip-anulado',
+};
+
+const ETIQUETA_RESULTADO: Record<string, string> = {
+  LISTO: 'Listo para migrar',
+  CON_PROBLEMAS: 'Con problemas',
+  YA_MIGRADO: 'Ya en el histórico',
+  MIGRADO: 'Migrado',
+  MIGRADO_CON_INCIDENCIAS: 'Migrado con incidencias',
+  ERROR: 'Error',
+  OMITIDO: 'Omitido',
+};
+
+function numero(n: number | null | undefined): string {
+  return n == null ? '—' : n.toLocaleString('es-PE');
+}
+
+/** «12 / 12» cuando ya se copiaron; solo el total en una simulación. */
+function copiadas(hechas: number | null | undefined, total: number | null | undefined): string {
+  return hechas == null ? numero(total) : `${numero(hechas)} / ${numero(total)}`;
+}
+
+function hora(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const f = new Date(iso);
+  if (Number.isNaN(f.getTime())) return '—';
+  return f.toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Lima' });
+}

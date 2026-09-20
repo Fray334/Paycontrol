@@ -91,6 +91,120 @@ public class SharePointListClient {
         return new Pagina(elementos, siguiente);
     }
 
+    // ---------------------------------------------------------------------------------
+    // Cualquier lista del sitio de anticipos: la de trabajo o Historico_Anticipos
+    // ---------------------------------------------------------------------------------
+
+    private UriComponentsBuilder baseElementos(String listId) {
+        return UriComponentsBuilder.fromUriString(props.graph().graphBaseUrl())
+                .pathSegment("sites", props.graph().sites().anticiposSiteId(), "lists", listId, "items");
+    }
+
+    public long crearElemento(String listId, Map<String, Object> campos) {
+        JsonNode respuesta = http.post(baseElementos(listId).build(true).toUri(), Map.of("fields", campos),
+                TokenAudience.GRAPH);
+        if (respuesta == null || !respuesta.hasNonNull("id")) {
+            throw new GraphException("SharePoint no devolvio el id del elemento creado");
+        }
+        return Long.parseLong(respuesta.get("id").asText());
+    }
+
+    public void actualizarElemento(String listId, long itemId, Map<String, Object> campos) {
+        http.patch(baseElementos(listId).pathSegment(String.valueOf(itemId), "fields").build(true).toUri(),
+                campos, TokenAudience.GRAPH);
+    }
+
+    public JsonNode obtenerElemento(String listId, long itemId) {
+        return http.get(baseElementos(listId)
+                .pathSegment(String.valueOf(itemId))
+                .queryParam("$expand", "fields")
+                .build(true)
+                .toUri(), TokenAudience.GRAPH);
+    }
+
+    /** IDs de los elementos cuyo campo numerico vale lo indicado. La columna debe estar indexada. */
+    public List<Long> buscarPorNumero(String listId, String columna, long valor) {
+        URI url = baseElementos(listId)
+                .queryParam("$expand", codificar("fields($select=" + columna + ")"))
+                .queryParam("$filter", codificar("fields/" + columna + " eq " + valor))
+                .build(true)
+                .toUri();
+        JsonNode respuesta = http.get(url, TokenAudience.GRAPH);
+        List<Long> ids = new java.util.ArrayList<>();
+        if (respuesta != null && respuesta.has("value")) {
+            respuesta.get("value").forEach(i -> ids.add(Long.parseLong(i.path("id").asText())));
+        }
+        return ids;
+    }
+
+    public List<ColumnaInfo> columnasDe(String listId) {
+        return describirColumnas(props.graph().sites().anticiposSiteId(), listId);
+    }
+
+    /** Pagina los elementos de una lista trayendo solo las columnas indicadas. */
+    public Pagina listarElementosConCampos(String listId, List<String> campos, String nextLink) {
+        URI url = nextLink != null && !nextLink.isBlank()
+                ? URI.create(nextLink)
+                : baseElementos(listId)
+                        .queryParam("$expand", codificar("fields($select=" + String.join(",", campos) + ")"))
+                        .queryParam("$top", 999)
+                        .build(true)
+                        .toUri();
+        return pagina(http.get(url, TokenAudience.GRAPH));
+    }
+
+    /**
+     * Columna de eleccion.
+     *
+     * @param textoLibre si admite valores que no estan entre las opciones ("Permitir rellenar")
+     */
+    public record Eleccion(String columnaId, java.util.Set<String> opciones, boolean textoLibre, String mostrarComo) {
+
+        public boolean admite(String valor) {
+            return textoLibre || opciones.contains(valor);
+        }
+    }
+
+    /** Columnas de eleccion de la lista: nombre interno → definicion. */
+    public Map<String, Eleccion> eleccionesDe(String listId) {
+        URI url = UriComponentsBuilder.fromUriString(props.graph().graphBaseUrl())
+                .pathSegment("sites", props.graph().sites().anticiposSiteId(), "lists", listId, "columns")
+                .build(true)
+                .toUri();
+        JsonNode respuesta = http.get(url, TokenAudience.GRAPH);
+        Map<String, Eleccion> elecciones = new java.util.LinkedHashMap<>();
+        if (respuesta != null && respuesta.has("value")) {
+            for (JsonNode c : respuesta.get("value")) {
+                JsonNode eleccion = c.path("choice");
+                if (eleccion.isObject()) {
+                    java.util.Set<String> valores = new java.util.LinkedHashSet<>();
+                    eleccion.path("choices").forEach(v -> valores.add(v.asText()));
+                    elecciones.put(c.path("name").asText(), new Eleccion(c.path("id").asText(), valores,
+                            eleccion.path("allowTextEntry").asBoolean(false), eleccion.path("displayAs").asText(null)));
+                }
+            }
+        }
+        return elecciones;
+    }
+
+    /** Cambia la definicion de una columna (PATCH de columnDefinition). */
+    public void actualizarColumna(String listId, String columnaId, Map<String, Object> cambios) {
+        URI url = UriComponentsBuilder.fromUriString(props.graph().graphBaseUrl())
+                .pathSegment("sites", props.graph().sites().anticiposSiteId(), "lists", listId, "columns", columnaId)
+                .build(true)
+                .toUri();
+        http.patch(url, cambios, TokenAudience.GRAPH);
+    }
+
+    /** Crea una columna con una definicion de Graph (columnDefinition). */
+    public JsonNode crearColumna(String listId, Map<String, Object> definicion) {
+        URI url = UriComponentsBuilder.fromUriString(props.graph().graphBaseUrl())
+                .pathSegment("sites", props.graph().sites().anticiposSiteId(), "lists", listId, "columns")
+                .build(true)
+                .toUri();
+        return http.post(url, definicion, TokenAudience.GRAPH);
+    }
+
     /** Como {@link #listarAnticipos} pero trayendo solo las columnas indicadas. */
     public Pagina listarAnticiposConCampos(List<String> campos, String nextLink) {
         URI url = nextLink != null && !nextLink.isBlank()
