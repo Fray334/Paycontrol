@@ -50,6 +50,18 @@ public class MigracionHistoricoController {
         return migracion.piloto(admin);
     }
 
+    /** Fase 3: todo lo que quede pendiente segun la ultima simulacion. */
+    @PostMapping("/migrar")
+    public MigracionHistoricoService.Progreso migrar(@AuthenticationPrincipal AuthenticatedUser admin) {
+        return migracion.migrarTodo(admin);
+    }
+
+    /** Vuelve sobre los que quedaron a medias o fallaron, retomandolos donde se quedaron. */
+    @PostMapping("/reintentar")
+    public MigracionHistoricoService.Progreso reintentar(@AuthenticationPrincipal AuthenticatedUser admin) {
+        return migracion.reintentarFallidos(admin);
+    }
+
     @PostMapping("/detener")
     public MigracionHistoricoService.Progreso detener() {
         return migracion.detener();

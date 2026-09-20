@@ -57,6 +57,7 @@ export function PanelHistorico() {
   const prep = estado?.preparacion;
   const ultimaSimulacion = estado?.lotes.find((l) => l.tipo === 'SIMULACION' && l.estado !== 'EN_CURSO');
   const ultimoPiloto = estado?.lotes.find((l) => l.tipo === 'PILOTO');
+  const ultimaCopia = estado?.lotes.find((l) => l.tipo === 'COMPLETA' || l.tipo === 'REINTENTO');
 
   return (
     <>
@@ -123,8 +124,32 @@ export function PanelHistorico() {
           >
             Migrar lote piloto
           </button>
-          <button type="button" className="boton boton-secundario" disabled title="Fase 3">
+          <button
+            type="button"
+            className="boton boton-secundario"
+            disabled={pidiendo || enCurso || estado == null}
+            onClick={() => {
+              if (
+                !confirm(
+                  'Se copiarán a Historico_Anticipos todos los anticipos rendidos que queden pendientes, ' +
+                    'con sus versiones y adjuntos. Tarda unas 11 horas y se puede detener en cualquier ' +
+                    'momento: al relanzarla retoma sin duplicar. La lista de trabajo no se toca. ¿Continuar?',
+                )
+              )
+                return;
+              void accion('/api/v1/admin/historico/migrar');
+            }}
+          >
             Migrar todo lo pendiente
+          </button>
+          <button
+            type="button"
+            className="boton boton-secundario"
+            disabled={pidiendo || enCurso || estado == null}
+            onClick={() => void accion('/api/v1/admin/historico/reintentar')}
+            title="Vuelve sobre los anticipos que quedaron a medias o fallaron"
+          >
+            Reintentar fallidos
           </button>
         </div>
         <p className="texto-ayuda">
@@ -151,7 +176,15 @@ export function PanelHistorico() {
         )}
       </div>
 
-      {ultimoPiloto?.contadores && <ResumenPiloto lote={ultimoPiloto} c={ultimoPiloto.contadores} />}
+      {ultimaCopia?.contadores && (
+        <ResumenCopia
+          titulo={ETIQUETA_TIPO[ultimaCopia.tipo] ?? ultimaCopia.tipo}
+          lote={ultimaCopia}
+          c={ultimaCopia.contadores}
+        />
+      )}
+
+      {ultimoPiloto?.contadores && <ResumenCopia titulo="Piloto" lote={ultimoPiloto} c={ultimoPiloto.contadores} />}
 
       {ultimaSimulacion?.contadores && <ResumenSimulacion lote={ultimaSimulacion} c={ultimaSimulacion.contadores} />}
 
@@ -246,7 +279,7 @@ function ResumenSimulacion({ lote, c }: { lote: LoteMigracion; c: ContadoresMigr
   );
 }
 
-function ResumenPiloto({ lote, c }: { lote: LoteMigracion; c: ContadoresMigracion }) {
+function ResumenCopia({ titulo, lote, c }: { titulo: string; lote: LoteMigracion; c: ContadoresMigracion }) {
   const cifras: [string, string][] = [
     ['Migrados', numero(c.MIGRADO ?? 0)],
     ['Migrados con incidencias', numero(c.MIGRADO_CON_INCIDENCIAS ?? 0)],
@@ -259,7 +292,7 @@ function ResumenPiloto({ lote, c }: { lote: LoteMigracion; c: ContadoresMigracio
   return (
     <div className="tarjeta">
       <h3>
-        Piloto · lote #{lote.id} · {ETIQUETA_ESTADO[lote.estado] ?? lote.estado}
+        {titulo} · lote #{lote.id} · {ETIQUETA_ESTADO[lote.estado] ?? lote.estado}
       </h3>
       <dl className="cifras-migracion">
         {cifras.map(([etiqueta, valor]) => (

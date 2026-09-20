@@ -482,6 +482,64 @@ public class MigracionHistoricoService {
         return piloto(admin.email());
     }
 
+    /**
+     * Fase 3: copia todo lo que quede pendiente segun la ultima simulacion.
+     *
+     * <p>Lo ya migrado no se vuelve a tocar y lo que fallo se retoma donde se quedo, asi que
+     * detener y relanzar es seguro: no duplica.
+     */
+    public Progreso migrarTodo(AuthenticatedUser admin) {
+        return migrarTodo(admin.email());
+    }
+
+    public Progreso migrarTodo(String actor) {
+        List<Long> seleccion = seleccionarPendientes();
+        return iniciar("COMPLETA", actor, lote -> ejecutarLote(lote, actor, seleccion));
+    }
+
+    /** Solo los que quedaron a medias o fallaron en un lote anterior. */
+    public Progreso reintentarFallidos(AuthenticatedUser admin) {
+        return reintentarFallidos(admin.email());
+    }
+
+    public Progreso reintentarFallidos(String actor) {
+        List<Long> seleccion = jdbc.sql("SELECT origen_sp_id FROM migracion_item WHERE estado <> 'COMPLETO' "
+                        + "ORDER BY origen_sp_id")
+                .query(Long.class).list();
+        if (seleccion.isEmpty()) {
+            throw new ReglaNegocioException("No hay anticipos fallidos que reintentar");
+        }
+        return iniciar("REINTENTO", actor, lote -> ejecutarLote(lote, actor, seleccion));
+    }
+
+    /**
+     * Pendientes de la ultima simulacion terminada, del mas antiguo al mas reciente y sin los que
+     * ya estan completos. Se anaden los que fallaron aunque la simulacion no los listara.
+     */
+    List<Long> seleccionarPendientes() {
+        Long simulacion = jdbc.sql("SELECT max(id) FROM migracion_lote WHERE tipo = 'SIMULACION' AND estado = 'TERMINADO'")
+                .query(Long.class).optional().orElse(null);
+        if (simulacion == null) {
+            throw new ReglaNegocioException("Antes de la copia completa hay que completar una simulación");
+        }
+        List<Long> ids = jdbc.sql("""
+                        SELECT e.origen_sp_id
+                        FROM migracion_evento e
+                        WHERE e.lote_id = :sim AND e.resultado IN ('LISTO', 'CON_PROBLEMAS')
+                          AND NOT EXISTS (SELECT 1 FROM migracion_item m
+                                          WHERE m.origen_sp_id = e.origen_sp_id AND m.estado = 'COMPLETO')
+                        UNION
+                        SELECT m.origen_sp_id FROM migracion_item m WHERE m.estado <> 'COMPLETO'
+                        ORDER BY 1
+                        """)
+                .param("sim", simulacion)
+                .query(Long.class).list();
+        if (ids.isEmpty()) {
+            throw new ReglaNegocioException("No queda nada pendiente de migrar según la última simulación");
+        }
+        return ids;
+    }
+
     /** Mismo piloto, con el actor ya resuelto (lo usan las tareas sin sesion). */
     public Progreso piloto(String actor) {
         List<Long> seleccion = seleccionarPiloto();
