@@ -32,7 +32,21 @@ public class GraphMailClient {
         this.props = props;
     }
 
-    public record Adjunto(String nombre, String contentType, byte[] contenido) {
+    /**
+     * @param contentId si no es nulo, el adjunto va incrustado en el cuerpo y se referencia con
+     *                  {@code <img src="cid:ese-id">}. Es la unica forma de que una imagen se vea
+     *                  en Outlook sin que el lector tenga que autorizar la descarga de imagenes
+     *                  externas, y de que siga viendose si el sitio que la aloja desaparece.
+     */
+    public record Adjunto(String nombre, String contentType, byte[] contenido, String contentId) {
+
+        public Adjunto(String nombre, String contentType, byte[] contenido) {
+            this(nombre, contentType, contenido, null);
+        }
+
+        public boolean enLinea() {
+            return contentId != null && !contentId.isBlank();
+        }
     }
 
     public void enviar(List<String> para, List<String> copia, String asunto, String cuerpoHtml) {
@@ -72,11 +86,16 @@ public class GraphMailClient {
         if (adjuntos != null && !adjuntos.isEmpty()) {
             List<Map<String, Object>> lista = new ArrayList<>();
             for (Adjunto a : adjuntos) {
-                lista.add(Map.of(
-                        "@odata.type", "#microsoft.graph.fileAttachment",
-                        "name", a.nombre(),
-                        "contentType", a.contentType() == null ? "application/octet-stream" : a.contentType(),
-                        "contentBytes", java.util.Base64.getEncoder().encodeToString(a.contenido())));
+                Map<String, Object> adjunto = new LinkedHashMap<>();
+                adjunto.put("@odata.type", "#microsoft.graph.fileAttachment");
+                adjunto.put("name", a.nombre());
+                adjunto.put("contentType", a.contentType() == null ? "application/octet-stream" : a.contentType());
+                adjunto.put("contentBytes", java.util.Base64.getEncoder().encodeToString(a.contenido()));
+                if (a.enLinea()) {
+                    adjunto.put("isInline", true);
+                    adjunto.put("contentId", a.contentId());
+                }
+                lista.add(adjunto);
             }
             mensaje.put("attachments", lista);
         }

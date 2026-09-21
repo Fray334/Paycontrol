@@ -44,14 +44,37 @@ public class CorreoService {
     private static final String TEXTO = "#1f2933";
     private static final String SUAVE = "#5c6b7a";
 
+    /** Identificador con el que el cuerpo referencia al logo incrustado. */
+    private static final String CID_LOGO = "logo-dpworld";
+    private static final String RUTA_LOGO = "correo/dpworld-logo.png";
+
     private final GraphMailClient mail;
     private final PaycontrolProperties props;
     private final ZoneId zona;
+    /** El logo se lee una vez: es el mismo en todos los correos. */
+    private final byte[] logo;
 
     public CorreoService(GraphMailClient mail, PaycontrolProperties props) {
         this.mail = mail;
         this.props = props;
         this.zona = ZoneId.of(props.rules().zonaHoraria());
+        this.logo = leerLogo();
+    }
+
+    /**
+     * El logo va dentro del correo, no enlazado a una web.
+     *
+     * <p>Outlook no descarga imagenes externas hasta que el lector lo autoriza, asi que un
+     * {@code <img src="https://...">} se ve como un hueco en la mayoria de los buzones; ademas, el
+     * dia que esa direccion deje de existir se romperia el pie de todos los correos ya enviados.
+     */
+    private static byte[] leerLogo() {
+        try (java.io.InputStream in = CorreoService.class.getClassLoader().getResourceAsStream(RUTA_LOGO)) {
+            return in == null ? null : in.readAllBytes();
+        } catch (java.io.IOException e) {
+            LoggerFactory.getLogger(CorreoService.class).warn("No se pudo leer el logo del correo: {}", e.getMessage());
+            return null;
+        }
     }
 
     /**
@@ -83,7 +106,9 @@ public class CorreoService {
                 + " · " + textoPlano(anticipo.getRazonSocial());
 
         try {
-            mail.enviar(new ArrayList<>(para), casillas, asunto, plantillaConfirmacion(anticipo));
+            List<GraphMailClient.Adjunto> incrustados = logo == null ? List.of()
+                    : List.of(new GraphMailClient.Adjunto("dpworld-logo.png", "image/png", logo, CID_LOGO));
+            mail.enviar(new ArrayList<>(para), casillas, asunto, plantillaConfirmacion(anticipo), incrustados);
             log.info("Aviso de registro del anticipo {} enviado a {} destinatario(s), {} en copia",
                     anticipo.getSpId(), para.size(), casillas.size());
         } catch (Exception e) {
@@ -139,11 +164,12 @@ public class CorreoService {
                                     border-radius:6px;overflow:hidden;
                                     font-family:'Segoe UI',Arial,Helvetica,sans-serif;">
 
-                        <tr><td style="background:%s;padding:20px 28px;">
-                          <div style="color:#ffffff;font-size:17px;font-weight:600;letter-spacing:.3px;">
+                        <tr><td style="background:%s;padding:26px 28px 22px;">
+                          <div style="color:#ffffff;font-size:30px;font-weight:300;letter-spacing:1.4px;
+                                      line-height:1.1;">
                             PayControl
                           </div>
-                          <div style="color:#b9d1ea;font-size:12px;margin-top:2px;">
+                          <div style="color:#b9d1ea;font-size:12px;margin-top:6px;letter-spacing:.4px;">
                             DP World Logistics · Solicitudes de anticipo
                           </div>
                         </td></tr>
@@ -181,26 +207,29 @@ public class CorreoService {
                         %s
                         %s
 
-                        <tr><td style="padding:4px 28px 0;">
-                          <table role="presentation" width="100%%" cellpadding="0" cellspacing="0"
-                                 style="border-left:3px solid #c79100;background:#fff9e8;border-radius:4px;">
-                            <tr><td style="padding:12px 16px;font-size:13px;color:#6b5400;line-height:1.55;">
-                              Las solicitudes registradas después del mediodía (%s) se procesan al día siguiente.
-                            </td></tr>
-                          </table>
+                        <tr><td style="padding:10px 28px 0;font-size:12px;color:%s;line-height:1.6;">
+                          * Las solicitudes registradas después del mediodía (%s) se procesan al día siguiente.
                         </td></tr>
 
-                        <tr><td style="padding:18px 28px 26px;font-size:13px;color:%s;line-height:1.6;">
+                        <tr><td style="padding:16px 28px 24px;font-size:13px;color:%s;line-height:1.6;">
                           Una vez efectuado el pago, adjunte la factura desde el módulo
                           <strong>Historial y rendición</strong> de PayControl. Mientras existan anticipos
                           sin rendir no podrá registrar nuevas solicitudes.
                         </td></tr>
 
-                        <tr><td style="background:#f7f9fb;border-top:1px solid %s;padding:16px 28px;
-                                       font-size:11px;color:%s;line-height:1.6;">
-                          Mensaje automático de PayControl · DP World Logistics. No responda a este correo;
-                          para cualquier consulta escriba al área correspondiente.<br>
-                          Este mensaje y sus datos son de uso interno.
+                        <tr><td style="background:#f7f9fb;border-top:1px solid %s;padding:26px 28px 24px;
+                                       text-align:center;">
+                          <img src="cid:%s" alt="DP World" width="92" height="92"
+                               style="display:inline-block;width:92px;height:92px;border:0;outline:none;">
+                          <div style="margin-top:12px;font-size:13px;color:%s;font-weight:600;
+                                      letter-spacing:.3px;">
+                            PayControl · DP World Logistics
+                          </div>
+                          <div style="margin-top:8px;font-size:11px;color:%s;line-height:1.7;">
+                            Mensaje automático. No responda a este correo; para cualquier consulta
+                            escriba al área correspondiente.<br>
+                            © %s DP World Logistics. Uso interno.
+                          </div>
                         </td></tr>
                       </table>
                     </td></tr>
@@ -212,8 +241,9 @@ public class CorreoService {
                 AZUL_CLARO, BORDE, SUAVE, AZUL, escapar(codigo), SUAVE, AZUL, escapar(importe),
                 seccion("Datos de la operación", operacion.toString()),
                 seccion("Datos de pago", pago.toString()),
-                escapar(props.rules().horaCorte()),
-                TEXTO, BORDE, SUAVE);
+                SUAVE, escapar(props.rules().horaCorte()),
+                TEXTO, BORDE, CID_LOGO, TEXTO, SUAVE,
+                java.time.Year.now(zona).getValue());
     }
 
     private static String seccion(String titulo, String filas) {

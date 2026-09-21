@@ -5,6 +5,7 @@ import { esObservado, etiquetaEstado } from '../api/expediente';
 import { useSesion } from '../auth/SesionContexto';
 import { Desplegable } from '../componentes/Desplegable';
 import { RendirFactura } from '../componentes/RendirFactura';
+import { CorregirAnticipo, ResponderObservacion } from '../componentes/CorregirAnticipo';
 import { DocumentosAnticipo } from '../componentes/DocumentosAnticipo';
 import { HistorialExpediente } from '../componentes/HistorialExpediente';
 
@@ -411,7 +412,10 @@ function FilaAnticipo({
   alAlternar: () => void;
   alRendir: () => void;
 }) {
+  const devueltoPorCostos = fila.estadoExpediente === 'OBSERVADO_POR_COSTOS';
   const [rindiendo, setRindiendo] = useState(false);
+  // Un anticipo devuelto por Costos admite tres salidas; solo una puede estar abierta a la vez.
+  const [panel, setPanel] = useState<'corregir' | 'responder' | null>(null);
   // La lista de documentos se carga al montarse. Sin este contador, la factura recien
   // adjuntada no aparecia hasta cerrar el detalle y volver a abrirlo.
   const [refrescoDocs, setRefrescoDocs] = useState(0);
@@ -488,14 +492,62 @@ function FilaAnticipo({
 
             {/* `puedeSubirFactura` lo decide el servidor: quien lo registró, el ejecutivo a
                 cuyo nombre se pidió, o un administrador. No se deduce aquí. */}
-            {fila.puedeSubirFactura && !rindiendo && (
-              <button
-                type="button"
-                className="boton boton-primario"
-                onClick={() => setRindiendo(true)}
-              >
-                {fila.facturaSubida ? 'Rendir de nuevo' : 'Rendir factura'}
-              </button>
+            {fila.puedeSubirFactura && !rindiendo && panel == null && (
+              <div className="acciones">
+                <button
+                  type="button"
+                  className="boton boton-primario"
+                  onClick={() => setRindiendo(true)}
+                >
+                  {devueltoPorCostos
+                    ? 'Volver a rendir'
+                    : fila.facturaSubida
+                      ? 'Rendir de nuevo'
+                      : 'Rendir factura'}
+                </button>
+                {/* Solo cuando Costos lo devolvió: en el resto del recorrido el dato ya se dio
+                    por bueno y el expediente no está en manos de quien rinde. */}
+                {devueltoPorCostos && (
+                  <>
+                    <button
+                      type="button"
+                      className="boton boton-secundario"
+                      onClick={() => setPanel('corregir')}
+                    >
+                      Corregir datos
+                    </button>
+                    <button
+                      type="button"
+                      className="boton boton-texto"
+                      onClick={() => setPanel('responder')}
+                    >
+                      Responder sin factura
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
+            {panel === 'corregir' && (
+              <CorregirAnticipo
+                fila={fila}
+                alTerminar={() => {
+                  setPanel(null);
+                  alRendir();
+                }}
+                alCancelar={() => setPanel(null)}
+              />
+            )}
+
+            {panel === 'responder' && (
+              <ResponderObservacion
+                fila={fila}
+                alTerminar={() => {
+                  setPanel(null);
+                  alRendir();
+                }}
+                alCancelar={() => setPanel(null)}
+              />
             )}
             {fila.facturaSubida && (
               <p className="texto-ayuda">

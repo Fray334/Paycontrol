@@ -137,6 +137,27 @@ public class ExpedienteService {
     // ---------------------------------------------------------------------------------
 
     @Transactional
+    /**
+     * Respuesta de quien rinde a una observacion de Costos, sin factura nueva.
+     *
+     * <p>No toda devolucion pide otro archivo: a veces basta explicar por que la factura que hay
+     * es la correcta. Sin esta salida, la unica forma de contestar era volver a subir el mismo PDF,
+     * que ensucia el expediente y no responde nada.
+     */
+    public void responderObservacion(long anticipoSpId, String comentario, AuthenticatedUser usuario) {
+        String actual = estadoActual(anticipoSpId);
+        if (!OBSERVADO_POR_COSTOS.equals(actual)) {
+            throw new ReglaNegocioException("Este anticipo no está devuelto por Costos");
+        }
+        mover(anticipoSpId, actual, EN_COSTOS, "RESPUESTA", comentario, usuario, "SOLICITANTE");
+    }
+
+    /** Deja constancia de algo que no cambia el estado, como una correccion de datos. */
+    public void anotar(long anticipoSpId, String tipo, String detalle, AuthenticatedUser usuario) {
+        String actual = estadoActual(anticipoSpId);
+        registrar(anticipoSpId, tipo, actual, actual, usuario.email(), "SOLICITANTE", detalle);
+    }
+
     public void observar(long anticipoSpId, String comentario, AuthenticatedUser usuario) {
         exigirComentario(comentario);
         String actual = exigirExpediente(anticipoSpId);

@@ -1243,3 +1243,29 @@ body {
   color: #fff;
   border-color: transparent;
 }
+
+/* Corrección de un anticipo devuelto por Costos. */
+.campos-correccion {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.bloqueados {
+  margin-bottom: 1rem;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  background: #fafbfc;
+}
+
+.bloqueados summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: var(--texto-suave, #5c6b7a);
+}
+
+.bloqueados .detalle-anticipo {
+  margin-top: 0.75rem;
+}
