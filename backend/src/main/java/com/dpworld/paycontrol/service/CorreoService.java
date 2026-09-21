@@ -3,10 +3,15 @@ package com.dpworld.paycontrol.service;
 import com.dpworld.paycontrol.config.PaycontrolProperties;
 import com.dpworld.paycontrol.domain.Anticipo;
 import com.dpworld.paycontrol.graph.GraphMailClient;
+import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -14,16 +19,30 @@ import org.springframework.stereotype.Service;
 /**
  * Correos transaccionales de la aplicacion.
  *
- * <p>Reproduce el mensaje de confirmacion que enviaba el flujo 'Solicitud de anticipo 1.0'.
- * Todo valor procedente del usuario se escapa antes de incrustarse en el HTML: sin ese
- * paso, un nombre de beneficiario con etiquetas convertiria el correo en un vector de
- * inyeccion contra quien lo abre.
+ * <p>Sustituye al aviso del flujo 'Solicitud de anticipo 1.0'. Tres diferencias con aquel:
+ * <ul>
+ *   <li>El ejecutivo se resuelve por su correo, no buscandolo por nombre en el directorio y
+ *       quedandose con el primer resultado: con dos personas de nombre parecido, aquello avisaba
+ *       a quien no era y nadie se enteraba.</li>
+ *   <li>Las casillas de cada area estan en configuracion, no escritas entre el codigo.</li>
+ *   <li>Todo valor que escribe el usuario se escapa antes de entrar en el HTML; sin ese paso, un
+ *       nombre de beneficiario con etiquetas convierte el aviso en un ataque contra quien lo abre.</li>
+ * </ul>
+ *
+ * <p>El HTML esta hecho con tablas y estilos en linea a proposito: Outlook —donde se va a leer—
+ * ignora hojas de estilo, flexbox y grid, y cualquier maquetacion moderna se ve rota.
  */
 @Service
 public class CorreoService {
 
     private static final Logger log = LoggerFactory.getLogger(CorreoService.class);
     private static final DateTimeFormatter FORMATO = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+
+    private static final String AZUL = "#0b3d75";
+    private static final String AZUL_CLARO = "#eaf1f8";
+    private static final String BORDE = "#dfe4ea";
+    private static final String TEXTO = "#1f2933";
+    private static final String SUAVE = "#5c6b7a";
 
     private final GraphMailClient mail;
     private final PaycontrolProperties props;
@@ -36,20 +55,37 @@ public class CorreoService {
     }
 
     /**
-     * Confirmacion al solicitante. Los destinatarios salen del propio registro, nunca de la
-     * peticion HTTP.
+     * Aviso de anticipo registrado.
+     *
+     * <p>Va al solicitante, al ejecutivo y —si esta configurado— a la agencia o beneficiario, con
+     * copia a las casillas del area. Los destinatarios salen del registro y de la configuracion,
+     * nunca de la peticion HTTP: si el «para» lo pusiera quien envia el formulario, cualquiera
+     * podria usar la aplicacion para mandar correos a donde quisiera con el membrete de la casa.
+     *
+     * @param copia correos del ejecutivo y de la cadena de aprobacion
      */
     public void confirmacionSolicitud(Anticipo anticipo, List<String> copia) {
-        List<String> para = new ArrayList<>();
-        if (anticipo.getEmailUsuario() != null) {
-            para.add(anticipo.getEmailUsuario());
+        LinkedHashSet<String> para = new LinkedHashSet<>();
+        anadir(para, anticipo.getEmailUsuario());
+        if (copia != null) {
+            copia.forEach(c -> anadir(para, c));
+        }
+        if (props.correo().incluirAgencia()) {
+            anadir(para, anticipo.getEmailAgencia());
         }
 
-        String asunto = "Solicitud de Anticipo Registrada para " + textoPlano(anticipo.getRazonSocial());
-        String cuerpo = plantillaConfirmacion(anticipo);
+        List<String> casillas = props.correo().copiaDe(
+                anticipo.getAreaGeneral() == null ? anticipo.getArea() : anticipo.getAreaGeneral(),
+                anticipo.getSede());
+
+        String asunto = "Solicitud de anticipo registrada · "
+                + textoPlano(anticipo.getCodigoAnticipo() == null ? "" : anticipo.getCodigoAnticipo())
+                + " · " + textoPlano(anticipo.getRazonSocial());
 
         try {
-            mail.enviar(para, copia, asunto, cuerpo);
+            mail.enviar(new ArrayList<>(para), casillas, asunto, plantillaConfirmacion(anticipo));
+            log.info("Aviso de registro del anticipo {} enviado a {} destinatario(s), {} en copia",
+                    anticipo.getSpId(), para.size(), casillas.size());
         } catch (Exception e) {
             // El correo es una notificacion, no parte de la transaccion de negocio: si falla,
             // la solicitud sigue registrada y el fallo queda en el log.
@@ -58,65 +94,164 @@ public class CorreoService {
         }
     }
 
+    // ---------------------------------------------------------------------------------
+    // Plantilla
+    // ---------------------------------------------------------------------------------
+
     private String plantillaConfirmacion(Anticipo a) {
-        StringBuilder filas = new StringBuilder();
-        fila(filas, "Fecha de Registro", a.getFecha() == null ? "" : FORMATO.format(a.getFecha().atZone(zona)));
-        fila(filas, "Código de Anticipo", a.getCodigoAnticipo());
-        fila(filas, "Solicitante", a.getSolicitante());
-        fila(filas, "Concepto", a.getConcepto());
-        fila(filas, "Razón Social del Beneficiario", a.getRazonSocial());
-        fila(filas, "RUC del Beneficiario", a.getRucBeneficiario());
-        fila(filas, "Moneda", a.getMoneda());
-        fila(filas, "Importe", a.getImporte() == null ? "" : a.getImporte().toPlainString());
-        fila(filas, "Número de cuenta o código de pago", a.getCuentaCorriente());
-        fila(filas, "Tipo de operación", a.getTipoOperacion());
-        fila(filas, "¿Asume Logistics?", a.getAsumeLogistics());
-        fila(filas, "BL", a.getReferenciaBl());
-        fila(filas, "BK / Línea de Budget", a.getReferenciaBk());
-        fila(filas, "Cliente", a.getCliente());
-        fila(filas, "Área", a.getArea());
-        fila(filas, "Usuario Solicitante", a.getEmailUsuario());
+        String codigo = a.getCodigoAnticipo() == null || a.getCodigoAnticipo().isBlank()
+                ? "Pendiente de asignar" : a.getCodigoAnticipo();
+        String importe = a.getImporte() == null ? "—"
+                : (a.getMoneda() == null ? "" : a.getMoneda() + " ") + moneda(a.getImporte());
+
+        StringBuilder operacion = new StringBuilder();
+        fila(operacion, "Fecha de registro", a.getFecha() == null ? "" : FORMATO.format(a.getFecha().atZone(zona)));
+        fila(operacion, "Solicitante", a.getSolicitante());
+        fila(operacion, "Usuario que registra", a.getEmailUsuario());
+        fila(operacion, "Área", a.getArea() == null ? a.getAreaGeneral() : a.getArea());
+        fila(operacion, "Sede", a.getSede());
+        fila(operacion, "Concepto", a.getConcepto());
+        fila(operacion, "Tipo de operación", a.getTipoOperacion());
+        fila(operacion, "Cliente", a.getCliente());
+        fila(operacion, "BL / Referencia", a.getReferenciaBl());
+        fila(operacion, "BK / Línea de budget", a.getReferenciaBk());
+        fila(operacion, "¿Asume Logistics?", a.getAsumeLogistics());
+
+        StringBuilder pago = new StringBuilder();
+        fila(pago, "Beneficiario", a.getRazonSocial());
+        fila(pago, "RUC del beneficiario", a.getRucBeneficiario());
+        fila(pago, "Número de cuenta o código de pago", a.getCuentaCorriente());
+        fila(pago, "Moneda", a.getMoneda());
 
         return """
-                <div style="background-color:#f4f4f4;padding:20px;font-family:Arial,sans-serif;">
-                  <div style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:8px;
-                              overflow:hidden;box-shadow:0 4px 15px rgba(0,0,0,0.1);">
-                    <div style="background-color:#2969b0;color:#ffffff;padding:25px;text-align:center;">
-                      <h1 style="margin:0;font-size:24px;">Confirmación de Solicitud de Anticipo</h1>
-                    </div>
-                    <div style="padding:20px 30px;">
-                      <p style="font-size:16px;color:#333333;line-height:1.5;">
-                        Hola,<br><br>
-                        Se ha registrado exitosamente su solicitud con los siguientes detalles:
-                      </p>
-                      <table style="width:100%%;border-collapse:collapse;margin-top:20px;font-size:14px;">
-                        <tbody>%s</tbody>
-                      </table>
-                      <p style="margin-top:24px;padding:12px 14px;background:#fff6e5;border-left:4px solid #f0ad4e;
-                                font-size:14px;color:#664d03;">
-                        Recuerde que las solicitudes registradas después del mediodía (%s) se procesan
-                        al día siguiente.
-                      </p>
-                      <p style="margin-top:20px;font-size:14px;color:#555555;">
-                        Una vez efectuado el pago, deberá adjuntar la(s) factura(s) desde el módulo de
-                        historial. Mientras existan anticipos sin rendir no podrá registrar nuevas solicitudes.
-                      </p>
-                    </div>
-                    <div style="padding:16px 30px;background:#fafafa;font-size:12px;color:#888888;text-align:center;">
-                      PayControl · DP World Logistics · Mensaje automático, no responda a este correo.
-                    </div>
+                <!DOCTYPE html>
+                <html lang="es"><head><meta charset="utf-8">
+                <meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                <body style="margin:0;padding:0;background:#f2f4f7;">
+                  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">
+                    %s · %s · registrado correctamente
                   </div>
-                </div>
-                """.formatted(filas.toString(), escapar(props.rules().horaCorte()));
+                  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0"
+                         style="background:#f2f4f7;padding:24px 12px;">
+                    <tr><td align="center">
+                      <table role="presentation" width="640" cellpadding="0" cellspacing="0"
+                             style="width:640px;max-width:100%%;background:#ffffff;border:1px solid %s;
+                                    border-radius:6px;overflow:hidden;
+                                    font-family:'Segoe UI',Arial,Helvetica,sans-serif;">
+
+                        <tr><td style="background:%s;padding:20px 28px;">
+                          <div style="color:#ffffff;font-size:17px;font-weight:600;letter-spacing:.3px;">
+                            PayControl
+                          </div>
+                          <div style="color:#b9d1ea;font-size:12px;margin-top:2px;">
+                            DP World Logistics · Solicitudes de anticipo
+                          </div>
+                        </td></tr>
+
+                        <tr><td style="padding:26px 28px 6px;">
+                          <div style="font-size:12px;color:%s;text-transform:uppercase;letter-spacing:.6px;">
+                            Constancia de registro
+                          </div>
+                          <h1 style="margin:6px 0 0;font-size:21px;line-height:1.3;color:%s;font-weight:600;">
+                            Su solicitud de anticipo quedó registrada
+                          </h1>
+                        </td></tr>
+
+                        <tr><td style="padding:18px 28px 0;">
+                          <table role="presentation" width="100%%" cellpadding="0" cellspacing="0"
+                                 style="background:%s;border:1px solid %s;border-radius:6px;">
+                            <tr>
+                              <td style="padding:16px 18px;">
+                                <div style="font-size:11px;color:%s;text-transform:uppercase;letter-spacing:.6px;">
+                                  Código de anticipo
+                                </div>
+                                <div style="font-size:22px;font-weight:700;color:%s;margin-top:4px;
+                                            font-family:Consolas,'Courier New',monospace;">%s</div>
+                              </td>
+                              <td style="padding:16px 18px;text-align:right;">
+                                <div style="font-size:11px;color:%s;text-transform:uppercase;letter-spacing:.6px;">
+                                  Importe solicitado
+                                </div>
+                                <div style="font-size:22px;font-weight:700;color:%s;margin-top:4px;">%s</div>
+                              </td>
+                            </tr>
+                          </table>
+                        </td></tr>
+
+                        %s
+                        %s
+
+                        <tr><td style="padding:4px 28px 0;">
+                          <table role="presentation" width="100%%" cellpadding="0" cellspacing="0"
+                                 style="border-left:3px solid #c79100;background:#fff9e8;border-radius:4px;">
+                            <tr><td style="padding:12px 16px;font-size:13px;color:#6b5400;line-height:1.55;">
+                              Las solicitudes registradas después del mediodía (%s) se procesan al día siguiente.
+                            </td></tr>
+                          </table>
+                        </td></tr>
+
+                        <tr><td style="padding:18px 28px 26px;font-size:13px;color:%s;line-height:1.6;">
+                          Una vez efectuado el pago, adjunte la factura desde el módulo
+                          <strong>Historial y rendición</strong> de PayControl. Mientras existan anticipos
+                          sin rendir no podrá registrar nuevas solicitudes.
+                        </td></tr>
+
+                        <tr><td style="background:#f7f9fb;border-top:1px solid %s;padding:16px 28px;
+                                       font-size:11px;color:%s;line-height:1.6;">
+                          Mensaje automático de PayControl · DP World Logistics. No responda a este correo;
+                          para cualquier consulta escriba al área correspondiente.<br>
+                          Este mensaje y sus datos son de uso interno.
+                        </td></tr>
+                      </table>
+                    </td></tr>
+                  </table>
+                </body></html>
+                """.formatted(
+                escapar(codigo), escapar(a.getRazonSocial()),
+                BORDE, AZUL, SUAVE, TEXTO,
+                AZUL_CLARO, BORDE, SUAVE, AZUL, escapar(codigo), SUAVE, AZUL, escapar(importe),
+                seccion("Datos de la operación", operacion.toString()),
+                seccion("Datos de pago", pago.toString()),
+                escapar(props.rules().horaCorte()),
+                TEXTO, BORDE, SUAVE);
+    }
+
+    private static String seccion(String titulo, String filas) {
+        return """
+                <tr><td style="padding:22px 28px 0;">
+                  <div style="font-size:12px;color:%s;text-transform:uppercase;letter-spacing:.6px;
+                              border-bottom:1px solid %s;padding-bottom:6px;margin-bottom:2px;">%s</div>
+                  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0"
+                         style="font-size:13px;color:%s;">%s</table>
+                </td></tr>
+                """.formatted(SUAVE, BORDE, escapar(titulo), TEXTO, filas);
     }
 
     private static void fila(StringBuilder sb, String etiqueta, String valor) {
+        if (valor == null || valor.isBlank()) {
+            return;
+        }
         sb.append("""
-                <tr style="background-color:#f8f9fa;">
-                  <td style="padding:12px 15px;border-bottom:1px solid #dee2e6;color:#111111;font-weight:bold;">%s:</td>
-                  <td style="padding:12px 15px;border-bottom:1px solid #dee2e6;color:#333333;">%s</td>
+                <tr>
+                  <td style="padding:9px 0;border-bottom:1px solid %s;color:%s;width:44%%;
+                             vertical-align:top;">%s</td>
+                  <td style="padding:9px 0;border-bottom:1px solid %s;color:%s;font-weight:600;
+                             vertical-align:top;">%s</td>
                 </tr>
-                """.formatted(escapar(etiqueta), escapar(valor)));
+                """.formatted(BORDE, SUAVE, escapar(etiqueta), BORDE, TEXTO, escapar(valor)));
+    }
+
+    private static String moneda(BigDecimal valor) {
+        DecimalFormatSymbols simbolos = new DecimalFormatSymbols(Locale.ROOT);
+        simbolos.setGroupingSeparator(',');
+        simbolos.setDecimalSeparator('.');
+        return new DecimalFormat("#,##0.00", simbolos).format(valor);
+    }
+
+    private static void anadir(LinkedHashSet<String> destinos, String correo) {
+        if (correo != null && correo.contains("@")) {
+            destinos.add(correo.trim());
+        }
     }
 
     /** Escape de HTML. Imprescindible: estos valores los escribe el usuario. */

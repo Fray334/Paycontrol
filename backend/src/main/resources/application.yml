@@ -179,6 +179,41 @@ paycontrol:
     max-bytes-por-archivo: 15728640
 
   # -----------------------------------------------------------------------------------
+  # Aviso de anticipo registrado: a quien se copia segun el area (y la sede, en Costos).
+  # Las claves van sin tildes y en mayusculas; el area llega de SharePoint escrita a mano.
+  # -----------------------------------------------------------------------------------
+  correo:
+    incluir-agencia: ${CORREO_INCLUIR_AGENCIA:true}
+    sede-paita: PAITA
+    defecto:
+      - dpwl.gestiondevb@dpworld.com
+      - dpwl.slianalisis@dpworld.com
+      - mvilca@pe.dpworld.com
+    paita:
+      - dpwl.costospaita@dpworld.com
+    casillas:
+      "[SERVICIOS LOGISTICOS INTEGRALES]":
+        - dpwl.gestiondevb@dpworld.com
+        - dpwl.slianalisis@dpworld.com
+        - mvilca@pe.dpworld.com
+      "[FFWW]":
+        - dpwl.opsairff@dpworld.com
+        - dpwl.opsoceanff@dpworld.com
+      "[FFWD]":
+        - dpwl.opsairff@dpworld.com
+        - dpwl.opsoceanff@dpworld.com
+      "[COSTOS]":
+        - dpwl.gestiondevb@dpworld.com
+        - dpwl.slianalisis@dpworld.com
+        - mvilca@pe.dpworld.com
+        - dpwl.controlcostos@dpworld.com
+      # El original tenia lista propia para esta area; se conserva (decision del 21/09/2026).
+      "[ATENCION AL CLIENTE]":
+        - luis.pereze@dpworld.com
+        - eduardo.zapata@dpworld.com
+        - sandro.solorzano@dpworld.com
+
+  # -----------------------------------------------------------------------------------
   # Reglas de negocio
   # -----------------------------------------------------------------------------------
   rules:

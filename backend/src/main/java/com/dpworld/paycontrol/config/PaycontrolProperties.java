@@ -16,6 +16,7 @@ public record PaycontrolProperties(
         Graph graph,
         Integral integral,
         Gemini gemini,
+        Correo correo,
         Rules rules,
         RateLimit rateLimit,
         Cors cors,
@@ -168,6 +169,47 @@ public record PaycontrolProperties(
             @DefaultValue("5") int reintentos,
             @DefaultValue("2000") long esperaBaseMs,
             @DefaultValue("60000") long esperaMaximaMs) {
+    }
+
+    /**
+     * A quien se avisa de cada anticipo registrado.
+     *
+     * <p>Las casillas van en configuracion y no en el codigo porque cambian por reorganizaciones
+     * internas, no por cambios de la aplicacion: quien reparte el trabajo de un area puede querer
+     * otra lista manana sin que eso sea una version nueva.
+     *
+     * @param casillas    area normalizada (sin tildes, en mayusculas) -> casillas en copia
+     * @param defecto     copia para las areas que no figuren en el mapa
+     * @param paita       casillas que se anaden cuando la sede es Paita
+     * @param sedePaita   como se escribe Paita en el campo Sede
+     * @param incluirAgencia si la casilla de la agencia o beneficiario va en el «Para»
+     */
+    public record Correo(
+            Map<String, List<String>> casillas,
+            @DefaultValue("") List<String> defecto,
+            @DefaultValue("") List<String> paita,
+            @DefaultValue("PAITA") String sedePaita,
+            @DefaultValue("true") boolean incluirAgencia) {
+
+        public List<String> copiaDe(String area, String sede) {
+            List<String> base = casillas == null ? null : casillas.get(Correo.normalizar(area));
+            List<String> copia = new java.util.ArrayList<>(base == null ? defecto : base);
+            boolean esCostos = "COSTOS".equals(Correo.normalizar(area));
+            if (esCostos && sedePaita.equalsIgnoreCase(Correo.normalizar(sede))) {
+                copia.addAll(paita);
+            }
+            return copia.stream().filter(c -> c != null && !c.isBlank()).distinct().toList();
+        }
+
+        /** Las areas llegan de SharePoint escritas a mano: con tildes, sin ellas y en cualquier caja. */
+        public static String normalizar(String valor) {
+            if (valor == null) {
+                return "";
+            }
+            String sinTildes = java.text.Normalizer.normalize(valor, java.text.Normalizer.Form.NFD)
+                    .replaceAll("\\p{M}", "");
+            return sinTildes.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("\\s+", " ");
+        }
     }
 
     /** Reglas de negocio portadas desde la Power App. */
