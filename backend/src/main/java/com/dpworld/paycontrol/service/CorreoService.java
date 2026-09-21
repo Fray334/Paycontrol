@@ -119,6 +119,24 @@ public class CorreoService {
         }
     }
 
+    /**
+     * Envia el aviso a un unico buzon, por el mismo camino que el real.
+     *
+     * <p>Existe porque la primera prueba se hizo por un atajo —cuerpo si, adjuntos no— y el logo
+     * llegaba roto sin que fallara nada: la plantilla estaba bien y la prueba mal. Cualquier
+     * comprobacion tiene que recorrer el mismo codigo que el envio de verdad.
+     */
+    public void enviarPrueba(String destino, Anticipo ejemplo) {
+        List<GraphMailClient.Adjunto> incrustados = logo == null ? List.of()
+                : List.of(new GraphMailClient.Adjunto("dpworld-logo.png", "image/png", logo, CID_LOGO));
+        mail.enviar(List.of(destino), List.of(),
+                "[PRUEBA] Solicitud de anticipo registrada · "
+                        + textoPlano(ejemplo.getCodigoAnticipo()) + " · " + textoPlano(ejemplo.getRazonSocial()),
+                plantillaConfirmacion(ejemplo), incrustados);
+        log.info("Aviso de prueba enviado a {} ({} bytes de logo incrustado)", destino,
+                logo == null ? 0 : logo.length);
+    }
+
     // ---------------------------------------------------------------------------------
     // Plantilla
     // ---------------------------------------------------------------------------------

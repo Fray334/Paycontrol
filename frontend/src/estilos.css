@@ -1247,7 +1247,7 @@ body {
 /* Corrección de un anticipo devuelto por Costos. */
 .campos-correccion {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
   gap: 0.75rem 1rem;
   margin-bottom: 1rem;
 }
@@ -1269,3 +1269,66 @@ body {
 .bloqueados .detalle-anticipo {
   margin-top: 0.75rem;
 }
+
+/* Facturas leídas dentro del panel de rendición.
+   No reutiliza .tabla-historial a propósito: aquella lleva `white-space: nowrap`, pensado para
+   filas de una línea, y aquí hay nombres de archivo de 90 caracteres que estiraban la fila
+   —y con ella la tabla de fuera— hasta 1 481 px en un móvil de 390. */
+.tabla-facturas {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  table-layout: fixed;
+}
+
+.tabla-facturas th,
+.tabla-facturas td {
+  padding: 8px 10px;
+  text-align: left;
+  border-bottom: 1px solid #eef0f4;
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tabla-facturas thead th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  color: var(--texto-suave);
+  background: #f8fafc;
+}
+
+.tabla-facturas .chip { margin-top: 4px; display: inline-block; }
+
+/* Reparto de columnas: el nombre del archivo manda, pero recortado. Partirlo carácter a
+   carácter convertía una fila en trece líneas ilegibles; con la elipsis se lee de un vistazo
+   y el nombre completo sigue disponible al mantener pulsado. */
+.tabla-facturas th:nth-child(1), .tabla-facturas td:nth-child(1) { width: 40%; }
+.tabla-facturas th:nth-child(2), .tabla-facturas td:nth-child(2) { width: 20%; }
+.tabla-facturas th:nth-child(3), .tabla-facturas td:nth-child(3) { width: 17%; }
+.tabla-facturas th:nth-child(4), .tabla-facturas td:nth-child(4) { width: 23%; }
+
+.tabla-facturas td:first-child .nombre-archivo {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* El detalle abierto nunca debe ensanchar la tabla que lo contiene: lo que no quepa se parte,
+   y solo lo que de verdad no pueda partirse se desplaza dentro de su propio contenedor. */
+.fila-detalle td { overflow-wrap: anywhere; }
+
+/* La tabla del historial es ancha y se desplaza en horizontal dentro de su contenedor. El
+   detalle desplegado no debe arrastrarse con ella: si lo hace, para leer el panel de rendición
+   hay que deslizar media pantalla a la derecha. Anclado a la izquierda y al ancho visible, el
+   panel se queda donde se lee mientras la tabla se mueve por debajo. */
+.fila-detalle td > * {
+  position: sticky;
+  left: 0;
+  width: min(100%, calc(100vw - 2.5rem));
+  box-sizing: border-box;
+}
+.rendicion { overflow-wrap: anywhere; }
+.analisis-mensaje { overflow-wrap: anywhere; }

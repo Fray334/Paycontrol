@@ -307,7 +307,7 @@ function ResumenAnalisis({
 
       {analisis.facturas.length > 0 && (
         <div className="contenedor-tabla">
-          <table className="tabla-historial">
+          <table className="tabla-facturas">
             <thead>
               <tr>
                 <th scope="col">Archivo</th>
@@ -320,7 +320,9 @@ function ResumenAnalisis({
               {analisis.facturas.map((f, i) => (
                 <tr key={`${f.archivo}-${f.numero ?? i}`}>
                   <td>
-                    {f.archivo}
+                    <span className="nombre-archivo" title={f.archivo}>
+                      {f.archivo}
+                    </span>
                     {f.contenedor && <div className="texto-ayuda">de {f.contenedor}</div>}
                   </td>
                   <td>{f.numero ?? '—'}</td>
