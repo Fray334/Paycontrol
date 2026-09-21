@@ -6,6 +6,7 @@ import { FormularioSolicitud } from './FormularioSolicitud';
 import { Confirmacion } from './Confirmacion';
 import { Historial } from './Historial';
 import { Administracion } from './Administracion';
+import { Tablero } from './Tablero';
 import { Catalogos } from './Catalogos';
 import { Bandeja, type ClaveBandeja } from './Bandeja';
 import { BarreraDeError } from '../componentes/BarreraDeError';
@@ -158,6 +159,7 @@ export function Principal() {
 
             {modulo === 'catalogos' && <Catalogos />}
 
+            {modulo === 'tablero' && <Tablero />}
             {modulo === 'administracion' && <Administracion alVolver={irAlInicioDeSolicitud} />}
 
             {(modulo === 'costos' || modulo === 'mesa-partes' || modulo === 'contabilidad') && (

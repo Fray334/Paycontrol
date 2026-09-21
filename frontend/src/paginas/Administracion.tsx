@@ -815,7 +815,8 @@ function PanelIdentidad() {
           {rolesFlujo.filter((r) => r.activo).length === 0 && (
             <tr>
               <td colSpan={3} className="texto-ayuda">
-                Nadie tiene rol de bandeja todavía. Los administradores generales ven las tres.
+                Nadie tiene un rol asignado todavía. Los administradores generales ven las tres
+                bandejas y el tablero.
               </td>
             </tr>
           )}
@@ -882,6 +883,7 @@ const ETIQUETA_ROL: Record<string, string> = {
   COSTOS: 'Costos',
   MESA_PARTES: 'Mesa de Partes',
   CONTABILIDAD: 'Contabilidad',
+  TABLERO: 'Pendientes por rendir (solo lectura)',
 };
 
 /**
@@ -914,10 +916,12 @@ function FormularioRolFlujo({ alGuardar }: { alGuardar: () => Promise<void> }) {
 
   return (
     <form onSubmit={enviar} className="tarjeta bloque-area">
-      <h3>Roles del flujo documental</h3>
+      <h3>Roles</h3>
       <p className="texto-ayuda">
-        Dan acceso a la bandeja correspondiente. Un administrador general ve las tres sin
-        necesidad de figurar aquí.
+        Los tres primeros dan acceso a su bandeja del flujo documental; un administrador general
+        las ve todas sin figurar aquí. «Pendientes por rendir» solo abre el tablero de jefatura,
+        que es de lectura: no mueve expedientes ni toca anticipos. Los administradores de área ya
+        lo tienen, limitado a su área.
       </p>
       {error && (
         <div className="aviso aviso-error" role="alert">

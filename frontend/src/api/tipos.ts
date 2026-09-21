@@ -23,6 +23,8 @@ export interface Perfil {
   nombre: string;
   esAdmin: boolean;
   roles: string[];
+  /** Claves de área que administra. Dan acceso al tablero sin rol explícito. */
+  areasAdministradas: string[];
 }
 
 export interface AreaGeneral {
@@ -522,4 +524,27 @@ export interface AnalisisFactura {
   discrepancias: Discrepancia[];
   mensaje: string;
   requiereConfirmacion: boolean;
+}
+
+/** Una persona con anticipos sin rendir. Los importes van por moneda: no se suman entre sí. */
+export interface FilaTablero {
+  persona: string;
+  anticipos: number;
+  montos: Record<string, number>;
+  diasMasAntiguo: number;
+}
+
+export interface TableroPendientes {
+  agrupacion: 'EJECUTIVO' | 'REGISTRADOR';
+  /** TODO cuenta también lo anterior a la fecha de corte; BLOQUEANTE solo lo que impide pedir más. */
+  ambito: 'TODO' | 'BLOQUEANTE';
+  filas: FilaTablero[];
+  personas: number;
+  anticipos: number;
+  totalPorMoneda: Record<string, number>;
+  /** Áreas incluidas; vacío significa todas. */
+  areas: string[];
+  calculadoEn: string;
+  diasGracia: number;
+  fechaCorte: string | null;
 }

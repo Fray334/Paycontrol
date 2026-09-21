@@ -28,6 +28,8 @@ public record AuthenticatedUser(
         MESA_PARTES,
         /** Cierra la rendicion dejando el estado final en SharePoint. */
         CONTABILIDAD,
+        /** Solo lectura: abre el tablero de pendientes por rendir. Lo conceden los administradores. */
+        TABLERO,
         ADMIN;
 
         public String authority() {

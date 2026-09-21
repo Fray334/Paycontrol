@@ -1332,3 +1332,87 @@ body {
 }
 .rendicion { overflow-wrap: anywhere; }
 .analisis-mensaje { overflow-wrap: anywhere; }
+
+/* --- Tablero de pendientes ---------------------------------------------------------- */
+
+.tablero { display: flex; flex-direction: column; gap: 1rem; }
+
+.tablero h2 { margin: 0 0 0.25rem; }
+
+.conmutador { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+.cifras-tablero {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+}
+
+.cifra-destacada {
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  padding: 0.75rem 1rem;
+}
+
+.cifra-etiqueta {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--texto-suave);
+  margin-bottom: 0.25rem;
+}
+
+.cifra-destacada strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+
+.grafico-barras {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+/* El importe es el dato que se compara: nunca puede quedar fuera de pantalla. En cuanto el
+   nombre y la cifra no caben juntos, la cifra baja de línea en vez de recortarse. */
+.barra-cabecera {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+
+.barra-puesto {
+  min-width: 1.5rem;
+  color: var(--texto-suave);
+  font-variant-numeric: tabular-nums;
+}
+
+/* El nombre cede espacio al importe, que es el dato que se compara. */
+.barra-persona { flex: 1 1 8rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.barra-valor { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.barra-pista {
+  height: 10px;
+  background: #eef2f7;
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 4px 0 2px;
+}
+
+.barra-relleno {
+  height: 100%;
+  background: var(--azul-marca, #0b3d75);
+  border-radius: 999px;
+}
+
+/* Antigüedad en dos escalones. Con un solo umbral a los 90 días salía TODO rojo -la deuda
+   histórica ronda los 300- y un gráfico entero en rojo no distingue nada: el color deja de
+   informar. El rojo queda para lo que pasa del medio año. */
+.barra-relleno.barra-atencion { background: #c77700; }
+.barra-relleno.barra-vieja { background: #b3261e; }
+
+.barra-pie { margin-left: 2rem; }

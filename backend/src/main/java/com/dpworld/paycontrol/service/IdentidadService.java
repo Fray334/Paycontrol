@@ -124,6 +124,11 @@ public class IdentidadService {
     }
 
     /** Areas cuyo alcance administra este usuario. Vacio si no es administrador de area. */
+    /** Si administra al menos un area. Lo usa el tablero para dar acceso sin rol explicito. */
+    public boolean administraAlgunArea(String email) {
+        return !areasAdministradas(email).isEmpty();
+    }
+
     public Set<String> areasAdministradas(String email) {
         if (email == null || email.isBlank()) {
             return Set.of();
@@ -386,7 +391,7 @@ public class IdentidadService {
         AuthenticatedUser.Role valido = aRol(rol == null ? "" : rol.trim().toUpperCase(Locale.ROOT));
         if (valido == null || valido == AuthenticatedUser.Role.ADMIN
             || valido == AuthenticatedUser.Role.SOLICITANTE) {
-            throw new ReglaNegocioException("Rol no valido para el flujo documental");
+            throw new ReglaNegocioException("Ese rol no se concede desde el panel");
         }
         jdbc.sql("""
                     INSERT INTO usuario_rol (email, rol, creado_por)

@@ -19,6 +19,7 @@ export type ClaveModulo =
   | 'costos'
   | 'mesa-partes'
   | 'contabilidad'
+  | 'tablero'
   | 'administracion';
 
 export interface Modulo {
@@ -83,6 +84,17 @@ export const MODULOS: Modulo[] = [
     icono: '◩',
     grupo: 'Flujo documental',
     visible: CON_ROL('ROLE_CONTABILIDAD'),
+  },
+  {
+    clave: 'tablero',
+    etiqueta: 'Pendientes por rendir',
+    descripcion: 'Cuánto y quién debe factura',
+    icono: '▤',
+    grupo: 'Sistema',
+    // Lo ven el rol TABLERO, los administradores generales y los de área: el backend vuelve a
+    // comprobarlo y además recorta lo que cada uno puede mirar.
+    visible: (p) => p?.esAdmin === true || (p?.roles ?? []).includes('ROLE_TABLERO')
+      || (p?.areasAdministradas ?? []).length > 0,
   },
   {
     clave: 'administracion',
