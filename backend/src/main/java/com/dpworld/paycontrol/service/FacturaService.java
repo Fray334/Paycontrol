@@ -165,26 +165,38 @@ public class FacturaService {
         List<FacturaDetalle> detalles = new ArrayList<>();
         java.util.Set<String> documentosAnticipo = documentosDe(anticipo);
 
+        // Los archivos se guardan en espera antes de leer: si la lectura falla o el modelo esta
+        // saturado, el envio sigue siendo confirmable sin volver a subir nada.
+        List<GeminiFacturaClient.Documento> aLeer = new ArrayList<>();
+        Map<String, ExpansorDeFacturas.Documento> porNombre = new java.util.LinkedHashMap<>();
         for (ExpansorDeFacturas.Documento documento : documentos) {
-            byte[] contenido = documento.contenido();
             String nombre = SharePointRestClient.sanearNombre(documento.nombre());
+            staging.guardar(envio.getId(), nombre, documento.contentType(), documento.contenido());
+            aLeer.add(new GeminiFacturaClient.Documento(nombre, documento.contenido(), documento.contentType()));
+            porNombre.put(nombre, documento);
+        }
 
-            staging.guardar(envio.getId(), nombre, documento.contentType(), contenido);
+        // Una sola llamada para todo el envio siempre que quepa: ver GeminiFacturaClient.
+        GeminiFacturaClient.Lectura lectura = gemini.leer(aLeer);
+        log.info("Envio {}: {} documentos leidos en {} llamadas ({} de memoria, {} tokens)",
+                envio.getId(), documentos.size(), lectura.llamadas(), lectura.documentosDesdeCache(),
+                lectura.tokensEntrada() + lectura.tokensSalida());
 
-            GeminiFacturaClient.Resultado lectura =
-                    gemini.extraer(nombre, contenido, documento.contentType());
+        for (GeminiFacturaClient.LecturaDocumento leido : lectura.documentos()) {
+            String nombre = leido.nombre();
+            ExpansorDeFacturas.Documento documento = porNombre.get(nombre);
 
-            if (!lectura.exito() || lectura.facturas().isEmpty()) {
+            if (!leido.exito() || leido.facturas().isEmpty()) {
                 huboLecturaFallida = true;
                 // Se guarda el motivo del primero que falla. Sin el, un envio con la lectura
                 // automatica apagada produce las mismas tres discrepancias que un PDF ilegible,
                 // y quien rinde no puede distinguir un problema suyo de una funcion desactivada.
-                if (motivoLectura == null && lectura.error() != null) {
-                    motivoLectura = lectura.error();
+                if (motivoLectura == null && leido.error() != null) {
+                    motivoLectura = leido.error();
                 }
             }
 
-            for (GeminiFacturaClient.FacturaLeida f : lectura.facturas()) {
+            for (GeminiFacturaClient.FacturaLeida f : leido.facturas()) {
                 FacturaExtraida registro = new FacturaExtraida();
                 registro.setAnticipoSpId(anticipoId);
                 registro.setEnvioId(envio.getId());
@@ -192,7 +204,6 @@ public class FacturaService {
                 registro.setNumeroFactura(f.numeroFactura());
                 registro.setTotal(f.total());
                 registro.setShippingReference(f.shippingReference());
-                registro.setRespuestaCruda(lectura.respuestaCruda());
                 extraidas.save(registro);
 
                 if (f.total() != null) {
@@ -204,8 +215,10 @@ public class FacturaService {
                 if (f.shippingReference() != null) {
                     referencias.add(f.shippingReference());
                 }
-                detalles.add(new FacturaDetalle(nombre, documento.contenedor(), f.numeroFactura(), f.total(),
-                        f.shippingReference(), coincideConAlguno(f.shippingReference(), documentosAnticipo)));
+                detalles.add(new FacturaDetalle(nombre,
+                        documento == null ? null : documento.contenedor(),
+                        f.numeroFactura(), f.total(), f.shippingReference(),
+                        coincideConAlguno(f.shippingReference(), documentosAnticipo)));
             }
         }
 

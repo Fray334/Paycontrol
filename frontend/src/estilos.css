@@ -1202,3 +1202,44 @@ body {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+/* Confirmación de acciones sin vuelta atrás (cerrar un anticipo, por ahora). */
+.dialogo {
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  padding: 1.5rem;
+  max-width: 32rem;
+  width: calc(100% - 2rem);
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 25%);
+}
+
+.dialogo::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.dialogo h3 {
+  margin: 0 0 0.75rem;
+}
+
+.dialogo-advertencia {
+  margin: 0 0 1rem;
+  line-height: 1.5;
+}
+
+.dialogo .detalle-anticipo {
+  margin-bottom: 1.25rem;
+}
+
+.dialogo .acciones {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.boton-peligro {
+  background: var(--peligro, #b3261e);
+  color: #fff;
+  border-color: transparent;
+}

@@ -155,7 +155,19 @@ public record PaycontrolProperties(
             @DefaultValue("10") int maxArchivosPorEnvio,
             /** Facturas en PDF admitidas por envio una vez abiertos los comprimidos. */
             @DefaultValue("40") int maxDocumentosPorEnvio,
-            @DefaultValue("15728640") long maxBytesPorArchivo) {
+            @DefaultValue("15728640") long maxBytesPorArchivo,
+            /** Tope del plan: llamadas por minuto. Las peticiones salen espaciadas para no rozarlo. */
+            @DefaultValue("15") int llamadasPorMinuto,
+            /** Tope del plan: llamadas por dia. Al agotarse se rinde sin lectura automatica. */
+            @DefaultValue("500") int llamadasPorDia,
+            /** Documentos que viajan en una misma llamada. */
+            @DefaultValue("8") int documentosPorLlamada,
+            /** Bytes maximos de una peticion, ya contando el crecimiento de base64. */
+            @DefaultValue("14000000") long bytesPorLlamada,
+            /** Intentos por llamada, contando el primero. */
+            @DefaultValue("5") int reintentos,
+            @DefaultValue("2000") long esperaBaseMs,
+            @DefaultValue("60000") long esperaMaximaMs) {
     }
 
     /** Reglas de negocio portadas desde la Power App. */

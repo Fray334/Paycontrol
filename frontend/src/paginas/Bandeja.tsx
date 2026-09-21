@@ -5,6 +5,7 @@ import { ETIQUETA_ESTADO } from '../api/expediente';
 import { Desplegable } from '../componentes/Desplegable';
 import { DocumentosAnticipo } from '../componentes/DocumentosAnticipo';
 import { HistorialExpediente } from '../componentes/HistorialExpediente';
+import { DialogoConfirmacion } from '../componentes/DialogoConfirmacion';
 
 /**
  * Bandeja de un área del flujo documental.
@@ -28,6 +29,8 @@ interface Accion {
   exigeComentario: boolean;
   destacada?: boolean;
   peligro?: boolean;
+  /** Acción sin vuelta atrás: se pide confirmarla en un diálogo con los datos del anticipo. */
+  reconfirma?: { titulo: string; advertencia: string; etiqueta: string };
 }
 
 const ACCIONES: Record<ClaveBandeja, Accion[]> = {
@@ -76,6 +79,13 @@ const ACCIONES: Record<ClaveBandeja, Accion[]> = {
       ruta: 'cerrar',
       exigeComentario: false,
       destacada: true,
+      reconfirma: {
+        titulo: '¿Cerrar este anticipo?',
+        advertencia:
+          'El anticipo quedará como «Rendido a contabilidad» en SharePoint y el expediente se dará '
+          + 'por terminado. Es el último paso del circuito: no se puede deshacer desde la aplicación.',
+        etiqueta: 'Sí, cerrar el anticipo',
+      },
     },
     {
       clave: 'devolver',
@@ -509,10 +519,12 @@ function Revision({
 }) {
   const [comentario, setComentario] = useState('');
   const [enCurso, setEnCurso] = useState<string | null>(null);
+  const [porConfirmar, setPorConfirmar] = useState<Accion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refresco, setRefresco] = useState(0);
 
   async function ejecutar(accion: Accion) {
+    setPorConfirmar(null);
     setEnCurso(accion.clave);
     setError(null);
     try {
@@ -561,6 +573,23 @@ function Revision({
         placeholder="Obligatorio para observar o devolver; opcional al dar conformidad."
       />
 
+      {porConfirmar?.reconfirma && (
+        <DialogoConfirmacion
+          titulo={porConfirmar.reconfirma.titulo}
+          advertencia={porConfirmar.reconfirma.advertencia}
+          datos={[
+            ['Anticipo', fila.codigoAnticipo ?? `#${fila.anticipoSpId}`],
+            ['Importe', fila.importe == null ? '—' : `${fila.moneda ?? ''} ${Number(fila.importe).toFixed(2)}`],
+            ['Beneficiario', fila.razonSocial ?? '—'],
+            ['Solicitante', fila.solicitante ?? fila.emailUsuario ?? '—'],
+          ]}
+          etiquetaConfirmar={porConfirmar.reconfirma.etiqueta}
+          ocupado={enCurso != null}
+          alConfirmar={() => void ejecutar(porConfirmar)}
+          alCancelar={() => setPorConfirmar(null)}
+        />
+      )}
+
       <div className="acciones">
         {acciones.map((a) => (
           <button
@@ -573,7 +602,7 @@ function Revision({
                 ? 'Escriba el motivo (al menos 10 caracteres)'
                 : undefined
             }
-            onClick={() => void ejecutar(a)}
+            onClick={() => (a.reconfirma ? setPorConfirmar(a) : void ejecutar(a))}
           >
             {enCurso === a.clave ? 'Procesando…' : a.etiqueta}
           </button>

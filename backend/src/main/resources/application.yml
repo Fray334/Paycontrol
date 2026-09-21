@@ -168,6 +168,14 @@ paycontrol:
     tolerancia-absoluta: ${FACTURA_TOLERANCIA_ABSOLUTA:1.00}
     max-archivos-por-envio: 10
     max-documentos-por-envio: 40
+    # Topes del plan de Gemini. Las llamadas se espacian para no provocar 429 propios.
+    llamadas-por-minuto: ${GEMINI_RPM:15}
+    llamadas-por-dia: ${GEMINI_RPD:500}
+    documentos-por-llamada: ${GEMINI_DOCS_POR_LLAMADA:8}
+    bytes-por-llamada: 14000000
+    reintentos: 5
+    espera-base-ms: 2000
+    espera-maxima-ms: 60000
     max-bytes-por-archivo: 15728640
 
   # -----------------------------------------------------------------------------------
