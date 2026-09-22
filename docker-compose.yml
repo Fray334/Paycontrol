@@ -85,3 +85,20 @@ services:
 
 volumes:
   paycontrol-db-data:
+
+# Red de doble pila (IPv4 + IPv6).
+#
+# Una red de Docker creada sin `enable_ipv6` es solo IPv4 aunque el equipo tenga IPv6, y entonces
+# la aplicacion depende de que la red de turno ofrezca IPv4: en un equipo conectado por un cable
+# que solo entrega IPv6 —caso real, 21/09/2026— el backend se queda sin Microsoft sin que nada en
+# el codigo este mal. Declarar las dos familias aqui evita atarse a ninguna.
+#
+# Si un anfitrion no tiene IPv6 habilitado en su motor de Docker, `up` avisa y basta con poner
+# `enable_ipv6: false` en un docker-compose.override.yml local.
+networks:
+  default:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16
+        - subnet: fd00:d0c:2::/64
