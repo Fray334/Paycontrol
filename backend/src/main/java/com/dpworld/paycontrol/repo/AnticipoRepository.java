@@ -13,9 +13,15 @@ public interface AnticipoRepository extends JpaRepository<Anticipo, Long> {
     /**
      * Anticipos que cuentan como pendientes de rendicion PARA UNA PERSONA.
      *
-     * <p>Un anticipo cuenta cuando: no tiene factura, supera el periodo de gracia, no esta
-     * anulado ni aplicado, no tiene justificacion aceptada y es posterior a la fecha de
-     * corte de la amnistia.
+     * <p>Un anticipo cuenta cuando su situacion es PENDIENTE_FACTURA (vista
+     * {@code v_situacion_anticipo}: pagado y sin rendir, o devuelto a quien rinde con «En
+     * revision»), supera el periodo de gracia, no tiene justificacion aceptada y es posterior a la
+     * fecha de corte de la amnistia.
+     *
+     * <p>Antes se miraba la bandera {@code factura_subida}. 365 anticipos ya «Rendido a
+     * contabilidad» la tienen en false porque su factura se gestiono fuera de la aplicacion, y
+     * contaban como deuda. Tampoco distinguia lo pagado de lo que aun no lo esta: no se puede
+     * exigir la factura de un pago que no se ha hecho.
      *
      * <p>La deuda se atribuye a dos personas, y solo a esas dos: quien lo registro
      * ({@code emailUsuario}) y el ejecutivo a cuyo nombre se pidio ({@code solicitante}).
@@ -30,17 +36,17 @@ public interface AnticipoRepository extends JpaRepository<Anticipo, Long> {
      * @param nombres nombres de ejecutivo del propio usuario; vacio si no es ejecutivo
      * @param corte   fecha de amnistia; use una fecha muy antigua para desactivarla
      */
-    @Query("""
-            SELECT a FROM Anticipo a
-            WHERE (LOWER(a.emailUsuario) = LOWER(:email)
-                   OR LOWER(a.solicitante) IN :nombres)
-              AND a.facturaSubida = false
+    @Query(nativeQuery = true, value = """
+            SELECT a.* FROM anticipo a
+            JOIN v_situacion_anticipo s ON s.sp_id = a.sp_id
+            WHERE (LOWER(a.email_usuario) = LOWER(:email)
+                   OR LOWER(a.solicitante) IN (:nombres))
+              AND s.situacion = 'PENDIENTE_FACTURA'
               AND a.fecha < :limite
               AND a.fecha >= :corte
-              AND (a.estado IS NULL OR a.estado NOT IN ('Anulado', 'Aplicado'))
               AND NOT EXISTS (
-                  SELECT 1 FROM Justificacion j
-                  WHERE j.anticipoSpId = a.spId AND j.estado = 'ACEPTADA')
+                  SELECT 1 FROM justificacion j
+                  WHERE j.anticipo_sp_id = a.sp_id AND j.estado = 'ACEPTADA')
             ORDER BY a.fecha ASC
             """)
     List<Anticipo> pendientesDeRendicion(@Param("email") String email,

@@ -31,7 +31,7 @@ interface FiltrosUi {
   sede: string;
   area: string;
   solicitante: string;
-  facturaSubida: '' | 'true' | 'false';
+  situacion: string;
   fechaDesde: string;
   fechaHasta: string;
 }
@@ -43,7 +43,7 @@ const FILTROS_VACIOS: FiltrosUi = {
   sede: '',
   area: '',
   solicitante: '',
-  facturaSubida: '',
+  situacion: '',
   fechaDesde: '',
   fechaHasta: '',
 };
@@ -116,7 +116,7 @@ export function Historial({ alVolver }: { alVolver: () => void }) {
     if (filtros.sede) p.set('sede', filtros.sede);
     if (filtros.area) p.set('area', filtros.area);
     if (filtros.solicitante) p.set('solicitante', filtros.solicitante);
-    if (filtros.facturaSubida) p.set('facturaSubida', filtros.facturaSubida);
+    if (filtros.situacion) p.set('situacion', filtros.situacion);
     if (filtros.fechaDesde) p.set('fechaDesde', inicioDelDia(filtros.fechaDesde));
     if (filtros.fechaHasta) p.set('fechaHasta', finDelDia(filtros.fechaHasta));
     p.set('ordenarPor', ordenarPor);
@@ -244,15 +244,19 @@ export function Historial({ alVolver }: { alVolver: () => void }) {
           )}
 
           <div className="campo">
-            <label htmlFor="h-factura">Factura</label>
+            <label htmlFor="h-situacion">Rendición</label>
             <select
-              id="h-factura"
-              value={filtros.facturaSubida}
-              onChange={(e) => cambiar('facturaSubida', e.target.value as FiltrosUi['facturaSubida'])}
+              id="h-situacion"
+              value={filtros.situacion}
+              onChange={(e) => cambiar('situacion', e.target.value)}
             >
               <option value="">Todas</option>
-              <option value="true">Con factura</option>
-              <option value="false">Sin factura</option>
+              <option value="PENDIENTE_FACTURA">Pendiente de factura</option>
+              <option value="PAGO_POR_CONFIRMAR">Pago por confirmar</option>
+              <option value="EN_VALIDACION">Enviado a costos</option>
+              <option value="CERRADO">Cerrado</option>
+              <option value="EN_APROBACION">En aprobación</option>
+              <option value="ANULADO">Anulado</option>
             </select>
           </div>
 
@@ -347,7 +351,7 @@ export function Historial({ alVolver }: { alVolver: () => void }) {
                   </button>
                 </th>
               ))}
-              <th scope="col">Factura</th>
+              <th scope="col">Rendición</th>
             </tr>
           </thead>
           <tbody>
@@ -450,11 +454,11 @@ function FilaAnticipo({
           </span>
         </td>
         <td>
-          {fila.facturaSubida ? (
-            <span className="chip chip-ok">Sí</span>
-          ) : (
-            <span className="chip chip-pendiente">No</span>
-          )}
+          {/* La situación, no la bandera factura_subida: 365 anticipos ya rendidos la tienen en
+              false porque su factura se gestionó fuera de la aplicación, y aquí salían como «No». */}
+          <span className={`chip ${CLASE_SITUACION[fila.situacion ?? ''] ?? ''}`}>
+            {ETIQUETA_SITUACION[fila.situacion ?? ''] ?? '—'}
+          </span>
         </td>
       </tr>
 
@@ -492,6 +496,10 @@ function FilaAnticipo({
 
             {/* `puedeSubirFactura` lo decide el servidor: quien lo registró, el ejecutivo a
                 cuyo nombre se pidió, o un administrador. No se deduce aquí. */}
+            {fila.puedeConfirmarPago && !rindiendo && panel == null && (
+              <ConfirmarPago fila={fila} alConfirmar={alRendir} />
+            )}
+
             {fila.puedeSubirFactura && !rindiendo && panel == null && (
               <div className="acciones">
                 <button
@@ -569,6 +577,59 @@ function FilaAnticipo({
         </tr>
       )}
     </>
+  );
+}
+
+/** Etiquetas de la situación, en el lenguaje de quien rinde. */
+const ETIQUETA_SITUACION: Record<string, string> = {
+  EN_APROBACION: 'En aprobación',
+  PAGO_POR_CONFIRMAR: 'Pago por confirmar',
+  PENDIENTE_FACTURA: 'Pendiente de factura',
+  EN_VALIDACION: 'Enviado a costos',
+  CERRADO: 'Cerrado',
+  ANULADO: 'Anulado',
+};
+
+const CLASE_SITUACION: Record<string, string> = {
+  PAGO_POR_CONFIRMAR: 'chip-proceso',
+  PENDIENTE_FACTURA: 'chip-pendiente',
+  EN_VALIDACION: 'chip-proceso',
+  CERRADO: 'chip-ok',
+  ANULADO: 'chip-anulado',
+};
+
+/**
+ * Pregunta si el anticipo ya se pagó. SharePoint no tiene constancia y la aplicación no puede
+ * saberlo sola: desde que alguien lo confirma, cuenta como pendiente de factura y puede bloquear.
+ */
+function ConfirmarPago({ fila, alConfirmar }: { fila: FilaHistorial; alConfirmar: () => void }) {
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function confirmar() {
+    setOcupado(true);
+    setError(null);
+    try {
+      await api.post(`/api/v1/anticipos/${fila.id}/confirmar-pago`, {});
+      alConfirmar();
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : 'No se pudo confirmar el pago.');
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <div className="aviso aviso-info confirmar-pago">
+      <p>
+        <strong>¿Ya se pagó este anticipo?</strong> Está aprobado y enviado a contabilidad, pero no
+        consta la transferencia. Confírmelo para poder rendirlo; si ya tiene la factura, basta con
+        rendirla.
+      </p>
+      {error && <p className="mensaje-error">{error}</p>}
+      <button type="button" className="boton boton-secundario" disabled={ocupado} onClick={() => void confirmar()}>
+        {ocupado ? 'Confirmando…' : 'Sí, ya se pagó'}
+      </button>
+    </div>
   );
 }
 

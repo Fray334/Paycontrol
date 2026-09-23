@@ -1,52 +1,49 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
-import type { TableroPendientes } from '../api/tipos';
+import type { SerieTablero, TableroPendientes } from '../api/tipos';
 
 /**
  * Tablero de pendientes por rendir, para jefaturas.
  *
- * Responde a una sola pregunta —quién debe facturas y por cuánto— y por eso no tiene filtros ni
- * series de tiempo: quien lo abre necesita verlo en tres segundos, y el detalle ya vive en
- * Historial.
+ * Una barra por persona, en dos tramos que sumados dan lo pendiente por cerrar:
+ *  - Pendiente de factura: pagado y sin rendir, o devuelto. Depende de esa persona y bloquea.
+ *  - Enviado a costos: ya rindió; falta que las áreas cierren. No depende de ella.
  *
- * Las barras se dibujan con CSS y no con una librería de gráficos. Una dependencia de 300 kB
- * para pintar treinta barras horizontales no se paga sola, y así el tablero se imprime y se lee
- * en un móvil sin depender de un lienzo que no escala.
+ * Así se ve de un golpe a quién hay que llamar (tramo oscuro largo) y dónde el atasco está en la
+ * validación (tramo claro largo). Lo que tiene el pago por confirmar se indica aparte: aún no es
+ * exigible.
  *
- * Los importes no se suman entre monedas: hay soles y dólares en la misma lista, y un total
- * mezclado no significaría nada. La barra mide la moneda dominante y el resto se muestra al lado.
+ * Cuenta con la misma regla que el bloqueo, en el servidor. Las barras son CSS, sin librería de
+ * gráficos, y los importes no se suman entre monedas.
  */
 export function Tablero() {
   const [datos, setDatos] = useState<TableroPendientes | null>(null);
   const [agrupacion, setAgrupacion] = useState<'EJECUTIVO' | 'REGISTRADOR'>('EJECUTIVO');
-  const [ambito, setAmbito] = useState<'TODO' | 'BLOQUEANTE'>('TODO');
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
 
   const consultar = useCallback(async () => {
     setCargando(true);
     try {
-      setDatos(
-        await api.get<TableroPendientes>(
-          `/api/v1/tablero/pendientes?agrupacion=${agrupacion}&ambito=${ambito}`,
-        ),
-      );
+      setDatos(await api.get<TableroPendientes>(`/api/v1/tablero/pendientes?agrupacion=${agrupacion}`));
       setError(null);
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : 'No se pudo cargar el tablero.');
     } finally {
       setCargando(false);
     }
-  }, [agrupacion, ambito]);
+  }, [agrupacion]);
 
   useEffect(() => {
     void consultar();
   }, [consultar]);
 
-  const monedas = datos ? Object.keys(datos.totalPorMoneda) : [];
-  const dominante = monedas.length > 0 ? monedaDominante(datos!.totalPorMoneda) : 'US$';
+  const dominante = datos ? monedaDominante(datos.pendienteFactura, datos.enviadoCostos) : 'US$';
   const maximo = datos
-    ? Math.max(...datos.filas.map((f) => f.montos[dominante] ?? 0), 1)
+    ? Math.max(
+        ...datos.filas.map((f) => monto(f.pendienteFactura, dominante) + monto(f.enviadoCostos, dominante)),
+        1,
+      )
     : 1;
 
   return (
@@ -55,28 +52,9 @@ export function Tablero() {
         <div>
           <h2>Pendientes por rendir</h2>
           <p className="texto-ayuda">
-            Anticipos pagados que siguen sin factura, pasados los {datos?.diasGracia ?? 15} días de
-            gracia.{' '}
-            {ambito === 'TODO'
-              ? 'Incluye la deuda anterior a la fecha de corte, que no bloquea pero sigue debiéndose.'
-              : `Solo lo que impide pedir nuevos anticipos: registrado desde el ${datos?.fechaCorte ?? '—'}.`}
+            Anticipos aprobados, enviados a contabilidad y pagados que aún no se han cerrado. El
+            tramo oscuro es lo que falta rendir; el claro, lo ya rendido que espera validación.
           </p>
-        </div>
-        <div className="conmutador" role="group" aria-label="Qué se cuenta">
-          <button
-            type="button"
-            className={`boton ${ambito === 'TODO' ? 'boton-primario' : 'boton-secundario'}`}
-            onClick={() => setAmbito('TODO')}
-          >
-            Todo lo pendiente
-          </button>
-          <button
-            type="button"
-            className={`boton ${ambito === 'BLOQUEANTE' ? 'boton-primario' : 'boton-secundario'}`}
-            onClick={() => setAmbito('BLOQUEANTE')}
-          >
-            Solo lo que bloquea
-          </button>
         </div>
         <div className="conmutador" role="group" aria-label="Agrupar por">
           <button
@@ -105,37 +83,27 @@ export function Tablero() {
       {datos && (
         <>
           <div className="cifras-tablero">
-            {monedas.map((m) => (
-              <div key={m} className="cifra-destacada">
-                <span className="cifra-etiqueta">Pendiente en {m}</span>
-                <strong>{importe(m, datos.totalPorMoneda[m])}</strong>
-              </div>
-            ))}
-            <div className="cifra-destacada">
-              <span className="cifra-etiqueta">Anticipos</span>
-              <strong>{datos.anticipos.toLocaleString('es-PE')}</strong>
-            </div>
-            <div className="cifra-destacada">
-              <span className="cifra-etiqueta">
-                {agrupacion === 'EJECUTIVO' ? 'Ejecutivos' : 'Personas'}
-              </span>
-              <strong>{datos.personas.toLocaleString('es-PE')}</strong>
-            </div>
+            <Cifra etiqueta="Pendiente de factura" serie={datos.pendienteFactura} clase="cifra-factura" />
+            <Cifra etiqueta="Enviado a costos" serie={datos.enviadoCostos} clase="cifra-costos" />
+            <Cifra etiqueta="Pago por confirmar" serie={datos.pagoPorConfirmar} clase="cifra-confirmar" />
           </div>
 
-          {datos.areas.length > 0 && (
-            <p className="texto-ayuda">Ámbito: {datos.areas.join(', ')}.</p>
-          )}
+          <div className="leyenda-tablero" aria-hidden="true">
+            <span><i className="muestra muestra-factura" /> Pendiente de factura</span>
+            <span><i className="muestra muestra-costos" /> Enviado a costos</span>
+          </div>
+
+          {datos.areas.length > 0 && <p className="texto-ayuda">Ámbito: {datos.areas.join(', ')}.</p>}
 
           {datos.filas.length === 0 && !cargando && (
-            <p className="texto-ayuda">No hay nada pendiente de rendir. </p>
+            <p className="texto-ayuda">No hay nada pendiente por cerrar.</p>
           )}
 
           <ol className="grafico-barras">
             {datos.filas.map((f, i) => {
-              const valor = f.montos[dominante] ?? 0;
-              const ancho = Math.max((valor / maximo) * 100, valor > 0 ? 2 : 0);
-              const otras = Object.entries(f.montos).filter(([m]) => m !== dominante);
+              const factura = monto(f.pendienteFactura, dominante);
+              const costos = monto(f.enviadoCostos, dominante);
+              const total = factura + costos;
               return (
                 <li key={f.persona} className="barra-fila">
                   <div className="barra-cabecera">
@@ -143,32 +111,25 @@ export function Tablero() {
                     <span className="barra-persona" title={f.persona}>
                       {f.persona}
                     </span>
-                    <span className="barra-valor">{importe(dominante, valor)}</span>
+                    <span className="barra-valor">{importe(dominante, total)}</span>
                   </div>
-                  <div className="barra-pista">
-                    <div
-                      className={`barra-relleno${
-                        f.diasMasAntiguo > 180
-                          ? ' barra-vieja'
-                          : f.diasMasAntiguo > 90
-                            ? ' barra-atencion'
-                            : ''
-                      }`}
-                      style={{ width: `${ancho}%` }}
-                    />
+                  <div className="barra-pista" title={`${importe(dominante, factura)} por rendir · ${importe(dominante, costos)} en costos`}>
+                    {factura > 0 && (
+                      <div className="barra-tramo barra-factura" style={{ width: `${(factura / maximo) * 100}%` }} />
+                    )}
+                    {costos > 0 && (
+                      <div className="barra-tramo barra-costos" style={{ width: `${(costos / maximo) * 100}%` }} />
+                    )}
                   </div>
-                  <div className="barra-pie texto-ayuda">
-                    {f.anticipos} {f.anticipos === 1 ? 'anticipo' : 'anticipos'}
-                    {otras.length > 0 && ` · ${otras.map(([m, v]) => importe(m, v)).join(' · ')}`}
-                    {` · el más antiguo, ${f.diasMasAntiguo} días`}
-                  </div>
+                  <div className="barra-pie texto-ayuda">{detalle(f, dominante, datos.diasGracia)}</div>
                 </li>
               );
             })}
           </ol>
 
           <p className="texto-ayuda">
-            Calculado el {new Date(datos.calculadoEn).toLocaleString('es-PE', { dateStyle: 'medium', timeStyle: 'short' })}.
+            Calculado el{' '}
+            {new Date(datos.calculadoEn).toLocaleString('es-PE', { dateStyle: 'medium', timeStyle: 'short' })}.
             Las barras comparan {dominante}; las demás monedas se indican aparte porque sumarlas no
             significaría nada.
           </p>
@@ -178,11 +139,47 @@ export function Tablero() {
   );
 }
 
-function monedaDominante(totales: Record<string, number>): string {
-  return Object.entries(totales).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'US$';
+function Cifra({ etiqueta, serie, clase }: { etiqueta: string; serie: SerieTablero; clase: string }) {
+  const monedas = Object.entries(serie.montos);
+  return (
+    <div className={`cifra-destacada ${clase}`}>
+      <span className="cifra-etiqueta">{etiqueta}</span>
+      <strong>{serie.anticipos.toLocaleString('es-PE')}</strong>
+      <span className="texto-ayuda">
+        {monedas.length === 0 ? 'sin importe' : monedas.map(([m, v]) => importe(m, v)).join(' · ')}
+      </span>
+    </div>
+  );
 }
 
-function importe(moneda: string, valor: number | undefined): string {
-  if (valor == null) return `${moneda} 0`;
+/** Una línea bajo cada barra: lo que no cabe en la barra, en lenguaje llano. */
+function detalle(f: TableroPendientes['filas'][number], dominante: string, gracia: number): string {
+  const partes: string[] = [];
+  if (f.pendienteFactura.anticipos > 0) {
+    partes.push(`${f.pendienteFactura.anticipos} por rendir`);
+    if (f.vencidos > 0) partes.push(`${f.vencidos} vencidos (+${gracia} días)`);
+  }
+  if (f.enviadoCostos.anticipos > 0) partes.push(`${f.enviadoCostos.anticipos} en costos`);
+  if (f.pagoPorConfirmar.anticipos > 0) partes.push(`${f.pagoPorConfirmar.anticipos} con pago por confirmar`);
+  const otras = new Set([...Object.keys(f.pendienteFactura.montos), ...Object.keys(f.enviadoCostos.montos)]);
+  otras.delete(dominante);
+  for (const m of otras) {
+    partes.push(importe(m, monto(f.pendienteFactura, m) + monto(f.enviadoCostos, m)));
+  }
+  if (f.pendienteFactura.anticipos > 0) partes.push(`el más antiguo, ${f.diasMasAntiguo} días`);
+  return partes.join(' · ');
+}
+
+function monto(s: SerieTablero, moneda: string): number {
+  return s.montos[moneda] ?? 0;
+}
+
+function monedaDominante(a: SerieTablero, b: SerieTablero): string {
+  const total: Record<string, number> = { ...a.montos };
+  for (const [m, v] of Object.entries(b.montos)) total[m] = (total[m] ?? 0) + v;
+  return Object.entries(total).sort((x, y) => y[1] - x[1])[0]?.[0] ?? 'US$';
+}
+
+function importe(moneda: string, valor: number): string {
   return `${moneda} ${Math.round(valor).toLocaleString('es-PE')}`;
 }

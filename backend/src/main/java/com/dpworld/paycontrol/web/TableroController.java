@@ -30,8 +30,7 @@ public class TableroController {
     @GetMapping("/pendientes")
     public TableroService.Tablero pendientes(
             @RequestParam(defaultValue = "EJECUTIVO") TableroService.Agrupacion agrupacion,
-            @RequestParam(defaultValue = "TODO") TableroService.Ambito ambito,
             @AuthenticationPrincipal AuthenticatedUser usuario) {
-        return tablero.pendientes(agrupacion, ambito, usuario);
+        return tablero.pendientes(agrupacion, usuario);
     }
 }

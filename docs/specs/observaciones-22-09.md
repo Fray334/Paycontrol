@@ -58,6 +58,21 @@ el tablero puso a Pedro Zumarán en cabeza con anticipos que ya estaban rendidos
 - **Pago por confirmar**: se pregunta al ejecutivo; sin respuesta en 5 días, se da por pagado.
 - **Tablero**: dos series por persona, «Pendiente de factura» y «Pendiente de cierre».
 
+**Decisiones del 23/09/2026**
+
+- Los 15 días de gracia se cuentan **desde el registro**: es la única fecha que existe para todos.
+- Se pregunta por **los 217** pagos sin constancia, a ejecutivos, administradores de área y al
+  administrador general; cualquiera de ellos puede confirmar. Sin respuesta en 5 días, se da por
+  pagado (la pregunta y el plazo son la fase 3).
+- **Corte de amnistía movido al 23/09/2026.** Desde hoy nadie queda bloqueado por lo anterior.
+- Rendir un anticipo con el pago por confirmar lo confirma: nadie tiene factura de un pago que no
+  se hizo.
+
+**Hecho**: la regla vive en la vista `v_situacion_anticipo` (V19) y la leen bloqueo, tablero e
+historial. Medido sobre los datos reales: 1 060 pendientes de factura, 217 pago por confirmar, 101
+enviados a costos, 3 240 cerrados. Pedro Zumarán pasa de 848 k «pendientes» a 1 pendiente real: lo
+demás eran 152 anticipos cerrados cuya bandera `factura_subida` nunca se marcó.
+
 **Aprobación**: el tablero ya no muestra como pendiente nada «Rendido a contabilidad»; los
 números de Pedro Zumarán cuadran con su Historial; un anticipo sin constancia de pago aparece como
 «Pago por confirmar» y no bloquea.

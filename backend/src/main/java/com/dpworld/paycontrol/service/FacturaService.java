@@ -65,6 +65,7 @@ public class FacturaService {
     private final FacturaStagingRepository staging;
     private final GeminiFacturaClient gemini;
     private final ExpansorDeFacturas expansor;
+    private final SituacionService situaciones;
     private final SharePointRestClient sharePointRest;
     private final SharePointListClient listClient;
     private final BloqueoService bloqueos;
@@ -80,6 +81,7 @@ public class FacturaService {
                           FacturaStagingRepository staging,
                           GeminiFacturaClient gemini,
                           ExpansorDeFacturas expansor,
+                          SituacionService situaciones,
                           SharePointRestClient sharePointRest,
                           SharePointListClient listClient,
                           BloqueoService bloqueos,
@@ -97,6 +99,7 @@ public class FacturaService {
         this.staging = staging;
         this.gemini = gemini;
         this.expansor = expansor;
+        this.situaciones = situaciones;
         this.sharePointRest = sharePointRest;
         this.listClient = listClient;
         this.bloqueos = bloqueos;
@@ -339,6 +342,10 @@ public class FacturaService {
                     "Los archivos ya no están disponibles. Vuelva a cargarlos.");
         }
 
+        // Rendir prueba el pago: nadie tiene la factura de un pago que no se hizo. Se anota antes de
+        // cambiar el Estado, porque despues la situacion ya no seria «por confirmar».
+        situaciones.confirmarAlRendir(anticipo.getSpId(), usuario);
+
         try {
             // 1. Adjuntar en SharePoint.
             for (FacturaStagingRepository.ArchivoEnEspera archivo : archivos) {
@@ -452,6 +459,16 @@ public class FacturaService {
         }
         if ("Anulado".equalsIgnoreCase(String.valueOf(anticipo.getEstado()))) {
             throw new ReglaNegocioException("El anticipo está anulado");
+        }
+        // La misma frontera que pinta el historial, aplicada aquí: quien sepa mandar la petición a
+        // mano tampoco puede rendir lo que aún no se ha pagado o lo que ya se cerró.
+        String situacion = situaciones.situacionDe(anticipoId);
+        if (SituacionService.EN_APROBACION.equals(situacion)) {
+            throw new ReglaNegocioException(
+                    "Este anticipo todavía no está aprobado y enviado a contabilidad: no hay pago que rendir");
+        }
+        if (SituacionService.CERRADO.equals(situacion)) {
+            throw new ReglaNegocioException("Este anticipo ya está cerrado");
         }
         return anticipo;
     }

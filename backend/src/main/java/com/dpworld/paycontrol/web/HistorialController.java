@@ -44,7 +44,8 @@ public class HistorialController {
             @RequestParam(required = false) String areaGeneral,
             @RequestParam(required = false) String area,
             @RequestParam(required = false) String estado,
-            @RequestParam(required = false) Boolean facturaSubida,
+            @RequestParam(required = false)
+            @jakarta.validation.constraints.Pattern(regexp = "[A-Z_]{0,30}") String situacion,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant fechaDesde,
             @RequestParam(required = false)
@@ -58,7 +59,7 @@ public class HistorialController {
 
         HistorialService.Filtros filtros = new HistorialService.Filtros(
                 q, razonSocial, solicitante, tipoOperacion, sede, areaGeneral, area, estado,
-                facturaSubida, fechaDesde, fechaHasta, ordenarPor, direccion, pagina, tamano);
+                situacion, fechaDesde, fechaHasta, ordenarPor, direccion, pagina, tamano);
 
         return historial.buscar(filtros, usuario, global);
     }

@@ -1436,3 +1436,33 @@ body {
 
 /* Dentro de la corrección, .campo-ancho ocupa toda la fila igual que en el formulario de alta. */
 .campos-correccion .campo-ancho { grid-column: 1 / -1; }
+
+/* --- Situación del anticipo y tablero en dos tramos ---------------------------------- */
+
+.aviso-info {
+  background: #eef4fb;
+  border: 1px solid #c9dcf2;
+  color: var(--texto);
+}
+
+.confirmar-pago { margin: 12px 0; }
+.confirmar-pago p { margin: 0 0 10px; }
+
+/* Los dos tramos van uno detrás de otro dentro de la misma pista. */
+.barra-pista { display: flex; }
+.barra-tramo { height: 100%; }
+.barra-factura { background: var(--azul-marca, #0b3d75); border-radius: 999px 0 0 999px; }
+.barra-costos { background: #8fb3dc; border-radius: 0 999px 999px 0; }
+/* Si solo hay un tramo, que se vea redondeado por los dos lados. */
+.barra-factura:last-child, .barra-costos:first-child { border-radius: 999px; }
+
+.leyenda-tablero { display: flex; gap: 1.25rem; font-size: 13px; color: var(--texto-suave); flex-wrap: wrap; }
+.leyenda-tablero span { display: inline-flex; align-items: center; gap: 0.4rem; }
+.muestra { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.muestra-factura { background: var(--azul-marca, #0b3d75); }
+.muestra-costos { background: #8fb3dc; }
+
+.cifra-destacada .texto-ayuda { display: block; margin-top: 2px; font-size: 12px; }
+.cifra-factura { border-top: 3px solid var(--azul-marca, #0b3d75); }
+.cifra-costos { border-top: 3px solid #8fb3dc; }
+.cifra-confirmar { border-top: 3px solid #c77700; }

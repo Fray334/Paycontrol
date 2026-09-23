@@ -47,7 +47,7 @@ public class HistorialService {
 
     public record Filtros(String q, String razonSocial, String solicitante, String tipoOperacion,
                           String sede,
-                          String areaGeneral, String area, String estado, Boolean facturaSubida,
+                          String areaGeneral, String area, String estado, String situacion,
                           Instant fechaDesde, Instant fechaHasta, String ordenarPor, String direccion,
                           Integer pagina, Integer tamano) {
     }
@@ -64,7 +64,14 @@ public class HistorialService {
                         * distingue si esta en Mesa de Partes, en Contabilidad o devuelto.
                         */
                        String estadoExpediente,
-                       String sede) {
+                       String sede,
+                       /*
+                        * Donde esta en el camino aprobacion -> pago -> rendicion -> cierre, segun
+                        * la vista v_situacion_anticipo. Es lo que decide si bloquea y si cuenta en
+                        * el tablero, asi que la pantalla lo ensena tal cual.
+                        */
+                       String situacion,
+                       boolean puedeConfirmarPago) {
     }
 
     public record Pagina(List<Fila> filas, long total, int pagina, int tamano, boolean alcanceGlobal) {
@@ -98,9 +105,11 @@ public class HistorialService {
         agregarIgual(where, params, "area", "area", filtros.area());
         agregarIgual(where, params, "estado", "estado", filtros.estado());
 
-        if (filtros.facturaSubida() != null) {
-            where.append(" AND factura_subida = :facturaSubida ");
-            params.put("facturaSubida", filtros.facturaSubida());
+        // Por situación y no por la bandera factura_subida: 365 anticipos ya rendidos la tienen en
+        // false, y filtrar «sin factura» los mezclaba con lo que de verdad falta rendir.
+        if (filtros.situacion() != null && !filtros.situacion().isBlank()) {
+            where.append(" AND sp_id IN (SELECT s.sp_id FROM v_situacion_anticipo s WHERE s.situacion = :situacion) ");
+            params.put("situacion", filtros.situacion().trim().toUpperCase(java.util.Locale.ROOT));
         }
         if (filtros.fechaDesde() != null) {
             where.append(" AND fecha >= :fechaDesde ");
@@ -137,7 +146,9 @@ public class HistorialService {
                        -- WHERE de arriba usa columnas sin cualificar, asi que un JOIN las
                        -- volveria ambiguas. Va contra la clave primaria, es una busqueda directa.
                        (SELECT e.estado FROM expediente e WHERE e.anticipo_sp_id = anticipo.sp_id)
-                           AS expediente_estado
+                           AS expediente_estado,
+                       (SELECT s.situacion FROM v_situacion_anticipo s WHERE s.sp_id = anticipo.sp_id)
+                           AS situacion
                 FROM anticipo
                 """ + where + " ORDER BY " + prioridad + columna + " " + direccion + ", sp_id DESC "
                 + " LIMIT :limite OFFSET :desplazamiento";
@@ -159,6 +170,7 @@ public class HistorialService {
                     String solicitante = rs.getString("solicitante");
                     boolean facturaSubida = rs.getBoolean("factura_subida");
                     String estado = rs.getString("estado");
+                    String situacion = rs.getString("situacion");
                     // Quien registro, el ejecutivo a cuyo nombre se pidio, o un administrador.
                     boolean puedeRendir = (email != null && email.equalsIgnoreCase(emailPropio))
                             || (solicitante != null
@@ -195,11 +207,16 @@ public class HistorialService {
                             // si un area devolvio el expediente para subsanar hay que poder
                             // reemplazarla: devolver algo solo tiene sentido si se puede corregir.
                             // Sin esta excepcion los estados OBSERVADO_* eran un callejon sin salida.
+                            //
+                            // No se rinde lo que no se ha pagado ni lo ya terminado: la factura de
+                            // un pago que no ocurrio no existe, y un cerrado no admite otra.
                             puedeRendir
-                            && !"Anulado".equalsIgnoreCase(String.valueOf(estado))
+                            && !SituacionService.SIN_RENDICION.contains(situacion)
                             && (!facturaSubida || fueObservado(rs.getString("expediente_estado"))),
                             rs.getString("expediente_estado"),
-                            rs.getString("sede"));
+                            rs.getString("sede"),
+                            situacion,
+                            puedeRendir && SituacionService.PAGO_POR_CONFIRMAR.equals(situacion));
                 })
                 .list();
 

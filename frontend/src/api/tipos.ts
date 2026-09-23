@@ -148,7 +148,19 @@ export interface FilaHistorial {
   estadoExpediente: EstadoExpediente | null;
   /** CLL o PAI. Vacía en lo registrado antes de existir la columna. */
   sede: string | null;
+  /** Dónde está en el camino aprobación → pago → rendición → cierre (vista del servidor). */
+  situacion: SituacionAnticipo | null;
+  /** Lo decide el servidor: pago por confirmar y el usuario es el titular, su administrador o el general. */
+  puedeConfirmarPago: boolean;
 }
+
+export type SituacionAnticipo =
+  | 'EN_APROBACION'
+  | 'PAGO_POR_CONFIRMAR'
+  | 'PENDIENTE_FACTURA'
+  | 'EN_VALIDACION'
+  | 'CERRADO'
+  | 'ANULADO';
 
 export interface PaginaHistorial {
   filas: FilaHistorial[];
@@ -526,27 +538,34 @@ export interface AnalisisFactura {
   requiereConfirmacion: boolean;
 }
 
-/** Una persona con anticipos sin rendir. Los importes van por moneda: no se suman entre sí. */
-export interface FilaTablero {
-  persona: string;
+/** Un tramo del tablero: cuántos anticipos y cuánto importe, por moneda (no se suman entre sí). */
+export interface SerieTablero {
   anticipos: number;
   montos: Record<string, number>;
+}
+
+/** Una persona. Pendiente de factura + enviado a costos = pendiente por cerrar. */
+export interface FilaTablero {
+  persona: string;
+  pendienteFactura: SerieTablero;
+  enviadoCostos: SerieTablero;
+  pagoPorConfirmar: SerieTablero;
+  /** Pendientes de factura pasados los días de gracia. */
+  vencidos: number;
   diasMasAntiguo: number;
 }
 
 export interface TableroPendientes {
   agrupacion: 'EJECUTIVO' | 'REGISTRADOR';
-  /** TODO cuenta también lo anterior a la fecha de corte; BLOQUEANTE solo lo que impide pedir más. */
-  ambito: 'TODO' | 'BLOQUEANTE';
   filas: FilaTablero[];
   personas: number;
-  anticipos: number;
-  totalPorMoneda: Record<string, number>;
+  pendienteFactura: SerieTablero;
+  enviadoCostos: SerieTablero;
+  pagoPorConfirmar: SerieTablero;
   /** Áreas incluidas; vacío significa todas. */
   areas: string[];
   calculadoEn: string;
   diasGracia: number;
-  fechaCorte: string | null;
 }
 
 /** Opciones válidas para corregir un anticipo concreto; dependen de su área. */

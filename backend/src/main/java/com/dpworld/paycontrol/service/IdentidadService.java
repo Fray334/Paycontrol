@@ -123,12 +123,12 @@ public class IdentidadService {
         return nombres;
     }
 
-    /** Areas cuyo alcance administra este usuario. Vacio si no es administrador de area. */
     /** Si administra al menos un area. Lo usa el tablero para dar acceso sin rol explicito. */
     public boolean administraAlgunArea(String email) {
         return !areasAdministradas(email).isEmpty();
     }
 
+    /** Areas cuyo alcance administra este usuario. Vacio si no es administrador de area. */
     public Set<String> areasAdministradas(String email) {
         if (email == null || email.isBlank()) {
             return Set.of();
