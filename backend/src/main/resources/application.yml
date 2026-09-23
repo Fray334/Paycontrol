@@ -184,6 +184,8 @@ paycontrol:
   # -----------------------------------------------------------------------------------
   correo:
     incluir-agencia: ${CORREO_INCLUIR_AGENCIA:true}
+    # Enlace de los botones de los correos. En produccion, la direccion publica de PayControl.
+    url-aplicacion: ${APP_URL:http://localhost:8081}
     sede-paita: PAITA
     defecto:
       - dpwl.gestiondevb@dpworld.com

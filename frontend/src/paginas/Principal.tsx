@@ -10,6 +10,7 @@ import { Tablero } from './Tablero';
 import { Catalogos } from './Catalogos';
 import { Bandeja, type ClaveBandeja } from './Bandeja';
 import { BarreraDeError } from '../componentes/BarreraDeError';
+import { AvisoPendientes } from '../componentes/AvisoPendientes';
 import { NavegacionLateral, type ClaveModulo } from '../componentes/NavegacionLateral';
 
 /**
@@ -114,6 +115,8 @@ export function Principal() {
         {/* La barrera se reinicia al cambiar de modulo: la clave hace que React la remonte, de
             modo que un fallo en una pantalla no deja marcada a la siguiente. */}
         <main className="contenido">
+          {/* Al entrar y fuera del propio Historial, donde ya se ve todo. */}
+          {modulo !== 'historial' && <AvisoPendientes alIrAHistorial={() => irAModulo('historial')} />}
           {/* Fuera de la barrera con clave de módulo y oculto en vez de desmontado: cambiar de
               módulo no debe borrar lo que ya se escribió. */}
           {paso === 'formulario' && area && (

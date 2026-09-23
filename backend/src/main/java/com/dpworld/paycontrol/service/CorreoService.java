@@ -138,6 +138,289 @@ public class CorreoService {
     }
 
     // ---------------------------------------------------------------------------------
+    // Avisos de pendientes (fase 3)
+    // ---------------------------------------------------------------------------------
+
+    /**
+     * Resumen semanal de una persona: lo que tiene por rendir y lo que tiene el pago por confirmar.
+     *
+     * @param destinatarioReal en la prueba, a quien le llegaria de verdad; nulo en un envio real
+     */
+    public void resumenPendientes(String destino, AvisoPendientesService.Destinatario d, int gracia,
+                                  String destinatarioReal) {
+        long porRendir = d.porRendir();
+        long vencidos = d.vencidos(gracia);
+        long porConfirmar = d.porConfirmar();
+
+        StringBuilder cuerpo = new StringBuilder();
+        cuerpo.append(parrafo("Estos son los anticipos que figuran a su nombre en PayControl y que todavía "
+                + "no se han cerrado."));
+        cuerpo.append(cifras(new String[][] {
+                {"Por rendir", String.valueOf(porRendir)},
+                {"Vencidos", String.valueOf(vencidos)},
+                {"Pago por confirmar", String.valueOf(porConfirmar)}}));
+
+        List<AvisoPendientesService.Item> rendir = d.items().stream().filter(i -> !i.porConfirmar()).toList();
+        List<AvisoPendientesService.Item> confirmar = d.items().stream().filter(AvisoPendientesService.Item::porConfirmar).toList();
+        if (!rendir.isEmpty()) {
+            cuerpo.append(subtitulo("Pendientes de factura"));
+            cuerpo.append(parrafo("Ya se pagaron y falta adjuntar la factura. Pasados " + gracia
+                    + " días desde el registro, un anticipo sin rendir impide registrar solicitudes nuevas."));
+            cuerpo.append(tablaAnticipos(rendir, gracia));
+        }
+        if (!confirmar.isEmpty()) {
+            cuerpo.append(subtitulo("¿Ya se pagaron?"));
+            cuerpo.append(parrafo("Están aprobados y enviados a contabilidad, pero no consta la transferencia. "
+                    + "Confírmelo en PayControl; si en 5 días no hay respuesta, se darán por pagados y pasarán "
+                    + "a estar pendientes de factura."));
+            cuerpo.append(tablaAnticipos(confirmar, gracia));
+        }
+
+        String asunto = "Tiene " + porRendir + (porRendir == 1 ? " anticipo" : " anticipos") + " por rendir"
+                + (porConfirmar > 0 ? " y " + porConfirmar + " por confirmar" : "");
+        enviarAviso(destino, asunto, destinatarioReal,
+                marco(asunto, "Resumen semanal", "Sus anticipos pendientes", destinatarioReal, cuerpo.toString(),
+                        "Ir a Historial y rendición"));
+    }
+
+    /** Recordatorio: a 3 dias del fin de la gracia o el dia que vence. */
+    public void recordatorioVencimiento(String destino, AvisoPendientesService.Destinatario d, boolean venceHoy,
+                                        int gracia, String destinatarioReal) {
+        int n = d.items().size();
+        String titulo = venceHoy
+                ? (n == 1 ? "Hoy vence el plazo para rendir un anticipo" : "Hoy vence el plazo para rendir " + n + " anticipos")
+                : (n == 1 ? "Quedan 3 días para rendir un anticipo" : "Quedan 3 días para rendir " + n + " anticipos");
+        StringBuilder cuerpo = new StringBuilder();
+        cuerpo.append(parrafo(venceHoy
+                ? "Hoy se cumplen los " + gracia + " días de gracia. Si no se adjunta la factura, a partir de "
+                  + "mañana no podrá registrar solicitudes nuevas."
+                : "En 3 días se cumplen los " + gracia + " días de gracia. Adjunte la factura antes para no "
+                  + "quedar bloqueado."));
+        cuerpo.append(tablaAnticipos(d.items(), gracia));
+        enviarAviso(destino, titulo, destinatarioReal,
+                marco(titulo, venceHoy ? "Vence hoy" : "Recordatorio", titulo, destinatarioReal, cuerpo.toString(),
+                        "Rendir ahora"));
+    }
+
+    /** Resumen para administradores: una fila por persona, de mayor a menor. */
+    public void resumenAdministrador(String destino, List<AvisoPendientesService.Destinatario> personas, int gracia,
+                                     String ambito, String destinatarioReal) {
+        List<AvisoPendientesService.Destinatario> orden = new ArrayList<>(personas);
+        orden.sort((x, y) -> Long.compare(y.porRendir(), x.porRendir()));
+        long totalRendir = orden.stream().mapToLong(AvisoPendientesService.Destinatario::porRendir).sum();
+        long totalVencidos = orden.stream().mapToLong(p -> p.vencidos(gracia)).sum();
+        long totalConfirmar = orden.stream().mapToLong(AvisoPendientesService.Destinatario::porConfirmar).sum();
+
+        StringBuilder filas = new StringBuilder();
+        for (AvisoPendientesService.Destinatario p : orden) {
+            filas.append("<tr>")
+                    .append(celda(p.nombre().equals(p.email()) ? p.email() : p.nombre() + "<br><span style=\"color:" + SUAVE
+                            + ";font-size:11px;\">" + escapar(p.email()) + "</span>", false, true))
+                    .append(celda(String.valueOf(p.porRendir()), true, false))
+                    .append(celda(String.valueOf(p.vencidos(gracia)), true, false))
+                    .append(celda(String.valueOf(p.porConfirmar()), true, false))
+                    .append("</tr>");
+        }
+        StringBuilder cuerpo = new StringBuilder();
+        cuerpo.append(parrafo("Situación de los anticipos sin cerrar en " + escapar(ambito) + ". Cada persona recibe "
+                + "además su propio resumen con el detalle."));
+        cuerpo.append(cifras(new String[][] {
+                {"Por rendir", String.valueOf(totalRendir)},
+                {"Vencidos", String.valueOf(totalVencidos)},
+                {"Pago por confirmar", String.valueOf(totalConfirmar)}}));
+        cuerpo.append(tabla(new String[] {"Persona", "Por rendir", "Vencidos", "Por confirmar"}, filas.toString()));
+        cuerpo.append(parrafo("Como administrador puede confirmar el pago de cualquiera de estos anticipos desde "
+                + "Historial y rendición."));
+
+        String asunto = "Pendientes por rendir · " + textoPlano(ambito);
+        enviarAviso(destino, asunto, destinatarioReal,
+                marco(asunto, "Resumen para administración", "Pendientes por rendir", destinatarioReal,
+                        cuerpo.toString(), "Abrir el tablero"));
+    }
+
+    /** Correo de la prueba: quien recibiria que, antes de activar nada. */
+    public void resumenDeLaPrueba(String destino, List<AvisoPendientesService.Destinatario> personas, int gracia,
+                                  boolean completa) {
+        List<AvisoPendientesService.Destinatario> orden = new ArrayList<>(personas);
+        orden.sort((x, y) -> Long.compare(y.items().size(), x.items().size()));
+        StringBuilder filas = new StringBuilder();
+        for (AvisoPendientesService.Destinatario p : orden) {
+            filas.append("<tr>")
+                    .append(celda(escapar(p.email()), false, true))
+                    .append(celda(String.valueOf(p.porRendir()), true, false))
+                    .append(celda(String.valueOf(p.vencidos(gracia)), true, false))
+                    .append(celda(String.valueOf(p.porConfirmar()), true, false))
+                    .append("</tr>");
+        }
+        StringBuilder cuerpo = new StringBuilder();
+        cuerpo.append(parrafo("Esto es lo que saldría al activar los avisos. <strong>No se ha enviado nada a "
+                + "ninguna de estas personas.</strong> " + (completa
+                ? "Además de este resumen le llegaron todos los correos, cada uno marcado con su destinatario real."
+                : "Además de este resumen le llegó un ejemplo real de cada tipo de correo, marcado con su "
+                  + "destinatario.")));
+        cuerpo.append(cifras(new String[][] {
+                {"Destinatarios", String.valueOf(personas.size())},
+                {"Anticipos por rendir", String.valueOf(personas.stream().flatMap(p -> p.items().stream())
+                        .filter(i -> !i.porConfirmar()).map(AvisoPendientesService.Item::spId).distinct().count())},
+                {"Pagos por confirmar", String.valueOf(personas.stream().flatMap(p -> p.items().stream())
+                        .filter(AvisoPendientesService.Item::porConfirmar).map(AvisoPendientesService.Item::spId)
+                        .distinct().count())}}));
+        cuerpo.append(tabla(new String[] {"Destinatario", "Por rendir", "Vencidos", "Por confirmar"}, filas.toString()));
+        cuerpo.append(parrafo("Si todo es correcto, active los avisos desde Administración → Avisos. En ese momento "
+                + "sale el primer resumen y empieza a contar el plazo de 5 días para los pagos por confirmar."));
+        String asunto = "[PRUEBA] Avisos de pendientes: " + personas.size() + " destinatarios";
+        enviarAviso(destino, asunto, null,
+                marco(asunto, "Prueba de avisos", "Qué saldría al activarlos", null, cuerpo.toString(),
+                        "Abrir Administración"));
+    }
+
+    private void enviarAviso(String destino, String asunto, String destinatarioReal, String html) {
+        String conPrueba = destinatarioReal == null ? asunto : "[PRUEBA → " + destinatarioReal + "] " + asunto;
+        List<GraphMailClient.Adjunto> incrustados = logo == null ? List.of()
+                : List.of(new GraphMailClient.Adjunto("dpworld-logo.png", "image/png", logo, CID_LOGO));
+        mail.enviar(List.of(destino), List.of(), conPrueba, html, incrustados);
+    }
+
+    /**
+     * Estructura comun de los avisos: cabecera de marca, aviso de prueba si lo es, titulo, cuerpo,
+     * boton hacia la aplicacion y pie con el logo. Mismo diseño que la constancia de registro.
+     */
+    private String marco(String preheader, String etiqueta, String titulo, String destinatarioReal, String cuerpo,
+                         String textoBoton) {
+        String prueba = destinatarioReal == null ? "" : """
+                <tr><td style="background:#fff4e0;border-bottom:1px solid #f0d9a8;padding:10px 28px;
+                               font-size:12px;color:#6b4e00;">
+                  <strong>PRUEBA</strong> · Este correo le llegaría a <strong>%s</strong>. No se ha enviado a esa persona.
+                </td></tr>
+                """.formatted(escapar(destinatarioReal));
+        String url = props.correo().urlAplicacion();
+        return """
+                <!DOCTYPE html>
+                <html lang="es"><head><meta charset="utf-8">
+                <meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                <body style="margin:0;padding:0;background:#f2f4f7;">
+                  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">%s</div>
+                  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0"
+                         style="background:#f2f4f7;padding:24px 12px;">
+                    <tr><td align="center">
+                      <table role="presentation" width="640" cellpadding="0" cellspacing="0"
+                             style="width:640px;max-width:100%%;background:#ffffff;border:1px solid %s;
+                                    border-radius:6px;overflow:hidden;font-family:'Segoe UI',Arial,Helvetica,sans-serif;">
+                        <tr><td style="background:%s;padding:26px 28px 22px;">
+                          <div style="color:#ffffff;font-size:30px;font-weight:300;letter-spacing:1.4px;line-height:1.1;">
+                            PayControl</div>
+                          <div style="color:#b9d1ea;font-size:12px;margin-top:6px;letter-spacing:.4px;">
+                            DP World Logistics · Solicitudes de anticipo</div>
+                        </td></tr>
+                        %s
+                        <tr><td style="padding:26px 28px 6px;">
+                          <div style="font-size:12px;color:%s;text-transform:uppercase;letter-spacing:.6px;">%s</div>
+                          <h1 style="margin:6px 0 0;font-size:21px;line-height:1.3;color:%s;font-weight:600;">%s</h1>
+                        </td></tr>
+                        <tr><td style="padding:10px 28px 0;">%s</td></tr>
+                        <tr><td style="padding:22px 28px 28px;">
+                          <a href="%s" style="display:inline-block;background:%s;color:#ffffff;text-decoration:none;
+                             font-size:14px;font-weight:600;padding:12px 22px;border-radius:6px;">%s</a>
+                        </td></tr>
+                        <tr><td style="background:#f7f9fb;border-top:1px solid %s;padding:26px 28px 24px;text-align:center;">
+                          <img src="cid:%s" alt="DP World" width="92" height="92"
+                               style="display:inline-block;width:92px;height:92px;border:0;outline:none;">
+                          <div style="margin-top:12px;font-size:13px;color:%s;font-weight:600;letter-spacing:.3px;">
+                            PayControl · DP World Logistics</div>
+                          <div style="margin-top:8px;font-size:11px;color:%s;line-height:1.7;">
+                            Mensaje automático. No responda a este correo; para cualquier consulta
+                            escriba al área correspondiente.<br>© %s DP World Logistics. Uso interno.</div>
+                        </td></tr>
+                      </table>
+                    </td></tr>
+                  </table>
+                </body></html>
+                """.formatted(escapar(preheader), BORDE, AZUL, prueba, SUAVE, escapar(etiqueta), TEXTO,
+                escapar(titulo), cuerpo, escapar(url), AZUL, escapar(textoBoton), BORDE, CID_LOGO, TEXTO, SUAVE,
+                java.time.Year.now(zona).getValue());
+    }
+
+    /**
+     * Filas de anticipos que caben en un correo.
+     *
+     * <p>Quien registra en nombre de muchos ejecutivos puede tener cientos: la prueba del 23/09
+     * dio 402 filas y 250 KB para una sola persona. Un correo asi no se lee, y Gmail lo recorta a
+     * partir de 102 KB. Se ensenan los mas antiguos —los mas urgentes— y se dice cuantos quedan.
+     */
+    static final int MAX_FILAS_CORREO = 20;
+
+    private String tablaAnticipos(List<AvisoPendientesService.Item> todos, int gracia) {
+        List<AvisoPendientesService.Item> items = todos.stream()
+                .sorted((x, y) -> Integer.compare(y.dias(), x.dias()))
+                .limit(MAX_FILAS_CORREO)
+                .toList();
+        StringBuilder filas = new StringBuilder();
+        for (AvisoPendientesService.Item i : items) {
+            boolean vencido = !i.porConfirmar() && i.dias() > gracia;
+            String dias = i.dias() + (vencido ? " · vencido" : "");
+            filas.append("<tr>")
+                    .append("<td style=\"padding:8px 6px;border-bottom:1px solid " + BORDE
+                            + ";font-weight:600;white-space:nowrap;vertical-align:top;\">"
+                            + escapar(i.codigo() == null ? "#" + i.spId() : i.codigo()) + "</td>")
+                    .append(celda(escapar(i.beneficiario()), false, false))
+                    .append(celda(escapar((i.moneda() == null ? "" : i.moneda() + " ")
+                            + (i.importe() == null ? "—" : moneda(i.importe()))), true, false))
+                    .append(vencido
+                            ? "<td style=\"padding:8px 6px;border-bottom:1px solid " + BORDE
+                              + ";text-align:right;color:#b3261e;font-weight:600;white-space:nowrap;\">" + escapar(dias) + "</td>"
+                            : celda(escapar(dias), true, false))
+                    .append("</tr>");
+        }
+        String resto = todos.size() <= MAX_FILAS_CORREO ? ""
+                : parrafo("<span style=\"color:" + SUAVE + ";\">… y " + (todos.size() - MAX_FILAS_CORREO)
+                  + " más. Aquí van los " + MAX_FILAS_CORREO + " más antiguos; la lista completa está en PayControl, "
+                  + "en Historial y rendición.</span>");
+        return tabla(new String[] {"Código", "Beneficiario", "Importe", "Días"}, filas.toString()) + resto;
+    }
+
+    private static String tabla(String[] cabeceras, String filas) {
+        StringBuilder cab = new StringBuilder();
+        for (int i = 0; i < cabeceras.length; i++) {
+            cab.append("<th style=\"padding:8px 6px;border-bottom:2px solid ").append(BORDE)
+                    .append(";font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:").append(SUAVE)
+                    .append(";text-align:").append(i == 0 || i == 1 ? "left" : "right").append(";font-weight:600;\">")
+                    .append(escapar(cabeceras[i])).append("</th>");
+        }
+        return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" "
+                + "style=\"font-size:13px;color:" + TEXTO + ";margin:6px 0 14px;\"><tr>" + cab + "</tr>" + filas + "</table>";
+    }
+
+    private static String celda(String html, boolean derecha, boolean fuerte) {
+        return "<td style=\"padding:8px 6px;border-bottom:1px solid " + BORDE + ";text-align:"
+                + (derecha ? "right;white-space:nowrap" : "left") + ";" + (fuerte ? "font-weight:600;" : "")
+                + "vertical-align:top;\">" + html + "</td>";
+    }
+
+    private static String cifras(String[][] pares) {
+        StringBuilder celdas = new StringBuilder();
+        for (String[] p : pares) {
+            celdas.append("<td style=\"padding:12px 14px;background:").append(AZUL_CLARO).append(";border:1px solid ")
+                    .append(BORDE).append(";border-radius:6px;\">")
+                    .append("<div style=\"font-size:11px;color:").append(SUAVE)
+                    .append(";text-transform:uppercase;letter-spacing:.5px;\">").append(escapar(p[0])).append("</div>")
+                    .append("<div style=\"font-size:22px;font-weight:700;color:").append(AZUL).append(";margin-top:2px;\">")
+                    .append(escapar(p[1])).append("</div></td><td style=\"width:8px;\"></td>");
+        }
+        return "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:10px 0 16px;\"><tr>"
+                + celdas + "</tr></table>";
+    }
+
+    private static String subtitulo(String texto) {
+        return "<div style=\"font-size:12px;color:" + SUAVE + ";text-transform:uppercase;letter-spacing:.6px;"
+                + "border-bottom:1px solid " + BORDE + ";padding-bottom:6px;margin:16px 0 8px;\">" + escapar(texto) + "</div>";
+    }
+
+    /** Parrafo del cuerpo. Admite marcado propio (negritas): nunca recibe texto del usuario sin escapar. */
+    private static String parrafo(String html) {
+        return "<p style=\"margin:8px 0;font-size:14px;line-height:1.6;color:" + TEXTO + ";\">" + html + "</p>";
+    }
+
+    // ---------------------------------------------------------------------------------
     // Plantilla
     // ---------------------------------------------------------------------------------
 

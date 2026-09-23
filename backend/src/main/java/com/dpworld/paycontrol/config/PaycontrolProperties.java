@@ -189,7 +189,9 @@ public record PaycontrolProperties(
             @DefaultValue("") List<String> defecto,
             @DefaultValue("") List<String> paita,
             @DefaultValue("PAITA") String sedePaita,
-            @DefaultValue("true") boolean incluirAgencia) {
+            @DefaultValue("true") boolean incluirAgencia,
+            /** Direccion de la aplicacion para los botones de los correos. */
+            @DefaultValue("http://localhost:8081") String urlAplicacion) {
 
         public List<String> copiaDe(String area, String sede) {
             List<String> base = casillas == null ? null : casillas.get(Correo.normalizar(area));

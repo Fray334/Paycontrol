@@ -578,3 +578,33 @@ export interface OpcionesCorreccion {
   ffww: boolean;
   pideTipoOperacion: boolean;
 }
+
+/** Lo que una persona tiene pendiente, para el aviso al entrar. */
+export interface MisAvisos {
+  porRendir: number;
+  vencidos: number;
+  porVencer: number;
+  porConfirmar: number;
+  diasGracia: number;
+}
+
+export interface ResultadoAvisos {
+  modo: 'PRUEBA' | 'ACTIVO' | 'APAGADO';
+  correos: number;
+  destinatarios: number;
+  anticipos: number;
+  notas: string[];
+}
+
+export interface EstadoAvisos {
+  modo: 'PRUEBA' | 'ACTIVO' | 'APAGADO';
+  actualizadoPor: string | null;
+  actualizadoEn: string | null;
+  recientes: {
+    destinatario: string;
+    tipo: string;
+    modo: 'PRUEBA' | 'ACTIVO';
+    anticipos: number;
+    enviadoEn: string;
+  }[];
+}

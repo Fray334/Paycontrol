@@ -77,10 +77,29 @@ demás eran 152 anticipos cerrados cuya bandera `factura_subida` nunca se marcó
 números de Pedro Zumarán cuadran con su Historial; un anticipo sin constancia de pago aparece como
 «Pago por confirmar» y no bloquea.
 
-## Fase 3 — Avisos (punto 6)
+## Fase 3 — Avisos (punto 6 y parte 2 del punto 5)
 
 Correo y aviso dentro de la aplicación para quien tiene pendientes de factura vencidos o por
 vencer (solo pagados, solo los suyos). Incluye la pregunta «¿se pagó?» del punto 5.
+
+**Decisiones del 23/09/2026**: resumen semanal los lunes a las 8:00 y recordatorios a 3 días del
+fin de la gracia y el día que vence; antes de escribir a nadie, una prueba que solo llega al
+administrador que la pide.
+
+**Hecho**
+- Destinatarios: quien registró y el ejecutivo (su correo sale del catálogo de ejecutivos), los
+  administradores de área con lo suyo y el general con todo. 69 destinatarios con los datos del 23/09.
+- Modo en la base (`aviso_config`): PRUEBA, ACTIVO o APAGADO, cambiable desde Administración →
+  Avisos. En PRUEBA no sale nada programado y el reloj de los 5 días no arranca.
+- Activar manda en el acto el primer resumen (la pregunta por los 217 pagos se hace ya) y empieza
+  el plazo. Diariamente a las 8:05 se dan por pagados los que llevan 5 días sin respuesta.
+- Cada correo enseña los 20 más antiguos y cuántos quedan: la prueba dio 402 filas y 250 KB para
+  una persona que registra en nombre de muchos, y Gmail recorta a partir de 102 KB.
+- Aviso al entrar en la aplicación, solo si hay algo pendiente.
+
+**Aprobación**: Administración → Avisos → «Enviarme una prueba» → llegan a tu buzón un resumen con
+los 69 destinatarios y un ejemplo de cada tipo, marcados con su destinatario real; ninguno de ellos
+recibe nada. El aviso al entrar aparece para quien tiene pendientes.
 
 ## Fase 4 — FFWD rinde y cierra (punto 9)
 

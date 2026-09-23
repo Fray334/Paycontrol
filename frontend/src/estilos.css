@@ -1466,3 +1466,14 @@ body {
 .cifra-factura { border-top: 3px solid var(--azul-marca, #0b3d75); }
 .cifra-costos { border-top: 3px solid #8fb3dc; }
 .cifra-confirmar { border-top: 3px solid #c77700; }
+
+/* Aviso de pendientes al entrar: una línea y un botón. */
+.aviso-pendientes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.aviso-pendientes .boton { margin: 0; }
