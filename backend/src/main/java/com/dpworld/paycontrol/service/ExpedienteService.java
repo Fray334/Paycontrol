@@ -607,6 +607,65 @@ public class ExpedienteService {
         return sembrados;
     }
 
+    /**
+     * Alinea el expediente con el Estado de SharePoint cuando alguien lo cambio fuera de PayControl.
+     *
+     * <p>SharePoint es la fuente de verdad, pero solo representa tres estados: «Enviado a costos»,
+     * «En revision» y «Rendido a contabilidad». Se corrige el expediente cuando es
+     * <b>incompatible</b> con el de SharePoint:
+     * <ul>
+     *   <li>«En revision» exige OBSERVADO_POR_COSTOS;</li>
+     *   <li>«Rendido a contabilidad» exige CERRADO;</li>
+     *   <li>«Enviado a costos» no admite OBSERVADO_POR_COSTOS ni CERRADO. Si admite estar en Mesa
+     *       de Partes o en Contabilidad: SharePoint dice «Enviado a costos» durante todo el recorrido.</li>
+     * </ul>
+     *
+     * <p><b>Solo si SharePoint cambio despues</b> del ultimo movimiento del expediente. Sin esa
+     * condicion, una accion de Costos cuya escritura en SharePoint hubiera fallado se desharia en
+     * la siguiente sincronizacion, sin que nadie se enterase: el espejo seguiria con el estado viejo
+     * y esto lo tomaria por bueno.
+     *
+     * <p>Cada correccion deja un evento SINCRONIZACION en el historial del expediente.
+     *
+     * @return expedientes corregidos
+     */
+    public int alinearConSharePoint() {
+        int corregidos = jdbc.sql("""
+                        WITH objetivo AS (
+                            SELECT e.anticipo_sp_id, e.estado AS anterior, a.estado AS en_sharepoint,
+                                   CASE a.estado
+                                       WHEN 'En revisión'            THEN 'OBSERVADO_POR_COSTOS'
+                                       WHEN 'Rendido a contabilidad' THEN 'CERRADO'
+                                       WHEN 'Enviado a costos'       THEN 'EN_COSTOS'
+                                   END AS nuevo
+                            FROM expediente e
+                            JOIN anticipo a ON a.sp_id = e.anticipo_sp_id
+                            WHERE a.sp_modified > e.actualizado_en
+                              AND (   (a.estado = 'En revisión' AND e.estado <> 'OBSERVADO_POR_COSTOS')
+                                   OR (a.estado = 'Rendido a contabilidad' AND e.estado <> 'CERRADO')
+                                   OR (a.estado = 'Enviado a costos'
+                                       AND e.estado IN ('OBSERVADO_POR_COSTOS', 'CERRADO')))
+                        ),
+                        movidos AS (
+                            UPDATE expediente e
+                            SET estado = o.nuevo, actualizado_en = NOW()
+                            FROM objetivo o
+                            WHERE e.anticipo_sp_id = o.anticipo_sp_id
+                            RETURNING e.anticipo_sp_id, o.anterior, o.nuevo, o.en_sharepoint
+                        )
+                        INSERT INTO expediente_evento (anticipo_sp_id, tipo, estado_anterior,
+                                                       estado_nuevo, actor_email, actor_rol, comentario)
+                        SELECT m.anticipo_sp_id, 'SINCRONIZACION', m.anterior, m.nuevo, 'sistema', 'SISTEMA',
+                               'Estado cambiado en SharePoint a «' || m.en_sharepoint || '»'
+                        FROM movidos m
+                        """)
+                .update();
+        if (corregidos > 0) {
+            log.info("Expedientes alineados con SharePoint: {}", corregidos);
+        }
+        return corregidos;
+    }
+
     private void registrar(long anticipoSpId, String tipo, String anterior, String nuevo,
                            String actor, String rol, String comentario) {
         jdbc.sql("""

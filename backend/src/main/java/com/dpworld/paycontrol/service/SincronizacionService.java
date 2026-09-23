@@ -543,6 +543,7 @@ public class SincronizacionService {
 
         marcarSync(CLAVE_ANTICIPOS, null, procesados);
         int sembrados = expedientes.sembrarDesdeEspejo();
+        expedientes.alinearConSharePoint();
         log.info("Backfill completo: {} anticipos, {} retirados del espejo", procesados, retirados);
 
         List<String> notas = new ArrayList<>();
@@ -634,12 +635,16 @@ public class SincronizacionService {
         // Un anticipo que llega ya "Enviado a costos" —lo normal cuando la rendicion se hizo
         // desde la Power App— necesita su expediente o Costos no lo vera nunca.
         int sembrados = expedientes.sembrarDesdeEspejo();
+        // Y uno que ya lo tenia debe seguir a SharePoint si alli lo cerraron o lo devolvieron.
+        int alineados = expedientes.alinearConSharePoint();
 
         if (actualizados > 0) {
             log.info("Sincronizacion incremental: {} anticipos actualizados", actualizados);
         }
-        return new Resultado("incremental", delta.elementos().size(), actualizados,
-                sembrados > 0 ? sembrados + " expedientes creados" : null);
+        String nota = sembrados > 0 || alineados > 0
+                ? sembrados + " expedientes creados, " + alineados + " alineados con SharePoint"
+                : null;
+        return new Resultado("incremental", delta.elementos().size(), actualizados, nota);
     }
 
     /**
