@@ -22,9 +22,12 @@ const MAX_BYTES = 15 * 1024 * 1024;
 export function RendirFactura({
   fila,
   alTerminar,
+  alCancelar,
 }: {
   fila: FilaHistorial;
   alTerminar: () => void;
+  /** Cierra el panel sin enviar nada. Antes no había salida: una vez abierto, había que rendir. */
+  alCancelar: () => void;
 }) {
   const [archivos, setArchivos] = useState<File[]>([]);
   const [analisis, setAnalisis] = useState<AnalisisFactura | null>(null);
@@ -226,6 +229,9 @@ export function RendirFactura({
               onClick={() => void enviar()}
             >
               {ocupado ? 'Analizando…' : 'Analizar y rendir'}
+            </button>
+            <button type="button" className="boton boton-secundario" disabled={ocupado} onClick={alCancelar}>
+              Cancelar
             </button>
           </div>
         </>

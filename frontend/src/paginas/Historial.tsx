@@ -557,6 +557,7 @@ function FilaAnticipo({
             {rindiendo && (
               <RendirFactura
                 fila={fila}
+                alCancelar={() => setRindiendo(false)}
                 alTerminar={() => {
                   setRindiendo(false);
                   setRefrescoDocs((n) => n + 1);

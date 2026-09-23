@@ -61,7 +61,7 @@ export function DialogoConfirmacion({
       <div className="acciones">
         <button
           type="button"
-          className={`boton ${peligro ? 'boton-peligro' : 'boton-primario'}`}
+          className={`boton ${peligro ? 'boton-peligro-solido' : 'boton-primario'}`}
           disabled={ocupado}
           onClick={alConfirmar}
         >

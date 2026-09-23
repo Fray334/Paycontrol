@@ -548,3 +548,14 @@ export interface TableroPendientes {
   diasGracia: number;
   fechaCorte: string | null;
 }
+
+/** Opciones válidas para corregir un anticipo concreto; dependen de su área. */
+export interface OpcionesCorreccion {
+  editables: string[];
+  bloqueados: string[];
+  conceptos: { etiqueta: string; permiteTextoLibre: boolean }[];
+  tiposOperacion: string[];
+  sedes: string[];
+  ffww: boolean;
+  pideTipoOperacion: boolean;
+}

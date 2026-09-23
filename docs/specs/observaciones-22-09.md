@@ -1,0 +1,90 @@
+# Observaciones del 22/09/2026 — plan por fases
+
+Doce observaciones, agrupadas por lo que comparten. El orden no es el de la lista: primero lo que
+está roto, después la regla de negocio de la que dependen los demás, y al final lo destructivo.
+
+Cada fase termina con **criterios de aprobación**: lo que tienes que ver para darla por buena y
+pasar a la siguiente.
+
+---
+
+## Fase 1 — Lo que está roto (puntos 1, 3, 7 y 8)
+
+| # | Síntoma | Causa encontrada |
+|---|---|---|
+| 1 | El botón «Eliminar» de documentos es un cuadro rojo | La clase `.boton-peligro` que añadí para el diálogo de confirmación pinta fondo rojo; el botón ya la usaba con texto rojo → rojo sobre rojo |
+| 3 | La corrección de datos da error | La tabla `expediente_evento` solo admite ciertos tipos de evento y `EDICION` no estaba. Peor: SharePoint se escribía **antes** que el evento, así que el cambio llegaba a SharePoint y la aplicación decía que había fallado |
+| 3 | Los campos no validan | El formulario de corrección era texto libre; el de alta usa catálogos, listas por documento y opciones cerradas |
+| 7 | «Volver a rendir» no se puede cancelar | El panel de rendición no tenía botón de salida antes del análisis |
+| 8 | Desbordamiento lateral al rendir | Toda celda de `.tabla-historial` lleva `white-space: nowrap`, y el detalle desplegado es una celda más: ningún párrafo se partía. El anclaje que puse medía contra la ventana (`100vw`) y no contra la tabla, que es más estrecha por el menú lateral |
+
+**Aprobación**
+
+1. En Historial → un anticipo con documentos: «Eliminar» se ve como enlace rojo, legible.
+2. Corregir datos en un anticipo devuelto por Costos: concepto como lista, tipo de operación como
+   lista, BL/BK con una casilla por documento, cliente con buscador. Guardar → sin error, y el
+   cambio se ve en SharePoint y en PayControl.
+3. Pulsar «Volver a rendir» → aparece «Cancelar» y deja todo como estaba.
+4. En una ventana estrecha, al rendir: ni el texto del recuadro de arrastre ni el comentario se
+   salen por la derecha; no hace falta desplazarse de lado para leer el panel.
+
+---
+
+## Fase 2 — La regla del «pendiente» (puntos 5, 10 y 12)
+
+Un solo modelo para bloqueo, tablero, avisos e historial. Hoy cada uno cuenta a su manera y por eso
+el tablero puso a Pedro Zumarán en cabeza con anticipos que ya estaban rendidos.
+
+**Estados de pago**, de `Status_aprob`, `pdf_generado` y `constancia_enviada`:
+
+| Situación | Condición |
+|---|---|
+| Aprobado | `Status_aprob = Approved` |
+| Enviado a contabilidad | lo anterior + `pdf_generado = true` |
+| **Pagado** | lo anterior + (`constancia_enviada = true` **o** constancia de pago adjunta **o** el ejecutivo confirmó el pago) |
+| **Pago por confirmar** | aprobado y enviado, pero sin ninguna de las tres pruebas de pago |
+
+**Estados de rendición**, solo para lo pagado:
+
+| Situación | Condición |
+|---|---|
+| **Pendiente de factura** | pagado y sin factura |
+| **Pendiente de factura** también | `Estado = En revisión` (devuelto a quien rinde) |
+| **Pendiente de cierre** | lo anterior + `Estado = Enviado a costos` (ya rindió, falta que Costos/Mesa/Contabilidad cierren) |
+| Cerrado | `Estado = Rendido a contabilidad` o `Aplicado` |
+| Fuera | `Anulado` |
+
+- **Bloquea** solo el «Pendiente de factura» pagado, pasados los 15 días de gracia.
+- **Pago por confirmar**: se pregunta al ejecutivo; sin respuesta en 5 días, se da por pagado.
+- **Tablero**: dos series por persona, «Pendiente de factura» y «Pendiente de cierre».
+
+**Aprobación**: el tablero ya no muestra como pendiente nada «Rendido a contabilidad»; los
+números de Pedro Zumarán cuadran con su Historial; un anticipo sin constancia de pago aparece como
+«Pago por confirmar» y no bloquea.
+
+## Fase 3 — Avisos (punto 6)
+
+Correo y aviso dentro de la aplicación para quien tiene pendientes de factura vencidos o por
+vencer (solo pagados, solo los suyos). Incluye la pregunta «¿se pagó?» del punto 5.
+
+## Fase 4 — FFWD rinde y cierra (punto 9)
+
+Rendir un anticipo de FFWD lo deja «Rendido a contabilidad», cierra el expediente y manda un
+correo con las facturas adjuntas y el detalle. Para: Nicoll.Tulumba, dpwl.contabilidad. Copia:
+dpwl.opsoceanff, Alexandra.Cordova, Jarol.LeonA.
+
+## Fase 5 — Anular y reasignar (punto 4)
+
+Administradores (general y de área): anular (Estado «Anulado», cierra el expediente, 5 minutos
+para deshacer) y reasignar el ejecutivo, que los propios ejecutivos no pueden hacer.
+
+## Fase 6 — Rendido parcial (punto 11)
+
+Factura menor que el importe: lo rendido sigue su flujo y el resto queda pendiente, como si fueran
+anticipos separados. Es el cambio de modelo más grande; se diseña aparte antes de programarlo.
+
+## Fase 7 — Migración de anulados y aplicados, y retiro del origen (punto 2)
+
+Ampliar la migración a «Anulado» y «Aplicado», y después retirar de la lista de trabajo todo lo
+migrado. Va al final por ser lo único irreversible del lote, y con confirmación explícita antes
+de borrar nada.

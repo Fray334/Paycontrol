@@ -1,14 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
-import type { FilaHistorial } from '../api/tipos';
+import type { FilaHistorial, OpcionesCorreccion } from '../api/tipos';
+import { BuscadorCatalogo } from './BuscadorCatalogo';
+import { ListaReferencias, unirReferencias } from './ListaReferencias';
 
 /**
  * Corrección de un anticipo devuelto por Costos, y respuesta a la observación.
  *
- * Los campos que definen el pago —importe, moneda, beneficiario, RUC, cuenta— y los de la cadena
- * de aprobación se muestran, pero bloqueados: cambiarlos convertiría el registro en algo distinto
- * de lo que se aprobó y se pagó. Quien impide el cambio es el servidor; aquí solo se refleja, para
- * que quien corrige entienda por qué no puede tocarlos.
+ * Usa los mismos controles que el formulario de alta —concepto y tipo de operación como listas,
+ * una casilla por BL o BK, cliente con buscador— y el servidor aplica las mismas reglas. Una
+ * corrección con texto libre sería una puerta trasera para meter lo que el alta no deja poner.
+ *
+ * Las opciones las da el servidor para este anticipo concreto: dependen de su área, y así la
+ * pantalla ofrece exactamente lo que después se acepta.
+ *
+ * Los campos del pago —importe, moneda, beneficiario, RUC, cuenta— y los de la cadena de
+ * aprobación se muestran bloqueados; quien lo impide es el servidor.
  */
 export function CorregirAnticipo({
   fila,
@@ -19,32 +26,84 @@ export function CorregirAnticipo({
   alTerminar: () => void;
   alCancelar: () => void;
 }) {
-  const [concepto, setConcepto] = useState(fila.concepto ?? '');
+  const [opciones, setOpciones] = useState<OpcionesCorreccion | null>(null);
+  const [concepto, setConcepto] = useState('');
+  const [conceptoPersonalizado, setConceptoPersonalizado] = useState('');
   const [tipoOperacion, setTipoOperacion] = useState(fila.tipoOperacion ?? '');
-  const [referenciaBl, setReferenciaBl] = useState(fila.referenciaBl ?? '');
-  const [referenciaBk, setReferenciaBk] = useState(fila.referenciaBk ?? '');
-  const [cliente, setCliente] = useState(fila.cliente ?? '');
+  const [referenciasBl, setReferenciasBl] = useState<string[]>(partir(fila.referenciaBl));
+  const [referenciasBk, setReferenciasBk] = useState<string[]>(partir(fila.referenciaBk));
+  const [cliente, setCliente] = useState(esNoAplica(fila.cliente) ? '' : (fila.cliente ?? ''));
   const [sede, setSede] = useState(fila.sede ?? '');
   const [comentario, setComentario] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [errores, setErrores] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
 
+  useEffect(() => {
+    const control = new AbortController();
+    api
+      .get<OpcionesCorreccion>(`/api/v1/anticipos/${fila.id}/edicion`, control.signal)
+      .then((o) => {
+        setOpciones(o);
+        // Si el concepto actual es del catálogo se preselecciona; si no, es texto libre de un
+        // concepto que lo admite, y se deja en su casilla.
+        const actual = fila.concepto ?? '';
+        const delCatalogo = o.conceptos.find((c) => c.etiqueta === actual);
+        const libre = o.conceptos.find((c) => c.permiteTextoLibre);
+        if (delCatalogo) {
+          setConcepto(delCatalogo.etiqueta);
+        } else if (libre && actual) {
+          setConcepto(libre.etiqueta);
+          setConceptoPersonalizado(actual);
+        }
+      })
+      .catch((e) => {
+        if ((e as Error).name === 'AbortError') return;
+        setError(e instanceof ErrorApi ? e.message : 'No se pudieron cargar las opciones.');
+      });
+    return () => control.abort();
+  }, [fila.id, fila.concepto]);
+
+  const conceptoElegido = opciones?.conceptos.find((c) => c.etiqueta === concepto);
+
+  function validar(): Record<string, string> {
+    const fallos: Record<string, string> = {};
+    if (!concepto) fallos.concepto = 'Seleccione el concepto';
+    if (conceptoElegido?.permiteTextoLibre && !conceptoPersonalizado.trim()) {
+      fallos.conceptoPersonalizado = 'Describa el concepto';
+    }
+    if (opciones?.pideTipoOperacion && !tipoOperacion) fallos.tipoOperacion = 'Seleccione el tipo de operación';
+    if (!unirReferencias(referenciasBl)) fallos.referenciaBl = 'Indique al menos un BL';
+    if (!sede) fallos.sede = 'Seleccione la sede';
+    return fallos;
+  }
+
   async function guardar() {
+    const fallos = validar();
+    setErrores(fallos);
+    if (Object.keys(fallos).length > 0) return;
+
     setOcupado(true);
     setError(null);
     try {
       await api.post(`/api/v1/anticipos/${fila.id}/edicion`, {
         concepto,
-        tipoOperacion,
-        referenciaBl,
-        referenciaBk,
-        cliente,
+        conceptoPersonalizado: conceptoElegido?.permiteTextoLibre ? conceptoPersonalizado : '',
+        tipoOperacion: tipoOperacion || undefined,
+        referenciaBl: unirReferencias(referenciasBl),
+        referenciaBk: opciones?.ffww ? undefined : unirReferencias(referenciasBk),
+        cliente: opciones?.ffww ? undefined : cliente,
         sede,
         comentario,
       });
       alTerminar();
     } catch (e) {
-      setError(e instanceof ErrorApi ? e.message : 'No se pudieron guardar los cambios.');
+      if (e instanceof ErrorApi) {
+        setError(e.message);
+        if (e.campos) setErrores(e.campos);
+      } else {
+        setError('No se pudieron guardar los cambios.');
+      }
     } finally {
       setOcupado(false);
     }
@@ -65,36 +124,97 @@ export function CorregirAnticipo({
         </div>
       )}
 
-      <div className="campos-correccion">
-        <Campo etiqueta="Concepto" valor={concepto} alCambiar={setConcepto} ocupado={ocupado} />
-        <Campo
-          etiqueta="Tipo de operación"
-          valor={tipoOperacion}
-          alCambiar={setTipoOperacion}
-          ocupado={ocupado}
-        />
-        <Campo etiqueta="BL / Referencia" valor={referenciaBl} alCambiar={setReferenciaBl} ocupado={ocupado} />
-        <Campo etiqueta="BK / Línea de budget" valor={referenciaBk} alCambiar={setReferenciaBk} ocupado={ocupado} />
-        <Campo etiqueta="Cliente" valor={cliente} alCambiar={setCliente} ocupado={ocupado} />
-        <div className="campo">
-          <label htmlFor={`sede-${fila.id}`}>Sede</label>
-          <select
-            id={`sede-${fila.id}`}
-            value={sede}
-            disabled={ocupado}
-            onChange={(e) => setSede(e.target.value)}
-          >
-            <option value="">—</option>
-            <option value="CLL">CLL · Callao</option>
-            <option value="PAI">PAI · Paita</option>
-          </select>
+      {!opciones && !error && <p className="texto-ayuda">Cargando opciones…</p>}
+
+      {opciones && (
+        <div className="campos-correccion">
+          <Campo etiqueta="Sede" error={errores.sede}>
+            <select value={sede} disabled={ocupado} onChange={(e) => setSede(e.target.value)}>
+              <option value="">Seleccione…</option>
+              {opciones.sedes.map((s) => (
+                <option key={s} value={s}>
+                  {s === 'CLL' ? 'CLL · Callao' : s === 'PAI' ? 'PAI · Paita' : s}
+                </option>
+              ))}
+            </select>
+          </Campo>
+
+          <Campo etiqueta="Concepto" error={errores.concepto}>
+            <select value={concepto} disabled={ocupado} onChange={(e) => setConcepto(e.target.value)}>
+              <option value="">Seleccione…</option>
+              {opciones.conceptos.map((c) => (
+                <option key={c.etiqueta} value={c.etiqueta}>
+                  {c.etiqueta}
+                </option>
+              ))}
+            </select>
+          </Campo>
+
+          {conceptoElegido?.permiteTextoLibre && (
+            <Campo etiqueta="Describa el concepto" error={errores.conceptoPersonalizado}>
+              <input
+                type="text"
+                maxLength={200}
+                value={conceptoPersonalizado}
+                disabled={ocupado}
+                onChange={(e) => setConceptoPersonalizado(e.target.value)}
+              />
+            </Campo>
+          )}
+
+          <Campo etiqueta="Tipo de operación" error={errores.tipoOperacion}>
+            <select value={tipoOperacion} disabled={ocupado} onChange={(e) => setTipoOperacion(e.target.value)}>
+              <option value="">Seleccione…</option>
+              {opciones.tiposOperacion.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </Campo>
+
+          <Campo etiqueta="BL" error={errores.referenciaBl} ancho>
+            <ListaReferencias
+              etiqueta="BL"
+              valores={referenciasBl}
+              alCambiar={setReferenciasBl}
+              deshabilitado={ocupado}
+            />
+          </Campo>
+
+          {!opciones.ffww && (
+            <Campo etiqueta="BK" error={errores.referenciaBk} ancho>
+              <ListaReferencias
+                etiqueta="BK"
+                valores={referenciasBk}
+                alCambiar={setReferenciasBk}
+                deshabilitado={ocupado}
+              />
+            </Campo>
+          )}
+
+          {!opciones.ffww && (
+            <Campo etiqueta="Cliente" error={errores.cliente} ancho>
+              <BuscadorCatalogo<string>
+                ruta="/api/v1/catalogos/clientes"
+                valor={cliente}
+                alCambiar={(texto) => setCliente(texto)}
+                textoDe={(c) => c}
+                marcador="Escriba para buscar entre los clientes…"
+                deshabilitado={ocupado}
+              />
+            </Campo>
+          )}
         </div>
-      </div>
+      )}
 
       <details className="bloqueados">
         <summary>Datos que no se pueden cambiar</summary>
         <dl className="detalle-anticipo">
-          <Bloqueado etiqueta="Importe" valor={fila.importe == null ? null : `${fila.moneda ?? ''} ${Number(fila.importe).toFixed(2)}`} />
+          <Bloqueado
+            etiqueta="Importe"
+            valor={fila.importe == null ? null : `${fila.moneda ?? ''} ${Number(fila.importe).toFixed(2)}`}
+          />
           <Bloqueado etiqueta="Beneficiario" valor={fila.razonSocial} />
           <Bloqueado etiqueta="RUC" valor={fila.rucBeneficiario} />
           <Bloqueado etiqueta="Aprobación" valor={fila.statusAprob} />
@@ -117,7 +237,12 @@ export function CorregirAnticipo({
       </div>
 
       <div className="acciones">
-        <button type="button" className="boton boton-primario" disabled={ocupado} onClick={() => void guardar()}>
+        <button
+          type="button"
+          className="boton boton-primario"
+          disabled={ocupado || !opciones}
+          onClick={() => void guardar()}
+        >
           {ocupado ? 'Guardando…' : 'Guardar correcciones'}
         </button>
         <button type="button" className="boton boton-secundario" disabled={ocupado} onClick={alCancelar}>
@@ -200,22 +325,33 @@ export function ResponderObservacion({
   );
 }
 
+/** SharePoint guarda varios BL en un solo texto separados por « - ». */
+function partir(valor: string | null): string[] {
+  if (!valor || esNoAplica(valor)) return [''];
+  const partes = valor.split(/\s+-\s+/).map((p) => p.trim()).filter(Boolean);
+  return partes.length > 0 ? partes : [''];
+}
+
+function esNoAplica(valor: string | null): boolean {
+  return (valor ?? '').trim().toUpperCase() === 'NO APLICA';
+}
+
 function Campo({
   etiqueta,
-  valor,
-  alCambiar,
-  ocupado,
+  error,
+  ancho,
+  children,
 }: {
   etiqueta: string;
-  valor: string;
-  alCambiar: (v: string) => void;
-  ocupado: boolean;
+  error?: string;
+  ancho?: boolean;
+  children: React.ReactNode;
 }) {
-  const id = `c-${etiqueta.replace(/\s+/g, '-').toLowerCase()}`;
   return (
-    <div className="campo">
-      <label htmlFor={id}>{etiqueta}</label>
-      <input id={id} type="text" value={valor} disabled={ocupado} onChange={(e) => alCambiar(e.target.value)} />
+    <div className={`campo${ancho ? ' campo-ancho' : ''}${error ? ' campo-con-error' : ''}`}>
+      <label>{etiqueta}</label>
+      {children}
+      {error && <span className="mensaje-error">{error}</span>}
     </div>
   );
 }

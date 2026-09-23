@@ -1238,7 +1238,9 @@ body {
   flex-wrap: wrap;
 }
 
-.boton-peligro {
+/* Botón macizo de las confirmaciones irreversibles. Tiene nombre propio: .boton-peligro ya
+   existía como enlace rojo («Eliminar» en documentos), y reutilizarlo lo pintó rojo sobre rojo. */
+.boton-peligro-solido {
   background: var(--peligro, #b3261e);
   color: #fff;
   border-color: transparent;
@@ -1327,8 +1329,23 @@ body {
 .fila-detalle td > * {
   position: sticky;
   left: 0;
-  width: min(100%, calc(100vw - 2.5rem));
+  /* Contra el ancho visible de la tabla (100cqi), no contra la ventana: con el menú lateral la
+     tabla es mucho más estrecha que la ventana, y medir contra 100vw dejaba el panel igual de
+     ancho que antes. */
+  width: calc(100cqi - 28px);
+  max-width: calc(100cqi - 28px);
   box-sizing: border-box;
+}
+
+/* La tabla del historial declara su ancho visible para que el detalle desplegado se mida contra él. */
+.contenedor-tabla { container-type: inline-size; }
+
+/* Toda celda de .tabla-historial lleva nowrap para filas de una línea. El detalle desplegado es una
+   celda más y lo heredaba entero: ningún párrafo partía, y el recuadro de arrastre o el comentario
+   estiraban la fila hasta obligar a desplazarse de lado. */
+.tabla-historial .fila-detalle td,
+.tabla-historial .fila-detalle td * {
+  white-space: normal;
 }
 .rendicion { overflow-wrap: anywhere; }
 .analisis-mensaje { overflow-wrap: anywhere; }
@@ -1416,3 +1433,6 @@ body {
 .barra-relleno.barra-vieja { background: #b3261e; }
 
 .barra-pie { margin-left: 2rem; }
+
+/* Dentro de la corrección, .campo-ancho ocupa toda la fila igual que en el formulario de alta. */
+.campos-correccion .campo-ancho { grid-column: 1 / -1; }
