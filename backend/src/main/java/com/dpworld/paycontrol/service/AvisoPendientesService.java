@@ -84,6 +84,17 @@ public class AvisoPendientesService {
     public record Resultado(Modo modo, int correos, int destinatarios, int anticipos, List<String> notas) {
     }
 
+    /**
+     * Lo recopilado, visto de tres maneras.
+     *
+     * @param personas       una entrada por persona, con todo lo suyo sin repetir: a quien se le escribe
+     * @param porEjecutivo   por el ejecutivo a cuyo nombre se pidio, para el resumen de administracion
+     * @param porRegistrador por quien lo registro, para el resumen de administracion
+     */
+    public record Recopilacion(Map<String, Destinatario> personas, List<Destinatario> porEjecutivo,
+                               List<Destinatario> porRegistrador) {
+    }
+
     /** Lo que ve una persona al entrar en la aplicacion. */
     public record Mios(int porRendir, int vencidos, int porVencer, int porConfirmar, int diasGracia) {
     }
@@ -147,7 +158,8 @@ public class AvisoPendientesService {
         }
         String semana = semanaActual();
         int gracia = props.rules().diasGraciaRendicion();
-        Map<String, Destinatario> personas = destinatarios(List.of());
+        Recopilacion todo = recopilar(List.of());
+        Map<String, Destinatario> personas = todo.personas();
         int enviados = 0;
         int anticipos = 0;
         List<String> notas = new ArrayList<>();
@@ -167,7 +179,7 @@ public class AvisoPendientesService {
                 log.warn("No se pudo enviar el resumen a {}: {}", d.email(), e.getMessage());
             }
         }
-        enviados += enviarResumenesAdministradores(personas, semana, Modo.ACTIVO, null);
+        enviados += enviarResumenesAdministradores(todo, semana, Modo.ACTIVO, null);
         log.info("Resumen semanal {}: {} correos, {} personas, {} anticipos", semana, enviados, personas.size(), anticipos);
         return new Resultado(Modo.ACTIVO, enviados, personas.size(), anticipos, notas);
     }
@@ -182,7 +194,7 @@ public class AvisoPendientesService {
         for (boolean venceHoy : List.of(false, true)) {
             int dias = venceHoy ? gracia : gracia - AVISO_PREVIO_DIAS;
             String tipo = venceHoy ? "VENCE_HOY" : "POR_VENCER";
-            for (Destinatario d : destinatarios(List.of(dias)).values()) {
+            for (Destinatario d : recopilar(List.of(dias)).personas().values()) {
                 List<Item> nuevos = d.items().stream()
                         .filter(i -> !i.porConfirmar())
                         .filter(i -> !yaEnviado(d.email(), tipo, String.valueOf(i.spId()), Modo.ACTIVO))
@@ -247,7 +259,8 @@ public class AvisoPendientesService {
     public Resultado enviarPrueba(AuthenticatedUser admin, boolean completa) {
         int gracia = props.rules().diasGraciaRendicion();
         String destino = admin.email();
-        Map<String, Destinatario> personas = destinatarios(List.of());
+        Recopilacion todo = recopilar(List.of());
+        Map<String, Destinatario> personas = todo.personas();
         int enviados = 0;
 
         List<Destinatario> muestra = new ArrayList<>();
@@ -263,7 +276,7 @@ public class AvisoPendientesService {
             correos.resumenPendientes(destino, d, gracia, d.email());
             enviados++;
         }
-        enviados += enviarResumenesAdministradores(personas, semanaActual(), Modo.PRUEBA, destino);
+        enviados += enviarResumenesAdministradores(todo, semanaActual(), Modo.PRUEBA, destino);
 
         correos.resumenDeLaPrueba(destino, new ArrayList<>(personas.values()), gracia, completa);
         enviados++;
@@ -317,12 +330,36 @@ public class AvisoPendientesService {
     /**
      * Cada persona con lo suyo: lo que registro y lo que se pidio a su nombre como ejecutivo.
      *
+     * <h2>Una persona, dos correos</h2>
+     *
+     * Microsoft da a cada persona dos direcciones que llegan al mismo buzon: la de inicio de sesion
+     * ({@code fpoma@pe.dpworld.com}, la que registra anticipos) y la de correo
+     * ({@code Fray.Poma@dpworld.com}, la del catalogo de ejecutivos). Tomadas como distintas, quien
+     * registra y ademas es ejecutivo recibiria dos resumenes. Se unen con {@code persona_alias}, que
+     * ya las tiene casadas y verificadas contra Graph, y se escribe a la de correo.
+     *
      * <p>El correo del ejecutivo sale del catalogo de ejecutivos, por su nombre. Si no esta, el
      * aviso le llega solo a quien lo registro: mejor eso que adivinar una direccion.
      *
      * @param soloConDias si no esta vacio, solo los anticipos con exactamente esa antiguedad
      */
-    Map<String, Destinatario> destinatarios(List<Integer> soloConDias) {
+    Recopilacion recopilar(List<Integer> soloConDias) {
+        Map<String, String> aCorreo = new LinkedHashMap<>();
+        Map<String, String> nombrePorCorreo = new LinkedHashMap<>();
+        jdbc.sql("SELECT LOWER(email_login) AS login, LOWER(email_claims) AS correo, nombre FROM persona_alias WHERE verificado")
+                .query((rs, n) -> {
+                    String login = rs.getString("login");
+                    String correo = rs.getString("correo");
+                    if (login != null && correo != null) {
+                        aCorreo.put(login, correo);
+                        aCorreo.put(correo, correo);
+                        if (rs.getString("nombre") != null) {
+                            nombrePorCorreo.put(correo, rs.getString("nombre"));
+                        }
+                    }
+                    return login;
+                }).list();
+
         StringBuilder sql = new StringBuilder("""
                 SELECT a.sp_id, a.codigo_anticipo, a.razon_social, a.moneda, a.importe, a.area_general,
                        (CURRENT_DATE - (a.fecha AT TIME ZONE 'America/Lima')::date) AS dias,
@@ -350,40 +387,75 @@ public class AvisoPendientesService {
             consulta = consulta.param("dias", soloConDias);
         }
 
-        Map<String, String> nombres = new LinkedHashMap<>();
-        Map<String, List<Item>> porCorreo = new LinkedHashMap<>();
+        Map<String, Map<Long, Item>> porPersona = new LinkedHashMap<>();
+        Map<String, List<Item>> porEjecutivo = new LinkedHashMap<>();
+        Map<String, String> correoDeEjecutivo = new LinkedHashMap<>();
+        Map<String, List<Item>> porRegistrador = new LinkedHashMap<>();
+
         consulta.query((rs, n) -> {
             Item item = new Item(rs.getLong("sp_id"), rs.getString("codigo_anticipo"), rs.getString("razon_social"),
                     rs.getString("moneda"), rs.getBigDecimal("importe"), rs.getInt("dias"),
                     rs.getString("situacion"), rs.getString("area_general"));
-            Set<String> para = new LinkedHashSet<>();
-            String registrador = rs.getString("registrador");
-            String ejecutivo = rs.getString("ejecutivo_email");
-            if (registrador != null && registrador.contains("@")) {
-                para.add(registrador);
+
+            String cuenta = rs.getString("registrador");
+            String registrador = canonico(cuenta, aCorreo);
+            String ejecutivo = canonico(rs.getString("ejecutivo_email"), aCorreo);
+            String nombreEjecutivo = rs.getString("ejecutivo_nombre");
+
+            if (registrador != null) {
+                porPersona.computeIfAbsent(registrador, k -> new LinkedHashMap<>()).put(item.spId(), item);
+                // En administracion el usuario se ve con la cuenta con la que entra, no con su buzon.
+                porRegistrador.computeIfAbsent(cuenta, k -> new ArrayList<>()).add(item);
             }
-            if (ejecutivo != null && ejecutivo.contains("@")) {
-                para.add(ejecutivo);
-                nombres.putIfAbsent(ejecutivo, rs.getString("ejecutivo_nombre"));
+            if (ejecutivo != null) {
+                porPersona.computeIfAbsent(ejecutivo, k -> new LinkedHashMap<>()).put(item.spId(), item);
+                if (nombreEjecutivo != null) {
+                    nombrePorCorreo.putIfAbsent(ejecutivo, nombreEjecutivo);
+                }
             }
-            for (String correo : para) {
-                porCorreo.computeIfAbsent(correo, k -> new ArrayList<>()).add(item);
+            // Por ejecutivo se agrupa por su nombre, tenga o no correo: en el resumen de
+            // administracion tambien cuenta quien no puede recibir el aviso.
+            String clave = nombreEjecutivo == null || nombreEjecutivo.isBlank() ? "(sin ejecutivo)" : nombreEjecutivo;
+            porEjecutivo.computeIfAbsent(clave, k -> new ArrayList<>()).add(item);
+            if (ejecutivo != null) {
+                correoDeEjecutivo.putIfAbsent(clave, ejecutivo);
             }
             return item;
         }).list();
 
-        Map<String, Destinatario> resultado = new LinkedHashMap<>();
-        porCorreo.forEach((correo, items) ->
-                resultado.put(correo, new Destinatario(correo, nombres.getOrDefault(correo, correo), items)));
-        return resultado;
+        Map<String, Destinatario> personas = new LinkedHashMap<>();
+        porPersona.forEach((correo, items) -> personas.put(correo,
+                new Destinatario(correo, nombrePorCorreo.getOrDefault(correo, correo), new ArrayList<>(items.values()))));
+
+        List<Destinatario> ejecutivos = new ArrayList<>();
+        porEjecutivo.forEach((nombre, items) ->
+                ejecutivos.add(new Destinatario(correoDeEjecutivo.getOrDefault(nombre, ""), nombre, items)));
+
+        List<Destinatario> registradores = new ArrayList<>();
+        porRegistrador.forEach((cuenta, items) -> registradores.add(new Destinatario(cuenta,
+                nombrePorCorreo.getOrDefault(canonico(cuenta, aCorreo), cuenta), items)));
+
+        return new Recopilacion(personas, ejecutivos, registradores);
+    }
+
+    /** Lo que cada persona recibe; atajo para quien no necesita las vistas de administracion. */
+    Map<String, Destinatario> destinatarios(List<Integer> soloConDias) {
+        return recopilar(soloConDias).personas();
+    }
+
+    /** La direccion de correo de una persona, sea cual sea de sus dos direcciones la que se tenga. */
+    private static String canonico(String direccion, Map<String, String> aCorreo) {
+        if (direccion == null || !direccion.contains("@")) {
+            return null;
+        }
+        String d = direccion.trim().toLowerCase(Locale.ROOT);
+        return aCorreo.getOrDefault(d, d);
     }
 
     /** Resumenes de administrador: el general ve todo, el de area lo suyo. */
-    private int enviarResumenesAdministradores(Map<String, Destinatario> personas, String semana, Modo modo,
-                                               String destinoPrueba) {
+    private int enviarResumenesAdministradores(Recopilacion todo, String semana, Modo modo, String destinoPrueba) {
         int gracia = props.rules().diasGraciaRendicion();
         int enviados = 0;
-        List<Destinatario> todas = new ArrayList<>(personas.values());
 
         Set<String> generales = new LinkedHashSet<>();
         identidad.listarAdminsGenerales().forEach(a -> generales.add(a.email().toLowerCase(Locale.ROOT)));
@@ -391,10 +463,10 @@ public class AvisoPendientesService {
             if (destinoPrueba == null && yaEnviado(admin, "RESUMEN_ADMIN", semana, modo)) {
                 continue;
             }
-            correos.resumenAdministrador(destinoPrueba == null ? admin : destinoPrueba, todas, gracia,
-                    "Todas las áreas", destinoPrueba == null ? null : admin);
+            correos.resumenAdministrador(destinoPrueba == null ? admin : destinoPrueba, todo.porEjecutivo(),
+                    todo.porRegistrador(), gracia, "Todas las áreas", destinoPrueba == null ? null : admin);
             if (destinoPrueba == null) {
-                anotarEnvio(admin, "RESUMEN_ADMIN", semana, modo, todas.size());
+                anotarEnvio(admin, "RESUMEN_ADMIN", semana, modo, todo.porEjecutivo().size());
             }
             enviados++;
             if (destinoPrueba != null) {
@@ -408,25 +480,31 @@ public class AvisoPendientesService {
             }
             String etiqueta = catalogos.areaGeneral(a.areaClave()).map(CatalogoRepository.AreaGeneral::etiqueta)
                     .orElse(a.areaClave());
-            List<Destinatario> deSuArea = new ArrayList<>();
-            for (Destinatario d : todas) {
-                List<Item> suyos = d.items().stream()
-                        .filter(i -> etiqueta.equalsIgnoreCase(String.valueOf(i.areaGeneral()))).toList();
-                if (!suyos.isEmpty()) {
-                    deSuArea.add(new Destinatario(d.email(), d.nombre(), suyos));
-                }
-            }
-            if (deSuArea.isEmpty() || (destinoPrueba == null && yaEnviado(a.email(), "RESUMEN_ADMIN", semana, modo))) {
+            List<Destinatario> ejecutivos = deArea(todo.porEjecutivo(), etiqueta);
+            List<Destinatario> registradores = deArea(todo.porRegistrador(), etiqueta);
+            if (ejecutivos.isEmpty() || (destinoPrueba == null && yaEnviado(a.email(), "RESUMEN_ADMIN", semana, modo))) {
                 continue;
             }
-            correos.resumenAdministrador(destinoPrueba == null ? a.email() : destinoPrueba, deSuArea, gracia, etiqueta,
-                    destinoPrueba == null ? null : a.email());
+            correos.resumenAdministrador(destinoPrueba == null ? a.email() : destinoPrueba, ejecutivos, registradores,
+                    gracia, etiqueta, destinoPrueba == null ? null : a.email());
             if (destinoPrueba == null) {
-                anotarEnvio(a.email(), "RESUMEN_ADMIN", semana, modo, deSuArea.size());
+                anotarEnvio(a.email(), "RESUMEN_ADMIN", semana, modo, ejecutivos.size());
             }
             enviados++;
         }
         return enviados;
+    }
+
+    private static List<Destinatario> deArea(List<Destinatario> lista, String etiqueta) {
+        List<Destinatario> resultado = new ArrayList<>();
+        for (Destinatario d : lista) {
+            List<Item> suyos = d.items().stream()
+                    .filter(i -> etiqueta.equalsIgnoreCase(String.valueOf(i.areaGeneral()))).toList();
+            if (!suyos.isEmpty()) {
+                resultado.add(new Destinatario(d.email(), d.nombre(), suyos));
+            }
+        }
+        return resultado;
     }
 
     private void preguntarPago(List<Item> items) {

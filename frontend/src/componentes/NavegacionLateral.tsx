@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Perfil } from '../api/tipos';
 
 /**
@@ -121,9 +122,32 @@ export function NavegacionLateral({
 }) {
   const disponibles = MODULOS.filter((m) => m.visible(perfil));
   const grupos = [...new Set(disponibles.map((m) => m.grupo))];
+  const [plegada, setPlegada] = useState(leerPlegada);
+
+  function alternar() {
+    setPlegada((p) => {
+      guardarPlegada(!p);
+      return !p;
+    });
+  }
 
   return (
-    <nav className={`navegacion${abierta ? ' abierta' : ''}`} aria-label="Módulos">
+    <nav
+      className={`navegacion${abierta ? ' abierta' : ''}${plegada ? ' plegada' : ''}`}
+      aria-label="Módulos"
+    >
+      {/* Como en la Power App: plegada queda una columna de iconos y se gana ancho para las
+          tablas; desplegada, cada módulo con su nombre y para qué sirve. */}
+      <button
+        type="button"
+        className="plegar-navegacion"
+        onClick={alternar}
+        aria-expanded={!plegada}
+        title={plegada ? 'Mostrar el menú completo' : 'Plegar el menú'}
+      >
+        <span aria-hidden="true">{plegada ? '»' : '«'}</span>
+        <span className="texto-plegar">Plegar menú</span>
+      </button>
       {grupos.map((grupo) => (
         <div key={grupo} className="grupo-navegacion">
           <p className="titulo-grupo">{grupo}</p>
@@ -136,7 +160,7 @@ export function NavegacionLateral({
                     type="button"
                     className={`enlace-modulo${activo === m.clave ? ' activo' : ''}`}
                     aria-current={activo === m.clave ? 'page' : undefined}
-                    title={m.descripcion}
+                    title={plegada ? `${m.etiqueta} · ${m.descripcion}` : m.descripcion}
                     onClick={() => {
                       alElegir(m.clave);
                       alCerrar();
@@ -157,4 +181,31 @@ export function NavegacionLateral({
       ))}
     </nav>
   );
+}
+
+/**
+ * Preferencia de cada persona en su navegador. Si el almacenamiento no está disponible (ventana
+ * privada, datos borrados) se usa la barra desplegada: es una comodidad, no un dato que importe.
+ */
+const CLAVE_PLEGADA = 'paycontrol.menu-plegado';
+
+function leerPlegada(): boolean {
+  try {
+    return window.localStorage.getItem(CLAVE_PLEGADA) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function guardarPlegada(valor: boolean) {
+  try {
+    window.localStorage.setItem(CLAVE_PLEGADA, valor ? '1' : '0');
+  } catch {
+    // Sin almacenamiento se pliega igual; solo no se recuerda.
+  }
+}
+
+/** Grupo al que pertenece un módulo; lo usa la pantalla principal para decidir qué avisos muestra. */
+export function grupoDe(clave: ClaveModulo): Modulo['grupo'] | undefined {
+  return MODULOS.find((m) => m.clave === clave)?.grupo;
 }

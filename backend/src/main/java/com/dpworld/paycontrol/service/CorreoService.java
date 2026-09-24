@@ -202,25 +202,19 @@ public class CorreoService {
                         "Rendir ahora"));
     }
 
-    /** Resumen para administradores: una fila por persona, de mayor a menor. */
-    public void resumenAdministrador(String destino, List<AvisoPendientesService.Destinatario> personas, int gracia,
+    /**
+     * Resumen para administradores, en dos vistas de los mismos anticipos: por el ejecutivo a cuyo
+     * nombre se pidio y por el usuario que lo registro. Mezclados en una sola tabla no se sabia
+     * quien era quien, y quien registra y ademas es ejecutivo salia solo en una de las dos.
+     */
+    public void resumenAdministrador(String destino, List<AvisoPendientesService.Destinatario> porEjecutivo,
+                                     List<AvisoPendientesService.Destinatario> porRegistrador, int gracia,
                                      String ambito, String destinatarioReal) {
-        List<AvisoPendientesService.Destinatario> orden = new ArrayList<>(personas);
-        orden.sort((x, y) -> Long.compare(y.porRendir(), x.porRendir()));
-        long totalRendir = orden.stream().mapToLong(AvisoPendientesService.Destinatario::porRendir).sum();
-        long totalVencidos = orden.stream().mapToLong(p -> p.vencidos(gracia)).sum();
-        long totalConfirmar = orden.stream().mapToLong(AvisoPendientesService.Destinatario::porConfirmar).sum();
+        // Los totales, de una sola vista: en la otra son los mismos anticipos.
+        long totalRendir = porEjecutivo.stream().mapToLong(AvisoPendientesService.Destinatario::porRendir).sum();
+        long totalVencidos = porEjecutivo.stream().mapToLong(p -> p.vencidos(gracia)).sum();
+        long totalConfirmar = porEjecutivo.stream().mapToLong(AvisoPendientesService.Destinatario::porConfirmar).sum();
 
-        StringBuilder filas = new StringBuilder();
-        for (AvisoPendientesService.Destinatario p : orden) {
-            filas.append("<tr>")
-                    .append(celda(p.nombre().equals(p.email()) ? p.email() : p.nombre() + "<br><span style=\"color:" + SUAVE
-                            + ";font-size:11px;\">" + escapar(p.email()) + "</span>", false, true))
-                    .append(celda(String.valueOf(p.porRendir()), true, false))
-                    .append(celda(String.valueOf(p.vencidos(gracia)), true, false))
-                    .append(celda(String.valueOf(p.porConfirmar()), true, false))
-                    .append("</tr>");
-        }
         StringBuilder cuerpo = new StringBuilder();
         cuerpo.append(parrafo("Situación de los anticipos sin cerrar en " + escapar(ambito) + ". Cada persona recibe "
                 + "además su propio resumen con el detalle."));
@@ -228,7 +222,13 @@ public class CorreoService {
                 {"Por rendir", String.valueOf(totalRendir)},
                 {"Vencidos", String.valueOf(totalVencidos)},
                 {"Pago por confirmar", String.valueOf(totalConfirmar)}}));
-        cuerpo.append(tabla(new String[] {"Persona", "Por rendir", "Vencidos", "Por confirmar"}, filas.toString()));
+        cuerpo.append(subtitulo("Por ejecutivo"));
+        cuerpo.append(parrafo("A nombre de quien se pidió el anticipo."));
+        cuerpo.append(tablaPersonas("Ejecutivo", porEjecutivo, gracia, true));
+        cuerpo.append(subtitulo("Por usuario que registra"));
+        cuerpo.append(parrafo("Quien lo registró en PayControl o en la Power App, con la cuenta con la que entra. "
+                + "Los mismos anticipos de arriba, vistos desde el otro lado."));
+        cuerpo.append(tablaPersonas("Usuario", porRegistrador, gracia, false));
         cuerpo.append(parrafo("Como administrador puede confirmar el pago de cualquiera de estos anticipos desde "
                 + "Historial y rendición."));
 
@@ -241,17 +241,6 @@ public class CorreoService {
     /** Correo de la prueba: quien recibiria que, antes de activar nada. */
     public void resumenDeLaPrueba(String destino, List<AvisoPendientesService.Destinatario> personas, int gracia,
                                   boolean completa) {
-        List<AvisoPendientesService.Destinatario> orden = new ArrayList<>(personas);
-        orden.sort((x, y) -> Long.compare(y.items().size(), x.items().size()));
-        StringBuilder filas = new StringBuilder();
-        for (AvisoPendientesService.Destinatario p : orden) {
-            filas.append("<tr>")
-                    .append(celda(escapar(p.email()), false, true))
-                    .append(celda(String.valueOf(p.porRendir()), true, false))
-                    .append(celda(String.valueOf(p.vencidos(gracia)), true, false))
-                    .append(celda(String.valueOf(p.porConfirmar()), true, false))
-                    .append("</tr>");
-        }
         StringBuilder cuerpo = new StringBuilder();
         cuerpo.append(parrafo("Esto es lo que saldría al activar los avisos. <strong>No se ha enviado nada a "
                 + "ninguna de estas personas.</strong> " + (completa
@@ -265,13 +254,44 @@ public class CorreoService {
                 {"Pagos por confirmar", String.valueOf(personas.stream().flatMap(p -> p.items().stream())
                         .filter(AvisoPendientesService.Item::porConfirmar).map(AvisoPendientesService.Item::spId)
                         .distinct().count())}}));
-        cuerpo.append(tabla(new String[] {"Destinatario", "Por rendir", "Vencidos", "Por confirmar"}, filas.toString()));
+        cuerpo.append(parrafo("Una fila por persona: sus dos direcciones de Microsoft (la de la cuenta y la del "
+                + "buzón) cuentan como una sola, y el correo va a la del buzón."));
+        cuerpo.append(tablaPersonas("Destinatario", personas, gracia, true));
         cuerpo.append(parrafo("Si todo es correcto, active los avisos desde Administración → Avisos. En ese momento "
                 + "sale el primer resumen y empieza a contar el plazo de 5 días para los pagos por confirmar."));
         String asunto = "[PRUEBA] Avisos de pendientes: " + personas.size() + " destinatarios";
         enviarAviso(destino, asunto, null,
-                marco(asunto, "Prueba de avisos", "Qué saldría al activarlos", null, cuerpo.toString(),
-                        "Abrir Administración"));
+                marcoConBanda(asunto, "Prueba de avisos", "Qué saldría al activarlos",
+                        banda("<strong>PRUEBA</strong> · Resumen de lo que saldría al activar los avisos. "
+                              + "No se ha enviado nada a nadie más que a usted."),
+                        cuerpo.toString(), "Abrir Administración"));
+    }
+
+    /** Una fila por persona, de mas a menos pendientes; con nombre y direccion si se conoce el nombre. */
+    private String tablaPersonas(String columna, List<AvisoPendientesService.Destinatario> personas, int gracia,
+                                 boolean conNombre) {
+        List<AvisoPendientesService.Destinatario> orden = new ArrayList<>(personas);
+        orden.sort((x, y) -> Long.compare(y.items().size(), x.items().size()));
+        StringBuilder filas = new StringBuilder();
+        for (AvisoPendientesService.Destinatario p : orden) {
+            String quien;
+            if (p.email() == null || p.email().isBlank()) {
+                quien = escapar(p.nombre()) + "<br><span style=\"color:" + SUAVE
+                        + ";font-size:11px;\">sin correo en el catálogo</span>";
+            } else if (!conNombre || p.nombre() == null || p.nombre().equalsIgnoreCase(p.email())) {
+                quien = escapar(p.email());
+            } else {
+                quien = escapar(p.nombre()) + "<br><span style=\"color:" + SUAVE + ";font-size:11px;\">"
+                        + escapar(p.email()) + "</span>";
+            }
+            filas.append("<tr>")
+                    .append(celda(quien, false, true))
+                    .append(celda(String.valueOf(p.porRendir()), true, false))
+                    .append(celda(String.valueOf(p.vencidos(gracia)), true, false))
+                    .append(celda(String.valueOf(p.porConfirmar()), true, false))
+                    .append("</tr>");
+        }
+        return tabla(new String[] {columna, "Por rendir", "Vencidos", "Por confirmar"}, filas.toString());
     }
 
     private void enviarAviso(String destino, String asunto, String destinatarioReal, String html) {
@@ -287,12 +307,21 @@ public class CorreoService {
      */
     private String marco(String preheader, String etiqueta, String titulo, String destinatarioReal, String cuerpo,
                          String textoBoton) {
-        String prueba = destinatarioReal == null ? "" : """
+        return marcoConBanda(preheader, etiqueta, titulo, destinatarioReal == null ? "" : banda("<strong>PRUEBA</strong> · "
+                + "Este correo le llegaría a <strong>" + escapar(destinatarioReal) + "</strong>. No se ha enviado a "
+                + "esa persona."), cuerpo, textoBoton);
+    }
+
+    /** Franja amarilla bajo la cabecera: marca todo correo de prueba, lo reciba quien lo reciba. */
+    private static String banda(String html) {
+        return """
                 <tr><td style="background:#fff4e0;border-bottom:1px solid #f0d9a8;padding:10px 28px;
-                               font-size:12px;color:#6b4e00;">
-                  <strong>PRUEBA</strong> · Este correo le llegaría a <strong>%s</strong>. No se ha enviado a esa persona.
-                </td></tr>
-                """.formatted(escapar(destinatarioReal));
+                               font-size:12px;color:#6b4e00;">%s</td></tr>
+                """.formatted(html);
+    }
+
+    private String marcoConBanda(String preheader, String etiqueta, String titulo, String prueba, String cuerpo,
+                                 String textoBoton) {
         String url = props.correo().urlAplicacion();
         return """
                 <!DOCTYPE html>

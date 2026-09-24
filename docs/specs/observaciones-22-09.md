@@ -97,8 +97,20 @@ administrador que la pide.
   una persona que registra en nombre de muchos, y Gmail recorta a partir de 102 KB.
 - Aviso al entrar en la aplicación, solo si hay algo pendiente.
 
+**Revisión del 24/09**
+- Cada persona tiene dos direcciones de Microsoft que llegan al mismo buzón (la de la cuenta,
+  `fpoma@pe.dpworld.com`, y la del buzón, `Fray.Poma@dpworld.com`). Se unen con `persona_alias` y
+  se escribe a la del buzón: de 69 destinatarios se pasa a 46, sin correos repetidos.
+- El resumen de administración se parte en dos tablas con los mismos anticipos: por ejecutivo (a
+  nombre de quien se pidió, con nombre y correo) y por usuario que registra (su cuenta). Quien solo
+  registra, como `mvilca@pe.dpworld.com`, aparece en la segunda.
+- El resumen de la prueba lleva también la franja amarilla de PRUEBA.
+- El aviso al entrar se ve solo en los módulos de Anticipos, no en Flujo documental ni en Sistema.
+- Menú lateral plegable, como en la Power App: plegado queda una columna de iconos; se recuerda
+  en cada navegador.
+
 **Aprobación**: Administración → Avisos → «Enviarme una prueba» → llegan a tu buzón un resumen con
-los 69 destinatarios y un ejemplo de cada tipo, marcados con su destinatario real; ninguno de ellos
+los 46 destinatarios y un ejemplo de cada tipo, marcados con su destinatario real; ninguno de ellos
 recibe nada. El aviso al entrar aparece para quien tiene pendientes.
 
 ## Fase 4 — FFWD rinde y cierra (punto 9)

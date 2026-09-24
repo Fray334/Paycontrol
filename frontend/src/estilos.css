@@ -835,6 +835,7 @@ body {
 
 .navegacion {
   width: 244px;
+  transition: width 0.18s ease;
   flex-shrink: 0;
   background: var(--superficie);
   border-right: 1px solid var(--borde);
@@ -1477,3 +1478,43 @@ body {
   margin-bottom: 16px;
 }
 .aviso-pendientes .boton { margin: 0; }
+
+/* --- Menú lateral plegable ------------------------------------------------------------ */
+
+.plegar-navegacion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 7px 10px;
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  background: none;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--texto-suave);
+  cursor: pointer;
+}
+.plegar-navegacion:hover { background: #eef2f6; }
+
+@media (min-width: 821px) {
+  .navegacion.plegada { width: 64px; padding-left: 8px; padding-right: 8px; }
+  .navegacion.plegada .texto-plegar,
+  .navegacion.plegada .titulo-grupo,
+  .navegacion.plegada .enlace-modulo > span:not(.icono-modulo) { display: none; }
+  .navegacion.plegada .plegar-navegacion,
+  .navegacion.plegada .enlace-modulo { justify-content: center; padding-left: 0; padding-right: 0; }
+  .navegacion.plegada .icono-modulo { font-size: 18px; opacity: 0.9; }
+  /* Sin títulos de grupo, una línea separa Anticipos, Flujo documental y Sistema. */
+  .navegacion.plegada .grupo-navegacion + .grupo-navegacion {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--borde);
+  }
+}
+
+/* En móvil la barra ya se abre y se cierra entera: el botón de plegar sobra. */
+@media (max-width: 820px) {
+  .plegar-navegacion { display: none; }
+}
