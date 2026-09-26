@@ -160,6 +160,28 @@ PRUEBA con las facturas adjuntas. Aprobado, se vacía `FFWD_CORREO_PRUEBA` y se 
 Administradores (general y de área): anular (Estado «Anulado», cierra el expediente, 5 minutos
 para deshacer) y reasignar el ejecutivo, que los propios ejecutivos no pueden hacer.
 
+**Hecho** (V24)
+- En Historial, al abrir un anticipo, el administrador general y el del área ven «Reasignar
+  ejecutivo» y «Anular anticipo». No aparecen en anticipos anulados ni cerrados («Rendido a
+  contabilidad», «Aplicado»). El servidor vuelve a comprobar el permiso con el área del anticipo.
+- Las dos acciones piden motivo (5 a 500 caracteres) y se escriben primero en SharePoint; si falla,
+  no se cambia nada. Cada una deja fila en `anulacion` / `reasignacion` aunque no haya expediente,
+  un evento en el expediente si lo hay, y auditoría.
+- Anular: confirmación con los datos del anticipo; «Anulado» en SharePoint; si estaba rendido, el
+  expediente se cierra. Durante 5 minutos, «Deshacer anulación» con cuenta atrás: vuelve al Estado
+  y al expediente de antes. No se deshace si alguien cambió el anticipo entretanto.
+- Reasignar: a un ejecutivo activo de la cadena de aprobación del área (o de todos, si el área no
+  está en el catálogo). Cambia el Solicitante y, con él, quién puede rendir, el bloqueo y el tablero.
+- El recorrido del expediente nombra ya todos los eventos (antes faltaban Deshecho, Corregido,
+  Respondido y Desde SharePoint).
+- Probado sin tocar SharePoint: permisos, motivo corto, cerrado, dos veces, deshacer con y sin
+  expediente, reasignar a un nombre inventado o al mismo.
+
+**Aprobación**: con un anticipo de prueba en «Pendiente» o «Enviado a costos»: 1) Anular → queda
+«Anulado» en PayControl y en SharePoint, sale la cuenta atrás; 2) Deshacer → vuelve a su estado; 3)
+Reasignar a otro ejecutivo → cambia el Solicitante en SharePoint y el recorrido muestra
+«Reasignado». Un ejecutivo sin rol de administrador no ve los botones.
+
 ## Fase 6 — Rendido parcial (punto 11)
 
 Factura menor que el importe: lo rendido sigue su flujo y el resto queda pendiente, como si fueran

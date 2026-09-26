@@ -152,6 +152,10 @@ export interface FilaHistorial {
   situacion: SituacionAnticipo | null;
   /** Lo decide el servidor: pago por confirmar y el usuario es el titular, su administrador o el general. */
   puedeConfirmarPago: boolean;
+  /** Administrador general o del área: puede anular y reasignar. */
+  puedeGestionar: boolean;
+  /** Segundos que quedan para deshacer su anulación; 0 si no hay ninguna reciente. */
+  segundosParaDeshacerAnulacion: number;
 }
 
 export type SituacionAnticipo =
@@ -305,7 +309,9 @@ export interface FilaBandeja {
 
 export interface EventoExpediente {
   id: number;
-  tipo: 'ENVIO' | 'OBSERVACION' | 'SUBSANACION' | 'VISTO_BUENO' | 'DEVOLUCION' | 'CIERRE';
+  tipo:
+    | 'ENVIO' | 'OBSERVACION' | 'SUBSANACION' | 'VISTO_BUENO' | 'DEVOLUCION' | 'CIERRE'
+    | 'REVERSION' | 'EDICION' | 'RESPUESTA' | 'SINCRONIZACION' | 'ANULACION' | 'REASIGNACION';
   estadoAnterior: string | null;
   estadoNuevo: string;
   actorEmail: string;
@@ -607,4 +613,13 @@ export interface EstadoAvisos {
     anticipos: number;
     enviadoEn: string;
   }[];
+}
+
+/** Qué se puede hacer con un anticipo desde la gestión de administradores. */
+export interface OpcionesGestion {
+  puedeAnular: boolean;
+  motivoNoAnulable: string | null;
+  puedeReasignar: boolean;
+  solicitanteActual: string | null;
+  ejecutivos: string[];
 }

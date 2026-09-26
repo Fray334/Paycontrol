@@ -5,6 +5,7 @@ import { esObservado, etiquetaEstado } from '../api/expediente';
 import { useSesion } from '../auth/SesionContexto';
 import { Desplegable } from '../componentes/Desplegable';
 import { RendirFactura } from '../componentes/RendirFactura';
+import { DeshacerAnulacion, GestionAnticipo } from '../componentes/GestionAnticipo';
 import { CorregirAnticipo, ResponderObservacion } from '../componentes/CorregirAnticipo';
 import { DocumentosAnticipo } from '../componentes/DocumentosAnticipo';
 import { HistorialExpediente } from '../componentes/HistorialExpediente';
@@ -422,7 +423,7 @@ function FilaAnticipo({
   // FFWD, si el correo llegó a Contabilidad— se perdía con él.
   const [resultado, setResultado] = useState<string | null>(null);
   // Un anticipo devuelto por Costos admite tres salidas; solo una puede estar abierta a la vez.
-  const [panel, setPanel] = useState<'corregir' | 'responder' | null>(null);
+  const [panel, setPanel] = useState<'corregir' | 'responder' | 'anular' | 'reasignar' | null>(null);
   // La lista de documentos se carga al montarse. Sin este contador, la factura recien
   // adjuntada no aparecia hasta cerrar el detalle y volver a abrirlo.
   const [refrescoDocs, setRefrescoDocs] = useState(0);
@@ -573,6 +574,35 @@ function FilaAnticipo({
                 {resultado}
               </p>
             )}
+            {fila.segundosParaDeshacerAnulacion > 0 && (
+              <DeshacerAnulacion fila={fila} alTerminar={alRendir} />
+            )}
+
+            {/* Administrador general o del área. Aparte y al final: son decisiones sobre el
+                anticipo de otro, no parte del flujo de quien rinde. */}
+            {fila.puedeGestionar && !rindiendo && panel == null
+              && fila.estado !== 'Anulado' && fila.situacion !== 'CERRADO' && (
+              <div className="acciones acciones-gestion">
+                <button type="button" className="boton boton-secundario" onClick={() => setPanel('reasignar')}>
+                  Reasignar ejecutivo
+                </button>
+                <button type="button" className="boton boton-texto peligro" onClick={() => setPanel('anular')}>
+                  Anular anticipo
+                </button>
+              </div>
+            )}
+            {(panel === 'anular' || panel === 'reasignar') && (
+              <GestionAnticipo
+                fila={fila}
+                modo={panel}
+                alTerminar={() => {
+                  setPanel(null);
+                  alRendir();
+                }}
+                alCancelar={() => setPanel(null)}
+              />
+            )}
+
             {rindiendo && (
               <RendirFactura
                 fila={fila}

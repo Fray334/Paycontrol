@@ -71,7 +71,11 @@ public class HistorialService {
                         * el tablero, asi que la pantalla lo ensena tal cual.
                         */
                        String situacion,
-                       boolean puedeConfirmarPago) {
+                       boolean puedeConfirmarPago,
+                       /* Administrador general o del area: puede anular y reasignar (fase 5). */
+                       boolean puedeGestionar,
+                       /* Segundos que quedan para deshacer su anulacion; 0 si no hay ninguna reciente. */
+                       long segundosParaDeshacerAnulacion) {
     }
 
     public record Pagina(List<Fila> filas, long total, int pagina, int tamano, boolean alcanceGlobal) {
@@ -150,7 +154,11 @@ public class HistorialService {
                        (SELECT s.situacion FROM v_situacion_anticipo s WHERE s.sp_id = anticipo.sp_id)
                            AS situacion,
                        (SELECT s.pago_por_confirmar FROM v_situacion_anticipo s WHERE s.sp_id = anticipo.sp_id)
-                           AS pago_por_confirmar
+                           AS pago_por_confirmar,
+                       (SELECT GREATEST(0, EXTRACT(EPOCH FROM (n.anulado_en + INTERVAL '5 minutes' - NOW())))::bigint
+                        FROM anulacion n
+                        WHERE n.anticipo_sp_id = anticipo.sp_id AND n.deshecho_en IS NULL
+                        ORDER BY n.anulado_en DESC LIMIT 1) AS segundos_deshacer
                 FROM anticipo
                 """ + where + " ORDER BY " + prioridad + columna + " " + direccion + ", sp_id DESC "
                 + " LIMIT :limite OFFSET :desplazamiento";
@@ -219,7 +227,9 @@ public class HistorialService {
                             rs.getString("sede"),
                             situacion,
                             // Tambien con la factura ya rendida: rendir no prueba el pago.
-                            puedeRendir && rs.getBoolean("pago_por_confirmar"));
+                            puedeRendir && rs.getBoolean("pago_por_confirmar"),
+                            usuario.isAdmin() || perteneceA(misAreas, rs.getString("area")),
+                            rs.getLong("segundos_deshacer"));
                 })
                 .list();
 

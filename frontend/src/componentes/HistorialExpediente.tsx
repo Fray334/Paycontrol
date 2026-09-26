@@ -17,6 +17,12 @@ const ETIQUETA_TIPO: Record<string, string> = {
   DEVOLUCION: 'Devuelto',
   VISTO_BUENO: 'Conforme',
   CIERRE: 'Cerrado',
+  REVERSION: 'Deshecho',
+  EDICION: 'Corregido',
+  RESPUESTA: 'Respondido',
+  SINCRONIZACION: 'Desde SharePoint',
+  ANULACION: 'Anulado',
+  REASIGNACION: 'Reasignado',
 };
 
 const CLASE_TIPO: Record<string, string> = {
@@ -24,6 +30,8 @@ const CLASE_TIPO: Record<string, string> = {
   DEVOLUCION: 'chip-anulado',
   VISTO_BUENO: 'chip-ok',
   CIERRE: 'chip-ok',
+  ANULACION: 'chip-anulado',
+  REASIGNACION: 'chip-proceso',
 };
 
 export function HistorialExpediente({

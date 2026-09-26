@@ -525,6 +525,43 @@ public class ExpedienteService {
     }
 
     // ---------------------------------------------------------------------------------
+    // Anular y reasignar (administradores)
+    // ---------------------------------------------------------------------------------
+
+    /**
+     * Cierra el expediente de un anticipo anulado. Sin expediente —no se habia rendido— no hay
+     * nada que cerrar y la anulacion queda solo en su tabla.
+     *
+     * @return el estado que tenia, para poder deshacer; nulo si no habia expediente
+     */
+    @Transactional
+    public String alAnular(long anticipoSpId, String motivo, AuthenticatedUser admin) {
+        String anterior = estadoActual(anticipoSpId);
+        if (anterior == null) {
+            return null;
+        }
+        mover(anticipoSpId, anterior, CERRADO, "ANULACION", "Anulado: " + motivo, admin, "ADMINISTRADOR");
+        return anterior;
+    }
+
+    /** Devuelve el expediente adonde estaba antes de anular. El evento de anulacion se conserva. */
+    @Transactional
+    public void alDeshacerAnulacion(long anticipoSpId, String anterior, AuthenticatedUser admin) {
+        if (anterior == null || estadoActual(anticipoSpId) == null) {
+            return;
+        }
+        mover(anticipoSpId, CERRADO, anterior, "REVERSION", "Se deshizo la anulación", admin, "ADMINISTRADOR");
+    }
+
+    /** Deja la reasignacion en el historial del expediente, si lo hay; no cambia su estado. */
+    public void anotarReasignacion(long anticipoSpId, String detalle, AuthenticatedUser admin) {
+        String actual = estadoActual(anticipoSpId);
+        if (actual != null) {
+            registrar(anticipoSpId, "REASIGNACION", actual, actual, admin.email(), "ADMINISTRADOR", detalle);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------
     // Interno
     // ---------------------------------------------------------------------------------
 
