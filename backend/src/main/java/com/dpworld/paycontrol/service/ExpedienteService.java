@@ -540,7 +540,10 @@ public class ExpedienteService {
         if (anterior == null) {
             return null;
         }
-        mover(anticipoSpId, anterior, CERRADO, "ANULACION", "Anulado: " + motivo, admin, "ADMINISTRADOR");
+        // Sin reflejar en SharePoint: CERRADO se publica como «Rendido a contabilidad», y eso pisaba
+        // el «Anulado» que GestionAnticipoService acababa de escribir (VBP5665-09-26, 26/09/2026).
+        // El Estado de un anulado lo escribe solo quien anula.
+        moverSinPublicar(anticipoSpId, anterior, CERRADO, "ANULACION", "Anulado: " + motivo, admin, "ADMINISTRADOR");
         return anterior;
     }
 
@@ -550,7 +553,10 @@ public class ExpedienteService {
         if (anterior == null || estadoActual(anticipoSpId) == null) {
             return;
         }
-        mover(anticipoSpId, CERRADO, anterior, "REVERSION", "Se deshizo la anulación", admin, "ADMINISTRADOR");
+        // Tampoco aqui: el Estado de antes lo repone GestionAnticipoService con el valor exacto que
+        // tenia, no el que se deduciria del expediente.
+        moverSinPublicar(anticipoSpId, CERRADO, anterior, "REVERSION", "Se deshizo la anulación", admin,
+                "ADMINISTRADOR");
     }
 
     /** Deja la reasignacion en el historial del expediente, si lo hay; no cambia su estado. */
@@ -567,6 +573,16 @@ public class ExpedienteService {
 
     private void mover(long anticipoSpId, String desde, String hacia, String tipo,
                        String comentario, AuthenticatedUser usuario, String rol) {
+        moverSinPublicar(anticipoSpId, desde, hacia, tipo, comentario, usuario, rol);
+        reflejarEnSharePoint(anticipoSpId, hacia);
+    }
+
+    /**
+     * Mueve el expediente sin escribir su Estado en SharePoint. Para las operaciones que escriben
+     * ellas mismas un Estado que el expediente no sabe expresar, como «Anulado».
+     */
+    private void moverSinPublicar(long anticipoSpId, String desde, String hacia, String tipo,
+                                  String comentario, AuthenticatedUser usuario, String rol) {
         jdbc.sql("UPDATE expediente SET estado = :estado, actualizado_en = NOW() "
                  + "WHERE anticipo_sp_id = :id")
                 .param("estado", hacia)
@@ -574,7 +590,6 @@ public class ExpedienteService {
                 .update();
 
         registrar(anticipoSpId, tipo, desde, hacia, usuario.email(), rol, comentario);
-        reflejarEnSharePoint(anticipoSpId, hacia);
 
         audit.ok(usuario.email(), "EXPEDIENTE_" + tipo, "anticipo/" + anticipoSpId,
                 Map.of("desde", desde, "hacia", hacia));

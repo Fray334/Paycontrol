@@ -212,19 +212,21 @@ export function DeshacerAnulacion({
   fila: FilaHistorial;
   alTerminar: () => void;
 }) {
-  const [restantes, setRestantes] = useState(fila.segundosParaDeshacerAnulacion);
+  // Se cuenta contra una hora fija, no desde que se monta el aviso: cerrar y reabrir el detalle
+  // vuelve a montarlo, y así la cuenta seguía donde iba en vez de reiniciarse.
+  const hasta = fila.deshacerAnulacionHasta ?? 0;
+  const calcular = () => Math.max(0, Math.round((hasta - Date.now()) / 1000));
+  const [restantes, setRestantes] = useState(calcular);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setRestantes(fila.segundosParaDeshacerAnulacion);
-  }, [fila.segundosParaDeshacerAnulacion]);
-
-  useEffect(() => {
-    if (restantes <= 0) return;
-    const t = window.setTimeout(() => setRestantes((s) => s - 1), 1000);
-    return () => window.clearTimeout(t);
-  }, [restantes]);
+    setRestantes(calcular());
+    if (hasta <= Date.now()) return;
+    const t = window.setInterval(() => setRestantes(calcular()), 1000);
+    return () => window.clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasta]);
 
   if (restantes <= 0) return null;
 

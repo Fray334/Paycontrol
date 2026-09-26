@@ -138,7 +138,17 @@ export function Historial({ alVolver }: { alVolver: () => void }) {
     api
       .get<PaginaHistorial>(`/api/v1/historial?${consulta}`, control.signal)
       .then((p) => {
-        setDatos(p);
+        // Los segundos para deshacer se convierten en una hora fija al llegar: contados desde el
+        // montaje del aviso, volvían a empezar cada vez que se cerraba y reabría el detalle.
+        const ahora = Date.now();
+        setDatos({
+          ...p,
+          filas: p.filas.map((f) => ({
+            ...f,
+            deshacerAnulacionHasta:
+              f.segundosParaDeshacerAnulacion > 0 ? ahora + f.segundosParaDeshacerAnulacion * 1000 : 0,
+          })),
+        });
         setError(null);
       })
       .catch((e) => {
@@ -574,7 +584,7 @@ function FilaAnticipo({
                 {resultado}
               </p>
             )}
-            {fila.segundosParaDeshacerAnulacion > 0 && (
+            {(fila.deshacerAnulacionHasta ?? 0) > Date.now() && (
               <DeshacerAnulacion fila={fila} alTerminar={alRendir} />
             )}
 

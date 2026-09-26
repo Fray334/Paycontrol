@@ -156,6 +156,8 @@ export interface FilaHistorial {
   puedeGestionar: boolean;
   /** Segundos que quedan para deshacer su anulación; 0 si no hay ninguna reciente. */
   segundosParaDeshacerAnulacion: number;
+  /** Hora (ms, reloj del navegador) hasta la que se puede deshacer; la calcula la pantalla al cargar. */
+  deshacerAnulacionHasta?: number;
 }
 
 export type SituacionAnticipo =
