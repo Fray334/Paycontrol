@@ -164,7 +164,7 @@ public class CorreoService {
         List<AvisoPendientesService.Item> confirmar = d.items().stream().filter(AvisoPendientesService.Item::porConfirmar).toList();
         if (!rendir.isEmpty()) {
             cuerpo.append(subtitulo("Pendientes de factura"));
-            cuerpo.append(parrafo("Ya se pagaron y falta adjuntar la factura. Pasados " + gracia
+            cuerpo.append(parrafo("Pagados y sin factura, o rendidos y devueltos para corregir. Pasados " + gracia
                     + " días desde el registro, un anticipo sin rendir impide registrar solicitudes nuevas."));
             cuerpo.append(tablaAnticipos(rendir, gracia));
         }

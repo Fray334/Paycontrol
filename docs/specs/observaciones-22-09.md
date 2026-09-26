@@ -49,7 +49,7 @@ el tablero puso a Pedro Zumarán en cabeza con anticipos que ya estaban rendidos
 | Situación | Condición |
 |---|---|
 | **Pendiente de factura** | pagado y sin factura |
-| **Pendiente de factura** también | `Estado = En revisión` (devuelto a quien rinde), con prueba de pago (desde el 25/09) |
+| **Pendiente de factura** también | `Estado = En revisión` (devuelto a quien rinde), siempre, con o sin prueba de pago |
 | **Pendiente de cierre** | lo anterior + `Estado = Enviado a costos` (ya rindió, falta que Costos/Mesa/Contabilidad cierren) |
 | Cerrado | `Estado = Rendido a contabilidad` o `Aplicado` |
 | Fuera | `Anulado` |
@@ -119,7 +119,10 @@ administrador que la pide.
   resumen hasta que alguien responda.
 - Con el pago por confirmar se puede adjuntar y rendir igual; rendido, se puede seguir confirmando
   en Historial hasta que se cierre (columna `pago_por_confirmar` de la vista).
-- «En revisión» sin prueba de pago pasa a «Pago por confirmar» y no bloquea (1 anticipo).
+- ~~«En revisión» sin prueba de pago pasa a «Pago por confirmar» y no bloquea~~ — corregido en V23:
+  lo devuelto ya se rindió y pasó por Costos, Mesa de partes o Contabilidad; subsanarlo es un
+  pendiente de quien rinde, conste el pago o no. Sigue siendo pendiente de factura y bloquea; si no
+  hay prueba de pago, además se puede confirmar desde Historial.
 - En el resumen de la prueba, las cuentas `…@pe.dpworld.com` sin nombre ni buzón vinculado van en
   una tabla aparte (17 de 46): registran pero no están en el catálogo de ejecutivos.
 
