@@ -136,6 +136,25 @@ Rendir un anticipo de FFWD lo deja «Rendido a contabilidad», cierra el expedie
 correo con las facturas adjuntas y el detalle. Para: Nicoll.Tulumba, dpwl.contabilidad. Copia:
 dpwl.opsoceanff, Alexandra.Cordova, Jarol.LeonA.
 
+**Hecho**
+- SharePoint ya quedaba «Rendido a contabilidad» al rendir FFWD; el expediente, en cambio, nacía en
+  la bandeja de Costos hasta que la sincronización lo cerraba (FFWD-PC0218: 55 s en Costos). Ahora
+  nace cerrado, con el evento de envío que lo explica.
+- Correo a Contabilidad con los archivos tal como se subieron y los datos de la rendición, del
+  anticipo y del pago; avisa si se rindió con diferencias. Destinatarios en `application.yml`
+  (`paycontrol.correo.rendicion-ffwd-*`).
+- `sendMail` de Graph admite hasta 4 MB: se adjunta hasta 2,8 MB de archivos y el resto se nombra
+  en el correo como «no adjuntado por tamaño» (está en SharePoint). El correo nunca deja de salir
+  por un archivo grande.
+- Si el correo falla, la rendición sigue hecha: queda en auditoría y quien rinde lo ve en pantalla.
+- Tras rendir, Historial enseña el resultado (antes el panel se cerraba y el mensaje se perdía).
+- `FFWD_CORREO_PRUEBA` en `.env`: con valor, el correo va solo a esa dirección con la franja de
+  PRUEBA diciendo a quién habría ido. Puesto en `fray.poma@dpworld.com` para la aprobación.
+
+**Aprobación**: rinde un anticipo FFWD de prueba en Historial → queda «Rendido a contabilidad» y
+«Cerrado», el recorrido del expediente muestra un solo envío a cerrado, y te llega el correo marcado
+PRUEBA con las facturas adjuntas. Aprobado, se vacía `FFWD_CORREO_PRUEBA` y se reinicia el backend.
+
 ## Fase 5 — Anular y reasignar (punto 4)
 
 Administradores (general y de área): anular (Estado «Anulado», cierra el expediente, 5 minutos

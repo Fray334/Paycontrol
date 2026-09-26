@@ -74,6 +74,7 @@ public class FacturaService {
     private final IdentidadService identidad;
     private final ExpedienteService expedientes;
     private final DocumentoService documentos;
+    private final CorreoService correos;
 
     public FacturaService(AnticipoRepository anticipos,
                           EnvioFacturaRepository envios,
@@ -89,7 +90,9 @@ public class FacturaService {
                           PaycontrolProperties props,
                           IdentidadService identidad,
                           ExpedienteService expedientes,
-                          DocumentoService documentos) {
+                          DocumentoService documentos,
+                          CorreoService correos) {
+        this.correos = correos;
         this.identidad = identidad;
         this.expedientes = expedientes;
         this.documentos = documentos;
@@ -403,6 +406,10 @@ public class FacturaService {
                     "estado", estado,
                     "confirmadoConDiferencias", confirmado && envio.isRequirioConfirmacion()));
 
+            // 8. FFWD: las facturas van por correo a Contabilidad, que no las recibe por bandeja.
+            String avisoFfwd = ESTADO_RENDIDO.equals(estado)
+                    ? avisarContabilidadFfwd(anticipo, archivos, envio, confirmado, usuario) : "";
+
             return new Analisis(envioId, EnvioFactura.COMPLETADO, archivos.size(),
                     envio.getImporteAnticipo(), envio.getTotalExtraido(), envio.getDiferencia(),
                     Boolean.TRUE.equals(envio.getMontoCoincide()),
@@ -412,7 +419,8 @@ public class FacturaService {
                     partir(envio.getReferenciasExtraidas(), " - "),
                     List.of(), detallesDe(envioId), List.of(),
                     List.of(),
-                    "Las facturas se enviaron correctamente. El anticipo quedó como '" + estado + "'.",
+                    "Las facturas se enviaron correctamente. El anticipo quedó como '" + estado + "'."
+                            + avisoFfwd,
                     false);
 
         } catch (Exception e) {
@@ -421,6 +429,40 @@ public class FacturaService {
             envios.save(envio);
             log.error("Fallo el envio de facturas del anticipo {}: {}", anticipo.getSpId(), e.getMessage());
             throw e;
+        }
+    }
+
+    /**
+     * Correo de la rendicion de FFWD. Si falla, la rendicion sigue hecha —SharePoint ya esta
+     * escrito—: el fallo queda en la auditoria y se le dice a quien rinde, para que avise a mano.
+     *
+     * @return la frase que se anade al mensaje de exito
+     */
+    private String avisarContabilidadFfwd(Anticipo anticipo, List<FacturaStagingRepository.ArchivoEnEspera> archivos,
+                                          EnvioFactura envio, boolean confirmado, AuthenticatedUser usuario) {
+        try {
+            CorreoService.EnvioRendicion r = correos.rendicionFfwd(anticipo,
+                    archivos.stream().map(f -> new CorreoService.ArchivoRendido(f.nombre(), f.contentType(),
+                            f.contenido())).toList(),
+                    new CorreoService.DatosRendicion(envio.getNumerosFactura(), envio.getTotalExtraido(),
+                            envio.getDiferencia(), confirmado && envio.isRequirioConfirmacion(),
+                            envio.getComentario(), usuario.email()));
+            audit.ok(usuario.email(), "RENDICION_FFWD_CORREO", "anticipo/" + anticipo.getSpId(), Map.of(
+                    "para", String.join(",", r.para()),
+                    "prueba", r.prueba(),
+                    "adjuntos", r.adjuntados(),
+                    "sinAdjuntar", r.sinAdjuntar().size()));
+            return r.prueba()
+                    ? " El correo a Contabilidad salió en modo prueba, solo a " + String.join(", ", r.para()) + "."
+                    : " Se envió el correo con las facturas a Contabilidad."
+                      + (r.sinAdjuntar().isEmpty() ? ""
+                         : " " + r.sinAdjuntar().size() + " archivo(s) no cupieron y se nombran en el correo.");
+        } catch (Exception e) {
+            log.error("No se pudo enviar el correo de rendicion FFWD del anticipo {}: {}",
+                    anticipo.getSpId(), e.getMessage());
+            audit.error(usuario.email(), "RENDICION_FFWD_CORREO", "anticipo/" + anticipo.getSpId(),
+                    Map.of("error", recortar(String.valueOf(e.getMessage()), 300)));
+            return " No se pudo enviar el correo a Contabilidad: avíseles de esta rendición.";
         }
     }
 

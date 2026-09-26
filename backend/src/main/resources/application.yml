@@ -186,6 +186,16 @@ paycontrol:
     incluir-agencia: ${CORREO_INCLUIR_AGENCIA:true}
     # Enlace de los botones de los correos. En produccion, la direccion publica de PayControl.
     url-aplicacion: ${APP_URL:http://localhost:8081}
+    # Rendicion de FFWD: las facturas van por correo a Contabilidad (punto 9 del 22/09/2026).
+    rendicion-ffwd-para:
+      - Nicoll.Tulumba@dpworld.com
+      - dpwl.contabilidad@dpworld.com
+    rendicion-ffwd-copia:
+      - dpwl.opsoceanff@dpworld.com
+      - Alexandra.Cordova@dpworld.com
+      - Jarol.LeonA@dpworld.com
+    # Con valor, todo va solo a esa direccion marcado como PRUEBA. Vaciar para salir en real.
+    rendicion-ffwd-prueba-a: ${FFWD_CORREO_PRUEBA:}
     sede-paita: PAITA
     defecto:
       - dpwl.gestiondevb@dpworld.com

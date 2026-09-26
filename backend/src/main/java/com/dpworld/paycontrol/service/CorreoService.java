@@ -312,6 +312,162 @@ public class CorreoService {
         return tabla(new String[] {columna, "Por rendir", "Vencidos", "Por confirmar"}, filas.toString());
     }
 
+    // ---------------------------------------------------------------------------------
+    // Rendicion de FFWD (fase 4)
+    // ---------------------------------------------------------------------------------
+
+    /** Un archivo tal como lo subio quien rinde: el PDF, la imagen o el ZIP, sin tocar. */
+    public record ArchivoRendido(String nombre, String contentType, byte[] contenido) {
+    }
+
+    /** La rendicion vista por Contabilidad: lo que leyo la aplicacion y lo que dijo quien rinde. */
+    public record DatosRendicion(String numerosFactura, BigDecimal totalFacturado, BigDecimal diferencia,
+                                 boolean conDiferencias, String comentario, String rendidoPor) {
+    }
+
+    public record EnvioRendicion(List<String> para, List<String> copia, boolean prueba, int adjuntados,
+                                 List<String> sinAdjuntar) {
+    }
+
+    /**
+     * Tope de lo adjuntado, en bytes del archivo. {@code sendMail} de Graph admite peticiones de
+     * hasta 4 MB y los adjuntos viajan en base64, que ocupa un tercio mas: 2,8 MB de archivos son
+     * unos 3,7 MB en la peticion, con margen para el cuerpo y el logo.
+     */
+    static final long MAX_BYTES_ADJUNTOS = 2_800_000;
+
+    /**
+     * FFWD rinde y cierra: a Contabilidad le llegan las facturas adjuntas y los datos del anticipo.
+     *
+     * <p>Lo que no cabe en el tope de Graph no se adjunta, pero se nombra en el correo: esta en los
+     * adjuntos del anticipo en SharePoint. Un correo que no sale porque un ZIP pesa demasiado seria
+     * peor que uno que dice que falta ese ZIP.
+     */
+    public EnvioRendicion rendicionFfwd(Anticipo a, List<ArchivoRendido> archivos, DatosRendicion r) {
+        PaycontrolProperties.Correo cfg = props.correo();
+        List<String> para = limpias(cfg.rendicionFfwdPara());
+        List<String> copia = limpias(cfg.rendicionFfwdCopia());
+        String pruebaA = cfg.rendicionFfwdPruebaA() == null ? "" : cfg.rendicionFfwdPruebaA().trim();
+        boolean prueba = !pruebaA.isEmpty();
+
+        List<GraphMailClient.Adjunto> adjuntos = new ArrayList<>();
+        List<String> sinAdjuntar = new ArrayList<>();
+        StringBuilder lista = new StringBuilder();
+        long acumulado = 0;
+        for (ArchivoRendido f : archivos) {
+            boolean cabe = acumulado + f.contenido().length <= MAX_BYTES_ADJUNTOS;
+            if (cabe) {
+                acumulado += f.contenido().length;
+                adjuntos.add(new GraphMailClient.Adjunto(f.nombre(),
+                        f.contentType() == null ? "application/octet-stream" : f.contentType(), f.contenido()));
+            } else {
+                sinAdjuntar.add(f.nombre());
+            }
+            lista.append("<tr>")
+                    .append(celda(escapar(f.nombre()), false, false))
+                    .append(celda(escapar(tamano(f.contenido().length)), false, false))
+                    .append(celda(cabe ? "Adjunto"
+                            : "<span style=\"color:#b3261e;font-weight:600;\">No adjuntado por tamaño</span>",
+                            true, false))
+                    .append("</tr>");
+        }
+        if (logo != null) {
+            adjuntos.add(new GraphMailClient.Adjunto("dpworld-logo.png", "image/png", logo, CID_LOGO));
+        }
+
+        String codigo = a.getCodigoAnticipo() == null ? "#" + a.getSpId() : a.getCodigoAnticipo();
+        String simbolo = a.getMoneda() == null ? "" : a.getMoneda() + " ";
+        String importe = a.getImporte() == null ? "—" : simbolo + moneda(a.getImporte());
+        String facturado = r.totalFacturado() == null ? "—" : simbolo + moneda(r.totalFacturado());
+
+        StringBuilder cuerpo = new StringBuilder();
+        cuerpo.append(parrafo("Se rindió un anticipo de FFWD. Queda <strong>Rendido a contabilidad</strong> "
+                + "en SharePoint y su expediente cerrado; las facturas van adjuntas."));
+        cuerpo.append(cifras(new String[][] {
+                {"Código", codigo},
+                {"Importe del anticipo", importe},
+                {"Total facturado", facturado}}));
+        if (r.conDiferencias()) {
+            cuerpo.append("<div style=\"background:#fff4e0;border:1px solid #f0d9a8;border-radius:6px;padding:10px 14px;"
+                    + "font-size:13px;color:#6b4e00;margin:0 0 12px;\"><strong>Rendido con diferencias.</strong> "
+                    + "La lectura de las facturas no cuadró con el anticipo"
+                    + (r.diferencia() == null ? "" : " (diferencia " + escapar(simbolo + moneda(r.diferencia().abs())) + ")")
+                    + " y quien rinde confirmó igualmente.</div>");
+        }
+
+        StringBuilder rendicion = new StringBuilder();
+        fila(rendicion, "Rendido por", r.rendidoPor());
+        fila(rendicion, "Fecha de rendición", FORMATO.format(java.time.Instant.now().atZone(zona)));
+        fila(rendicion, "Nº de factura", r.numerosFactura());
+        fila(rendicion, "Comentario", r.comentario());
+        cuerpo.append(bloque("Rendición", rendicion.toString()));
+
+        StringBuilder operacion = new StringBuilder();
+        fila(operacion, "Fecha de registro", a.getFecha() == null ? null : FORMATO.format(a.getFecha().atZone(zona)));
+        fila(operacion, "Solicitante", a.getSolicitante());
+        fila(operacion, "Usuario que registra", a.getEmailUsuario());
+        fila(operacion, "Área", a.getArea() == null ? a.getAreaGeneral() : a.getArea());
+        fila(operacion, "Sede", a.getSede());
+        fila(operacion, "Concepto", a.getConcepto());
+        fila(operacion, "Tipo de operación", a.getTipoOperacion());
+        fila(operacion, "Cliente", a.getCliente());
+        fila(operacion, "BL / Referencia", a.getReferenciaBl());
+        fila(operacion, "BK / Línea de budget", a.getReferenciaBk());
+        cuerpo.append(bloque("Datos del anticipo", operacion.toString()));
+
+        StringBuilder pago = new StringBuilder();
+        fila(pago, "Beneficiario", a.getRazonSocial());
+        fila(pago, "RUC del beneficiario", a.getRucBeneficiario());
+        fila(pago, "Número de cuenta o código de pago", a.getCuentaCorriente());
+        fila(pago, "Importe", importe);
+        cuerpo.append(bloque("Datos de pago", pago.toString()));
+
+        cuerpo.append(subtitulo("Archivos rendidos"));
+        cuerpo.append(tabla(new String[] {"Archivo", "Tamaño", ""}, lista.toString()));
+        if (!sinAdjuntar.isEmpty()) {
+            cuerpo.append(parrafo("<span style=\"color:" + SUAVE + ";\">Los archivos no adjuntados superan el "
+                    + "límite de un correo; están entre los adjuntos del anticipo en SharePoint.</span>"));
+        }
+
+        String asunto = "Rendición FFWD · " + textoPlano(codigo) + " · " + textoPlano(a.getRazonSocial())
+                + " · " + textoPlano(importe);
+        String banda = !prueba ? "" : banda("<strong>PRUEBA</strong> · Este correo le llegaría a <strong>"
+                + escapar(String.join(", ", para)) + "</strong>"
+                + (copia.isEmpty() ? "" : " con copia a " + escapar(String.join(", ", copia)))
+                + ". No se ha enviado a esas personas.");
+        String html = marcoConBanda(asunto, "Rendición FFWD", "Anticipo rendido a contabilidad", banda,
+                cuerpo.toString(), "Abrir PayControl");
+
+        List<String> destino = prueba ? List.of(pruebaA) : para;
+        List<String> cc = prueba ? List.of() : copia;
+        mail.enviar(destino, cc, prueba ? "[PRUEBA] " + asunto : asunto, html, adjuntos);
+        log.info("Rendicion FFWD {} enviada{}: {} adjunto(s), {} sin adjuntar", codigo,
+                prueba ? " (prueba, a " + pruebaA + ")" : "", adjuntos.size() - (logo == null ? 0 : 1),
+                sinAdjuntar.size());
+        return new EnvioRendicion(destino, cc, prueba, archivos.size() - sinAdjuntar.size(), sinAdjuntar);
+    }
+
+    private static List<String> limpias(List<String> direcciones) {
+        return direcciones == null ? List.of()
+                : direcciones.stream().filter(d -> d != null && !d.isBlank()).map(String::trim).distinct().toList();
+    }
+
+    private static String tamano(long bytes) {
+        if (bytes < 1024 * 1024) {
+            return Math.max(1, Math.round(bytes / 1024.0)) + " KB";
+        }
+        return String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0));
+    }
+
+    /** Titulo y filas etiqueta–valor dentro del cuerpo de un aviso. */
+    private static String bloque(String titulo, String filas) {
+        if (filas.isEmpty()) {
+            return "";
+        }
+        return subtitulo(titulo) + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" "
+                + "style=\"font-size:13px;color:" + TEXTO + ";margin-bottom:6px;\">" + filas + "</table>";
+    }
+
     private void enviarAviso(String destino, String asunto, String destinatarioReal, String html) {
         String conPrueba = destinatarioReal == null ? asunto : "[PRUEBA → " + destinatarioReal + "] " + asunto;
         List<GraphMailClient.Adjunto> incrustados = logo == null ? List.of()

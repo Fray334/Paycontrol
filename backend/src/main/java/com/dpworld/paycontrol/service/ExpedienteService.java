@@ -56,6 +56,9 @@ public class ExpedienteService {
     public static final String OBSERVADO_POR_CONTABILIDAD = "OBSERVADO_POR_CONTABILIDAD";
     public static final String CERRADO = "CERRADO";
 
+    /** Area general de FFWD en SharePoint: rinde y cierra sin pasar por las bandejas. */
+    public static final String AREA_FFWD = "FFWW";
+
     /** Estados que se reflejan en la columna Estado de la lista de SharePoint. */
     private static final Map<String, String> ESTADO_EN_SHAREPOINT = Map.of(
             EN_COSTOS, "Enviado a costos",
@@ -105,12 +108,18 @@ public class ExpedienteService {
      *
      * <p>Se llama tambien cuando ya existe: una subsanacion es rendir de nuevo, y el expediente
      * vuelve a Costos con el evento que lo explica.
+     *
+     * <p>FFWD no pasa por las bandejas (punto 9 del 22/09): rendir lo deja «Rendido a contabilidad»
+     * en SharePoint y el expediente nace ya cerrado, con el mismo evento de envio que lo explica.
+     * Contabilidad recibe las facturas por correo (FacturaService).
      */
     @Transactional
     public void alRendirFactura(long anticipoSpId, AuthenticatedUser usuario, String comentario) {
         String anterior = estadoActual(anticipoSpId);
         String areaGeneral = jdbc.sql("SELECT area_general FROM anticipo WHERE sp_id = :id")
                 .param("id", anticipoSpId).query(String.class).optional().orElse(null);
+        boolean ffwd = AREA_FFWD.equalsIgnoreCase(areaGeneral);
+        String destino = ffwd ? CERRADO : EN_COSTOS;
 
         jdbc.sql("""
                     INSERT INTO expediente (anticipo_sp_id, estado, area_general)
@@ -120,16 +129,19 @@ public class ExpedienteService {
                         actualizado_en = NOW()
                     """)
                 .param("id", anticipoSpId)
-                .param("estado", EN_COSTOS)
+                .param("estado", destino)
                 .param("area", areaGeneral)
                 .update();
 
-        registrar(anticipoSpId, anterior == null ? "ENVIO" : "SUBSANACION", anterior, EN_COSTOS,
-                usuario.email(), "SOLICITANTE",
-                // Lo que escribio quien rinde queda en el historial trazable; sin comentario se
-                // conserva el texto de siempre, que al menos distingue rendir de corregir.
-                comentario != null ? comentario
-                        : anterior == null ? "Factura rendida" : "Rendicion corregida");
+        // Lo que escribio quien rinde queda en el historial trazable; sin comentario se conserva el
+        // texto de siempre, que al menos distingue rendir de corregir.
+        String detalle = comentario != null ? comentario
+                : anterior == null ? "Factura rendida" : "Rendicion corregida";
+        if (ffwd) {
+            detalle += " · FFWD: queda rendido a contabilidad y se envian las facturas por correo";
+        }
+        registrar(anticipoSpId, anterior == null ? "ENVIO" : "SUBSANACION", anterior, destino,
+                usuario.email(), "SOLICITANTE", detalle);
     }
 
     // ---------------------------------------------------------------------------------

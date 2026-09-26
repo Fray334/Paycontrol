@@ -25,7 +25,8 @@ export function RendirFactura({
   alCancelar,
 }: {
   fila: FilaHistorial;
-  alTerminar: () => void;
+  /** Con el mensaje del servidor cuando la rendición se completó: lo enseña quien abrió el panel. */
+  alTerminar: (mensaje?: string) => void;
   /** Cierra el panel sin enviar nada. Antes no había salida: una vez abierto, había que rendir. */
   alCancelar: () => void;
 }) {
@@ -83,7 +84,7 @@ export function RendirFactura({
         token,
       );
       setAnalisis(r);
-      if (!r.requiereConfirmacion) alTerminar();
+      if (!r.requiereConfirmacion) alTerminar(r.mensaje);
     } catch (e) {
       setError(
         e instanceof ErrorApi || e instanceof ErrorTurnstile
@@ -104,7 +105,7 @@ export function RendirFactura({
         `/api/v1/anticipos/${fila.id}/facturas/${analisis.envioId}/confirmar`,
       );
       setAnalisis(r);
-      alTerminar();
+      alTerminar(r.mensaje);
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : 'No se pudo confirmar.');
     } finally {
@@ -262,7 +263,7 @@ export function RendirFactura({
 
       {cerrado && (
         <div className="acciones">
-          <button type="button" className="boton boton-secundario" onClick={alTerminar}>
+          <button type="button" className="boton boton-secundario" onClick={() => alTerminar()}>
             Cerrar
           </button>
         </div>

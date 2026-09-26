@@ -191,7 +191,15 @@ public record PaycontrolProperties(
             @DefaultValue("PAITA") String sedePaita,
             @DefaultValue("true") boolean incluirAgencia,
             /** Direccion de la aplicacion para los botones de los correos. */
-            @DefaultValue("http://localhost:8081") String urlAplicacion) {
+            @DefaultValue("http://localhost:8081") String urlAplicacion,
+            /** Rendicion de FFWD: a quien se mandan las facturas (punto 9 del 22/09/2026). */
+            @DefaultValue("") List<String> rendicionFfwdPara,
+            @DefaultValue("") List<String> rendicionFfwdCopia,
+            /**
+             * Si tiene valor, el correo de rendicion de FFWD va solo a esta direccion, marcado como
+             * prueba y diciendo a quien habria ido. Para probar sin escribir a Contabilidad.
+             */
+            @DefaultValue("") String rendicionFfwdPruebaA) {
 
         public List<String> copiaDe(String area, String sede) {
             List<String> base = casillas == null ? null : casillas.get(Correo.normalizar(area));

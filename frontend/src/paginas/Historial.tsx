@@ -418,6 +418,9 @@ function FilaAnticipo({
 }) {
   const devueltoPorCostos = fila.estadoExpediente === 'OBSERVADO_POR_COSTOS';
   const [rindiendo, setRindiendo] = useState(false);
+  // El panel de rendir se cierra al terminar; sin esto su mensaje —el estado en que quedó y, en
+  // FFWD, si el correo llegó a Contabilidad— se perdía con él.
+  const [resultado, setResultado] = useState<string | null>(null);
   // Un anticipo devuelto por Costos admite tres salidas; solo una puede estar abierta a la vez.
   const [panel, setPanel] = useState<'corregir' | 'responder' | null>(null);
   // La lista de documentos se carga al montarse. Sin este contador, la factura recien
@@ -505,7 +508,10 @@ function FilaAnticipo({
                 <button
                   type="button"
                   className="boton boton-primario"
-                  onClick={() => setRindiendo(true)}
+                  onClick={() => {
+                    setResultado(null);
+                    setRindiendo(true);
+                  }}
                 >
                   {devueltoPorCostos
                     ? 'Volver a rendir'
@@ -562,11 +568,17 @@ function FilaAnticipo({
                 Ya rendido{fila.nFactura ? ` con la factura ${fila.nFactura}` : ''}.
               </p>
             )}
+            {resultado && !rindiendo && (
+              <p className="aviso aviso-ok" role="status">
+                {resultado}
+              </p>
+            )}
             {rindiendo && (
               <RendirFactura
                 fila={fila}
                 alCancelar={() => setRindiendo(false)}
-                alTerminar={() => {
+                alTerminar={(mensaje) => {
+                  setResultado(mensaje ?? null);
                   setRindiendo(false);
                   setRefrescoDocs((n) => n + 1);
                   alRendir();
