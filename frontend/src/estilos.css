@@ -440,8 +440,13 @@ body {
   color: var(--texto-suave);
   position: sticky;
   top: 0;
-  padding: 0;
+  padding: 10px 14px;
 }
+
+/* La cabecera que ordena lleva el relleno en su botón, para que toda la celda sea pulsable. Las
+   demás (las tablas de Administración, «Rendición») lo necesitan en la celda: con relleno cero
+   para todas, su título quedaba pegado al borde y descuadrado de la columna. */
+.tabla-historial thead th:has(> .boton-orden) { padding: 0; }
 
 .boton-orden {
   width: 100%;
@@ -482,8 +487,13 @@ body {
   cursor: pointer;
 }
 
+/* El beneficiario es la única columna que puede ceder: toma el ancho que dejan las demás y
+   recorta con elipsis. Con un máximo fijo de 260 px la tabla no cabía en 1280 px con el menú
+   abierto y la última columna, «Rendición», quedaba cortada. */
 .celda-beneficiario {
-  max-width: 260px;
+  width: 100%;
+  max-width: 0;
+  min-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -520,7 +530,8 @@ body {
 .chip-proceso { background: #eaf2fd; color: var(--azul-marca); }
 .chip-anulado { background: var(--error-fondo); color: var(--error); }
 
-.fila-detalle td { background: #f8fafc; padding: 4px 14px 16px; }
+/* Solo la celda propia del detalle (>), no las de las tablas que lleva dentro. */
+.fila-detalle > td { background: #f8fafc; padding: 4px 14px 16px; }
 
 .detalle-anticipo {
   display: grid;
@@ -1176,6 +1187,10 @@ body {
 }
 
 /* Migración al histórico. */
+/* Todos los botones de la fila a la misma altura: el primario trae margen superior para los
+   formularios, y aquí lo desalineaba del resto. */
+.acciones-migracion .boton { margin: 0; }
+
 .acciones-migracion {
   display: flex;
   flex-wrap: wrap;
@@ -1295,6 +1310,9 @@ body {
 }
 
 .tabla-facturas thead th {
+  /* Dentro del detalle del historial le alcanzaría la cabecera de .tabla-historial. */
+  padding: 8px 10px;
+  position: static;
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: .4px;
@@ -1321,13 +1339,17 @@ body {
 
 /* El detalle abierto nunca debe ensanchar la tabla que lo contiene: lo que no quepa se parte,
    y solo lo que de verdad no pueda partirse se desplaza dentro de su propio contenedor. */
-.fila-detalle td { overflow-wrap: anywhere; }
+.fila-detalle > td { overflow-wrap: anywhere; }
 
 /* La tabla del historial es ancha y se desplaza en horizontal dentro de su contenedor. El
    detalle desplegado no debe arrastrarse con ella: si lo hace, para leer el panel de rendición
    hay que deslizar media pantalla a la derecha. Anclado a la izquierda y al ancho visible, el
-   panel se queda donde se lee mientras la tabla se mueve por debajo. */
-.fila-detalle td > * {
+   panel se queda donde se lee mientras la tabla se mueve por debajo.
+
+   Con «>» en los dos saltos: sin ellos la regla alcanzaba también las celdas de las tablas que el
+   panel lleva dentro (las facturas leídas al rendir), y cada chip o nombre de archivo se anclaba
+   y ocupaba todo el ancho visible, con una franja de lado a lado y la tabla desplazada. */
+.fila-detalle > td > * {
   position: sticky;
   left: 0;
   /* Contra el ancho visible de la tabla (100cqi), no contra la ventana: con el menú lateral la

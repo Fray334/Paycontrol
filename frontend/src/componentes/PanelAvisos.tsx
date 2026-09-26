@@ -166,7 +166,9 @@ export function PanelAvisos() {
         <div className="tarjeta">
           <h3>Últimos envíos</h3>
           <div className="contenedor-tabla">
-            <table className="tabla-facturas">
+            {/* tabla-historial, no tabla-facturas: esta tiene el reparto fijo de cuatro columnas de
+                las facturas y la quinta, «Cuándo», se quedaba sin ancho, una letra por línea. */}
+            <table className="tabla-historial">
               <thead>
                 <tr>
                   <th>Destinatario</th>
@@ -179,7 +181,7 @@ export function PanelAvisos() {
               <tbody>
                 {estado.recientes.map((r, i) => (
                   <tr key={`${r.destinatario}-${r.tipo}-${i}`}>
-                    <td>{r.destinatario}</td>
+                    <td className="celda-correo">{r.destinatario}</td>
                     <td>{ETIQUETA_TIPO[r.tipo] ?? r.tipo}</td>
                     <td>{r.modo === 'PRUEBA' ? 'Prueba' : 'Real'}</td>
                     <td>{r.anticipos}</td>
