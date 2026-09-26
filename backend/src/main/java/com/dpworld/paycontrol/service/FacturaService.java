@@ -162,13 +162,6 @@ public class FacturaService {
         envio.setComentario(comentarioValido(comentario));
         envio = envios.save(envio);
 
-        BigDecimal total = BigDecimal.ZERO;
-        LinkedHashSet<String> numeros = new LinkedHashSet<>();
-        LinkedHashSet<String> referencias = new LinkedHashSet<>();
-        boolean huboLecturaFallida = false;
-        String motivoLectura = null;
-
-        List<FacturaDetalle> detalles = new ArrayList<>();
         java.util.Set<String> documentosAnticipo = documentosDe(anticipo);
 
         // Los archivos se guardan en espera antes de leer: si la lectura falla o el modelo esta
@@ -182,87 +175,28 @@ public class FacturaService {
             porNombre.put(nombre, documento);
         }
 
-        // Una sola llamada para todo el envio siempre que quepa: ver GeminiFacturaClient.
-        GeminiFacturaClient.Lectura lectura = gemini.leer(aLeer);
-        log.info("Envio {}: {} documentos leidos en {} llamadas ({} de memoria, {} tokens)",
-                envio.getId(), documentos.size(), lectura.llamadas(), lectura.documentosDesdeCache(),
-                lectura.tokensEntrada() + lectura.tokensSalida());
-
-        for (GeminiFacturaClient.LecturaDocumento leido : lectura.documentos()) {
-            String nombre = leido.nombre();
-            ExpansorDeFacturas.Documento documento = porNombre.get(nombre);
-
-            if (!leido.exito() || leido.facturas().isEmpty()) {
-                huboLecturaFallida = true;
-                // Se guarda el motivo del primero que falla. Sin el, un envio con la lectura
-                // automatica apagada produce las mismas tres discrepancias que un PDF ilegible,
-                // y quien rinde no puede distinguir un problema suyo de una funcion desactivada.
-                if (motivoLectura == null && leido.error() != null) {
-                    motivoLectura = leido.error();
-                }
-            }
-
-            for (GeminiFacturaClient.FacturaLeida f : leido.facturas()) {
-                FacturaExtraida registro = new FacturaExtraida();
-                registro.setAnticipoSpId(anticipoId);
-                registro.setEnvioId(envio.getId());
-                registro.setArchivoNombre(nombre);
-                registro.setNumeroFactura(f.numeroFactura());
-                registro.setTotal(f.total());
-                registro.setShippingReference(f.shippingReference());
-                extraidas.save(registro);
-
-                if (f.total() != null) {
-                    total = total.add(f.total());
-                }
-                if (f.numeroFactura() != null) {
-                    numeros.add(f.numeroFactura());
-                }
-                if (f.shippingReference() != null) {
-                    referencias.add(f.shippingReference());
-                }
-                detalles.add(new FacturaDetalle(nombre,
-                        documento == null ? null : documento.contenedor(),
-                        f.numeroFactura(), f.total(), f.shippingReference(),
-                        coincideConAlguno(f.shippingReference(), documentosAnticipo)));
-            }
+        Conciliacion c = conciliar(aLeer, porNombre, anticipo.getImporte(), anticipo.getMoneda(),
+                documentosAnticipo, "Envio " + envio.getId());
+        for (Leida l : c.leidas()) {
+            FacturaExtraida registro = new FacturaExtraida();
+            registro.setAnticipoSpId(anticipoId);
+            registro.setEnvioId(envio.getId());
+            registro.setArchivoNombre(l.archivo());
+            registro.setNumeroFactura(l.factura().numeroFactura());
+            registro.setTotal(l.factura().total());
+            registro.setShippingReference(l.factura().shippingReference());
+            extraidas.save(registro);
         }
-
-        total = total.setScale(2, RoundingMode.HALF_UP);
-
-        // Conciliacion
-        BigDecimal importe = anticipo.getImporte() == null ? BigDecimal.ZERO : anticipo.getImporte();
-        BigDecimal diferencia = total.subtract(importe).setScale(2, RoundingMode.HALF_UP);
-        int veces = vecesElImporte(total, importe);
-        boolean montoCoincide = veces >= 1;
-        boolean blCoincide = detalles.stream().anyMatch(FacturaDetalle::referenciaCoincide);
-
-        List<Discrepancia> discrepancias = new ArrayList<>();
-        if (huboLecturaFallida) {
-            discrepancias.add(new Discrepancia("LECTURA",
-                    "No se pudieron leer automáticamente todos los documentos"
-                    + (motivoLectura == null ? "" : " (" + motivoLectura + ")")
-                    + ". Verifique los datos antes de continuar."));
-        }
-        if (total.signum() == 0) {
-            discrepancias.add(new Discrepancia("SIN_MONTO",
-                    "No se detectó ningún monto en los documentos adjuntos."));
-        } else if (!montoCoincide) {
-            discrepancias.add(new Discrepancia("MONTO", String.format(Locale.ROOT,
-                    "El total facturado (%s %s) no coincide con el importe del anticipo (%s %s) "
-                    + "ni es un múltiplo suyo. Diferencia: %s %s.",
-                    anticipo.getMoneda(), total.toPlainString(),
-                    anticipo.getMoneda(), importe.toPlainString(),
-                    anticipo.getMoneda(), diferencia.toPlainString())));
-        }
-        if (!blCoincide) {
-            discrepancias.add(new Discrepancia("BL", referencias.isEmpty()
-                    ? "No se detectó ningún documento (BL/BK/HBL) en las facturas."
-                    : "Los documentos de las facturas (" + String.join(", ", referencias)
-                      + ") no figuran entre los del anticipo ("
-                      + (documentosAnticipo.isEmpty() ? "el anticipo no declara ninguno"
-                                                      : String.join(", ", documentosAnticipo)) + ")."));
-        }
+        BigDecimal total = c.total();
+        BigDecimal importe = c.importe();
+        BigDecimal diferencia = c.diferencia();
+        int veces = c.veces();
+        boolean montoCoincide = c.montoCoincide();
+        boolean blCoincide = c.blCoincide();
+        LinkedHashSet<String> numeros = c.numeros();
+        LinkedHashSet<String> referencias = c.referencias();
+        List<FacturaDetalle> detalles = c.detalles();
+        List<Discrepancia> discrepancias = c.discrepancias();
 
         envio.setTotalExtraido(total);
         envio.setDiferencia(diferencia);
@@ -467,6 +401,179 @@ public class FacturaService {
     }
 
     // ---------------------------------------------------------------------------------
+    // Lectura y conciliacion (compartida por rendir y por registrar un anticipo directo)
+    // ---------------------------------------------------------------------------------
+
+    private record Leida(String archivo, GeminiFacturaClient.FacturaLeida factura) {
+    }
+
+    private record Conciliacion(List<Leida> leidas, List<FacturaDetalle> detalles, BigDecimal total,
+                                BigDecimal importe, BigDecimal diferencia, int veces, boolean montoCoincide,
+                                boolean blCoincide, LinkedHashSet<String> numeros,
+                                LinkedHashSet<String> referencias, List<Discrepancia> discrepancias) {
+    }
+
+    /**
+     * Lee las facturas y las compara con el importe y los documentos del anticipo. Una sola regla
+     * para rendir y para registrar un anticipo directo: si divergieran, la misma factura cuadraria
+     * al pedir el anticipo y no al rendirlo.
+     */
+    private Conciliacion conciliar(List<GeminiFacturaClient.Documento> aLeer,
+                                   Map<String, ExpansorDeFacturas.Documento> porNombre,
+                                   BigDecimal importeAnticipo, String moneda,
+                                   java.util.Set<String> documentosAnticipo, String contexto) {
+        BigDecimal total = BigDecimal.ZERO;
+        LinkedHashSet<String> numeros = new LinkedHashSet<>();
+        LinkedHashSet<String> referencias = new LinkedHashSet<>();
+        boolean huboLecturaFallida = false;
+        String motivoLectura = null;
+        List<FacturaDetalle> detalles = new ArrayList<>();
+        List<Leida> leidas = new ArrayList<>();
+
+        // Una sola llamada para todo el envio siempre que quepa: ver GeminiFacturaClient.
+        GeminiFacturaClient.Lectura lectura = gemini.leer(aLeer);
+        log.info("{}: {} documentos leidos en {} llamadas ({} de memoria, {} tokens)",
+                contexto, aLeer.size(), lectura.llamadas(), lectura.documentosDesdeCache(),
+                lectura.tokensEntrada() + lectura.tokensSalida());
+
+        for (GeminiFacturaClient.LecturaDocumento leido : lectura.documentos()) {
+            String nombre = leido.nombre();
+            ExpansorDeFacturas.Documento documento = porNombre.get(nombre);
+
+            if (!leido.exito() || leido.facturas().isEmpty()) {
+                huboLecturaFallida = true;
+                // Se guarda el motivo del primero que falla. Sin el, un envio con la lectura
+                // automatica apagada produce las mismas tres discrepancias que un PDF ilegible,
+                // y quien rinde no puede distinguir un problema suyo de una funcion desactivada.
+                if (motivoLectura == null && leido.error() != null) {
+                    motivoLectura = leido.error();
+                }
+            }
+
+            for (GeminiFacturaClient.FacturaLeida f : leido.facturas()) {
+                leidas.add(new Leida(nombre, f));
+                if (f.total() != null) {
+                    total = total.add(f.total());
+                }
+                if (f.numeroFactura() != null) {
+                    numeros.add(f.numeroFactura());
+                }
+                if (f.shippingReference() != null) {
+                    referencias.add(f.shippingReference());
+                }
+                detalles.add(new FacturaDetalle(nombre,
+                        documento == null ? null : documento.contenedor(),
+                        f.numeroFactura(), f.total(), f.shippingReference(),
+                        coincideConAlguno(f.shippingReference(), documentosAnticipo)));
+            }
+        }
+
+        total = total.setScale(2, RoundingMode.HALF_UP);
+
+        BigDecimal importe = importeAnticipo == null ? BigDecimal.ZERO : importeAnticipo;
+        BigDecimal diferencia = total.subtract(importe).setScale(2, RoundingMode.HALF_UP);
+        int veces = vecesElImporte(total, importe);
+        boolean montoCoincide = veces >= 1;
+        boolean blCoincide = detalles.stream().anyMatch(FacturaDetalle::referenciaCoincide);
+
+        List<Discrepancia> discrepancias = new ArrayList<>();
+        if (huboLecturaFallida) {
+            discrepancias.add(new Discrepancia("LECTURA",
+                    "No se pudieron leer automáticamente todos los documentos"
+                    + (motivoLectura == null ? "" : " (" + motivoLectura + ")")
+                    + ". Verifique los datos antes de continuar."));
+        }
+        if (total.signum() == 0) {
+            discrepancias.add(new Discrepancia("SIN_MONTO",
+                    "No se detectó ningún monto en los documentos adjuntos."));
+        } else if (!montoCoincide) {
+            discrepancias.add(new Discrepancia("MONTO", String.format(Locale.ROOT,
+                    "El total facturado (%s %s) no coincide con el importe del anticipo (%s %s) "
+                    + "ni es un múltiplo suyo. Diferencia: %s %s.",
+                    moneda, total.toPlainString(), moneda, importe.toPlainString(),
+                    moneda, diferencia.toPlainString())));
+        }
+        if (!blCoincide) {
+            discrepancias.add(new Discrepancia("BL", referencias.isEmpty()
+                    ? "No se detectó ningún documento (BL/BK/HBL) en las facturas."
+                    : "Los documentos de las facturas (" + String.join(", ", referencias)
+                      + ") no figuran entre los del anticipo ("
+                      + (documentosAnticipo.isEmpty() ? "el anticipo no declara ninguno"
+                                                      : String.join(", ", documentosAnticipo)) + ")."));
+        }
+        return new Conciliacion(leidas, detalles, total, importe, diferencia, veces, montoCoincide, blCoincide,
+                numeros, referencias, discrepancias);
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Anticipo directo: la factura se lee antes de que exista el anticipo
+    // ---------------------------------------------------------------------------------
+
+    /** Un documento listo para adjuntar: ya expandido del ZIP y con nombre saneado. */
+    public record DocumentoListo(String nombre, String contentType, byte[] contenido) {
+    }
+
+    /** Lo leido al registrar un anticipo directo. No se guarda nada: el anticipo aun no existe. */
+    public record LecturaPrevia(Analisis analisis, List<DocumentoListo> documentos, String observaciones,
+                                String numerosFactura) {
+    }
+
+    /**
+     * Lee las facturas de un anticipo directo contra los datos del formulario, antes de crearlo.
+     * Mismas comprobaciones de archivos y misma conciliacion que al rendir. Si el usuario vuelve a
+     * enviar el formulario para confirmar las diferencias, la memoria de Gemini (por SHA-256) evita
+     * leer dos veces lo mismo.
+     */
+    public LecturaPrevia leerAntesDeRegistrar(List<MultipartFile> archivos, BigDecimal importe, String moneda,
+                                              String referenciaBl, String referenciaBk, boolean confirmado,
+                                              String comentario) {
+        validarArchivos(archivos);
+        String comentarioLimpio = comentarioValido(comentario);
+        ExpansorDeFacturas.Expansion expansion = expansor.expandir(archivos,
+                props.gemini().maxBytesPorArchivo(), props.gemini().maxDocumentosPorEnvio());
+        List<DocumentoListo> listos = new ArrayList<>();
+        List<GeminiFacturaClient.Documento> aLeer = new ArrayList<>();
+        Map<String, ExpansorDeFacturas.Documento> porNombre = new java.util.LinkedHashMap<>();
+        for (ExpansorDeFacturas.Documento d : expansion.documentos()) {
+            String nombre = SharePointRestClient.sanearNombre(d.nombre());
+            listos.add(new DocumentoListo(nombre, d.contentType(), d.contenido()));
+            aLeer.add(new GeminiFacturaClient.Documento(nombre, d.contenido(), d.contentType()));
+            porNombre.put(nombre, d);
+        }
+        java.util.Set<String> documentosAnticipo = documentosDe(referenciaBl, referenciaBk);
+        Conciliacion c = conciliar(aLeer, porNombre, importe, moneda, documentosAnticipo, "Anticipo directo");
+        boolean requiere = !c.discrepancias().isEmpty();
+
+        // Mismo formato de una linea que al rendir, para que se lea igual en la lista.
+        List<String> partes = new ArrayList<>();
+        if (!c.referencias().isEmpty()) {
+            partes.add("BL/BK " + String.join(" - ", c.referencias()));
+        }
+        partes.add("facturado " + c.total().toPlainString());
+        if (!c.montoCoincide()) {
+            partes.add("dif. " + c.diferencia().toPlainString() + " sobre " + moneda + " " + c.importe().toPlainString());
+        }
+        if (!c.blCoincide()) {
+            partes.add("BL no coincide");
+        }
+        if (confirmado && requiere) {
+            partes.add("confirmado con diferencias");
+        }
+        String observaciones = String.join(" · ", partes)
+                + (comentarioLimpio == null ? "" : "\n" + comentarioLimpio);
+
+        Analisis analisis = new Analisis(0, requiere ? "CONFIRMACION_REQUERIDA" : "PREVIA", listos.size(),
+                c.importe(), c.total(), c.diferencia(), c.montoCoincide(), c.blCoincide(), c.veces(),
+                new ArrayList<>(c.numeros()), new ArrayList<>(c.referencias()), new ArrayList<>(documentosAnticipo),
+                c.detalles(), new ArrayList<>(expansion.avisos()), c.discrepancias(),
+                requiere ? "Se detectaron diferencias. Revise el detalle y confirme si desea registrar de todos modos."
+                         : "Las facturas cuadran con el anticipo.",
+                requiere);
+        return new LecturaPrevia(analisis, listos, recortar(observaciones, 2000),
+                recortar(String.join("/", c.numeros()), MAX_LONGITUD_NFACTURA));
+    }
+
+    // ---------------------------------------------------------------------------------
     // Consultas auxiliares
     // ---------------------------------------------------------------------------------
 
@@ -602,9 +709,13 @@ public class FacturaService {
      * separados de maneras distintas segun quien los escribiera.
      */
     private static java.util.Set<String> documentosDe(Anticipo anticipo) {
+        return documentosDe(anticipo.getReferenciaBl(), anticipo.getReferenciaBk());
+    }
+
+    private static java.util.Set<String> documentosDe(String referenciaBl, String referenciaBk) {
         LinkedHashSet<String> documentos = new LinkedHashSet<>();
         for (ReferenciasDocumento.Segmento segmento
-                : ReferenciasDocumento.analizar(anticipo.getReferenciaBl(), anticipo.getReferenciaBk())) {
+                : ReferenciasDocumento.analizar(referenciaBl, referenciaBk)) {
             for (ReferenciasDocumento.Documento d : segmento.documentos()) {
                 documentos.add(d.referencia());
             }

@@ -6,6 +6,7 @@ import { useSesion } from '../auth/SesionContexto';
 import { Desplegable } from '../componentes/Desplegable';
 import { RendirFactura } from '../componentes/RendirFactura';
 import { DeshacerAnulacion, GestionAnticipo } from '../componentes/GestionAnticipo';
+import { EnviarACostos } from '../componentes/EnviarACostos';
 import { CorregirAnticipo, ResponderObservacion } from '../componentes/CorregirAnticipo';
 import { DocumentosAnticipo } from '../componentes/DocumentosAnticipo';
 import { HistorialExpediente } from '../componentes/HistorialExpediente';
@@ -433,7 +434,7 @@ function FilaAnticipo({
   // FFWD, si el correo llegó a Contabilidad— se perdía con él.
   const [resultado, setResultado] = useState<string | null>(null);
   // Un anticipo devuelto por Costos admite tres salidas; solo una puede estar abierta a la vez.
-  const [panel, setPanel] = useState<'corregir' | 'responder' | 'anular' | 'reasignar' | null>(null);
+  const [panel, setPanel] = useState<'corregir' | 'responder' | 'anular' | 'reasignar' | 'enviar' | null>(null);
   // La lista de documentos se carga al montarse. Sin este contador, la factura recien
   // adjuntada no aparecia hasta cerrar el detalle y volver a abrirlo.
   const [refrescoDocs, setRefrescoDocs] = useState(0);
@@ -484,6 +485,7 @@ function FilaAnticipo({
               <Dato etiqueta="Registrado por" valor={fila.emailUsuario} />
               <Dato etiqueta="RUC" valor={fila.rucBeneficiario} />
               <Dato etiqueta="Concepto" valor={fila.concepto} />
+              <Dato etiqueta="Tipo de anticipo" valor={fila.tipoAnticipo ?? 'Pago por anticipo'} />
               <Dato etiqueta="Área" valor={juntar(fila.areaGeneral, fila.area)} />
               <Dato etiqueta="Sede" valor={fila.sede} />
               <Dato etiqueta="Tipo de operación" valor={fila.tipoOperacion} />
@@ -512,6 +514,27 @@ function FilaAnticipo({
                 cuyo nombre se pidió, o un administrador. No se deduce aquí. */}
             {fila.puedeConfirmarPago && !rindiendo && panel == null && (
               <ConfirmarPago fila={fila} alConfirmar={alRendir} />
+            )}
+
+            {/* Anticipo directo con el PDF de contabilidad: la factura ya está, falta mandarlo. */}
+            {fila.puedeEnviarACostos && !rindiendo && panel == null && (
+              <div className="acciones">
+                <button type="button" className="boton boton-primario" onClick={() => setPanel('enviar')}>
+                  Enviar a Costos
+                </button>
+              </div>
+            )}
+            {panel === 'enviar' && (
+              <EnviarACostos
+                fila={fila}
+                alTerminar={(mensaje) => {
+                  setResultado(mensaje ?? null);
+                  setPanel(null);
+                  setRefrescoDocs((n) => n + 1);
+                  alRendir();
+                }}
+                alCancelar={() => setPanel(null)}
+              />
             )}
 
             {fila.puedeSubirFactura && !rindiendo && panel == null && (

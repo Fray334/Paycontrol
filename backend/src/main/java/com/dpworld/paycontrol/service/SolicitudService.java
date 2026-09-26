@@ -55,6 +55,9 @@ public class SolicitudService {
     private final AnticipoRepository anticipos;
     private final AuditService audit;
     private final PaycontrolProperties props;
+    private final FacturaService facturas;
+    private final com.dpworld.paycontrol.graph.SharePointRestClient sharePointRest;
+    private final DocumentoService documentos;
 
     public SolicitudService(CatalogoRepository catalogos,
                             SharePointListClient listClient,
@@ -65,7 +68,13 @@ public class SolicitudService {
                             BloqueoService bloqueos,
                             AnticipoRepository anticipos,
                             AuditService audit,
-                            PaycontrolProperties props) {
+                            PaycontrolProperties props,
+                            FacturaService facturas,
+                            com.dpworld.paycontrol.graph.SharePointRestClient sharePointRest,
+                            DocumentoService documentos) {
+        this.facturas = facturas;
+        this.sharePointRest = sharePointRest;
+        this.documentos = documentos;
         this.catalogos = catalogos;
         this.listClient = listClient;
         this.codigos = codigos;
@@ -144,6 +153,108 @@ public class SolicitudService {
     }
 
     // ---------------------------------------------------------------------------------
+    // Anticipo directo: la factura viaja con la solicitud
+    // ---------------------------------------------------------------------------------
+
+    /**
+     * @param resultado el anticipo creado; nulo si faltaba confirmar diferencias
+     * @param analisis  lo leido en las facturas, para ensenarlo en ambos casos
+     * @param avisos    lo que se hizo a medias (un adjunto que no subio), para decirlo en pantalla
+     */
+    public record ResultadoDirecto(Resultado resultado, FacturaService.Analisis analisis, List<String> avisos) {
+    }
+
+    /**
+     * Registra un anticipo directo: la factura se sube al pedirlo, no al rendir.
+     *
+     * <p>El orden de escritura en SharePoint es deliberado (decision del 26/09/2026): los campos,
+     * despues los adjuntos y por ultimo el codigo y los aprobadores. El flujo de aprobacion se
+     * dispara «cuando se modifica un elemento»; si los adjuntos llegaran despues de los
+     * aprobadores, saldria una segunda aprobacion.
+     *
+     * <p>Queda «Pendiente», no «Enviado a costos» como lo deja la Power App: a Costos va cuando
+     * llega {@code pdf_generado} (EnvioDirectoService).
+     *
+     * @param confirmado el usuario ya vio las diferencias y quiere registrar de todos modos
+     */
+    public ResultadoDirecto registrarDirecto(SolicitudAnticipoRequest req, List<org.springframework.web.multipart.MultipartFile> archivos,
+                                             boolean confirmado, String comentario, AuthenticatedUser usuario) {
+        if (!req.esDirecto()) {
+            throw new ReglaNegocioException("tipoAnticipo", "Esta vía es solo para anticipos directos");
+        }
+        Map<String, Long> tiempos = new LinkedHashMap<>();
+        long tTotal = System.nanoTime();
+        try {
+            bloqueos.exigirPuedeSolicitar(usuario.email());
+            DatosValidados datos = validarYDerivar(req, usuario, tiempos);
+
+            long t = System.nanoTime();
+            FacturaService.LecturaPrevia lectura = facturas.leerAntesDeRegistrar(archivos, datos.importe(),
+                    datos.moneda(), datos.referenciaBl(), datos.referenciaBk(), confirmado, comentario);
+            tiempos.put("lectura", ms(t));
+            if (lectura.analisis().requiereConfirmacion() && !confirmado) {
+                audit.ok(usuario.email(), "SOLICITUD_DIRECTO_DIFERENCIAS", null,
+                        Map.of("discrepancias", lectura.analisis().discrepancias().size()));
+                return new ResultadoDirecto(null, lectura.analisis(), List.of());
+            }
+
+            // 1. Campos, con lo leido de la factura.
+            Map<String, Object> campos = new LinkedHashMap<>(datos.campos());
+            campos.put("Observaciones", lectura.observaciones());
+            campos.put("NFactura", lectura.numerosFactura());
+            campos.put("factura_subida", true);
+            t = System.nanoTime();
+            long spId = listClient.crearAnticipo(campos);
+            tiempos.put("alta", ms(t));
+
+            // 2. Adjuntos, antes que los aprobadores.
+            t = System.nanoTime();
+            List<String> avisos = new java.util.ArrayList<>();
+            for (FacturaService.DocumentoListo d : lectura.documentos()) {
+                try {
+                    sharePointRest.adjuntar(spId, d.nombre(), d.contenido());
+                } catch (Exception e) {
+                    log.error("Anticipo directo {}: no se pudo adjuntar {}: {}", spId, d.nombre(), e.getMessage());
+                    avisos.add("No se pudo adjuntar «" + d.nombre() + "». Adjúntelo al enviarlo a Costos.");
+                }
+            }
+            tiempos.put("adjuntos", ms(t));
+
+            // 3. Codigo y aprobadores: esta modificacion es la que dispara la aprobacion.
+            t = System.nanoTime();
+            String codigo = calcularCodigo(datos, spId);
+            aplicarActualizaciones(spId, codigo, datos);
+            tiempos.put("aprobadores", ms(t));
+
+            Anticipo espejo = guardarEspejo(spId, codigo, null, datos, usuario);
+            espejo.setObservaciones(lectura.observaciones());
+            espejo.setNFactura(lectura.numerosFactura());
+            espejo.setFacturaSubida(true);
+            espejo = anticipos.save(espejo);
+            try {
+                documentos.repasarCatalogo(spId);
+            } catch (Exception e) {
+                log.warn("No se pudo catalogar los adjuntos del anticipo directo {}: {}", spId, e.getMessage());
+            }
+            correos.confirmacionSolicitud(espejo, datos.copiaCorreo());
+
+            audit.ok(usuario.email(), "SOLICITUD_CREADA", "anticipo/" + spId, Map.of(
+                    "codigo", codigo == null ? "" : codigo,
+                    "importe", datos.importe(),
+                    "moneda", datos.moneda(),
+                    "tipo", SolicitudAnticipoRequest.ANTICIPO_DIRECTO,
+                    "facturas", lectura.documentos().size(),
+                    "confirmadoConDiferencias", confirmado && lectura.analisis().requiereConfirmacion()));
+            integralEnSegundoPlano.completar(spId, datos.referenciaBl(), datos.referenciaBk(), datos.exportacion());
+
+            return new ResultadoDirecto(new Resultado(spId, codigo, null, datos.fecha(), datos.cadena().correos()),
+                    lectura.analisis(), avisos);
+        } finally {
+            log.info("Tiempos del anticipo directo (ms): total={} {}", ms(tTotal), tiempos);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------
     // Validacion y derivacion
     // ---------------------------------------------------------------------------------
 
@@ -153,7 +264,7 @@ public class SolicitudService {
                                   String referenciaBl, String referenciaBk, String cliente,
                                   String asumeLogistics, String solicitante, Instant fecha,
                                   AprobadoresService.Cadena cadena, List<String> copiaCorreo,
-                                  boolean exportacion, String sede) {
+                                  boolean exportacion, String sede, String tipoAnticipo) {
     }
 
     private DatosValidados validarYDerivar(SolicitudAnticipoRequest req, AuthenticatedUser usuario,
@@ -161,6 +272,12 @@ public class SolicitudService {
 
         CatalogoRepository.AreaGeneral areaGeneral = catalogos.areaGeneral(req.areaGeneral())
                 .orElseThrow(() -> new ReglaNegocioException("areaGeneral", "El área general no existe"));
+
+        // FFWD todavia no tiene anticipos directos (decision del 26/09/2026): siempre pago por
+        // anticipo hasta que se defina como serian.
+        if (ExpedienteService.AREA_FFWD.equalsIgnoreCase(areaGeneral.etiqueta()) && req.esDirecto()) {
+            throw new ReglaNegocioException("tipoAnticipo", "FFWD no admite anticipos directos por ahora");
+        }
 
         String areaEtiqueta = null;
         String claveAprobacion;
@@ -282,13 +399,17 @@ public class SolicitudService {
         }
         campos.put("Sede", sede);
 
+        String tipoAnticipo = req.esDirecto() ? SolicitudAnticipoRequest.ANTICIPO_DIRECTO
+                : SolicitudAnticipoRequest.PAGO_POR_ANTICIPO;
+        campos.put("Tipo_anticipo", tipoAnticipo);
+
         List<String> copia = cadena.ejecutivoEmail().map(List::of).orElse(List.of());
 
         return new DatosValidados(campos, areaGeneral.clave(), areaEtiqueta, claveAprobacion,
                 conceptoEfectivo, beneficiario.titulo(), beneficiario.ruc(), cuenta, req.moneda(),
                 req.importe(), tipoOperacion, req.referenciaBl().trim(), req.referenciaBk(),
                 req.cliente(), req.asumeLogistics(), req.solicitante().trim(), fecha, cadena, copia,
-                exportacion, sede);
+                exportacion, sede, tipoAnticipo);
     }
 
     // ---------------------------------------------------------------------------------
@@ -352,6 +473,7 @@ public class SolicitudService {
         a.setCuentaCorriente(datos.cuenta());
         a.setTipoOperacion(datos.tipoOperacion());
         a.setSede(datos.sede());
+        a.setTipoAnticipo(datos.tipoAnticipo());
         a.setReferenciaBl(datos.referenciaBl());
         a.setReferenciaBk(datos.referenciaBk());
         a.setCliente(datos.cliente());

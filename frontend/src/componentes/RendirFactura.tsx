@@ -272,7 +272,7 @@ export function RendirFactura({
   );
 }
 
-function ResumenAnalisis({
+export function ResumenAnalisis({
   analisis,
   moneda,
 }: {

@@ -75,13 +75,17 @@ public class SincronizacionService {
     private final IdentidadService identidad;
     private final ExpedienteService expedientes;
 
+    private final EnvioDirectoService envioDirecto;
+
     public SincronizacionService(SharePointListClient listClient,
                                  SharePointRestClient restClient,
                                  SpUserRepository spUsers,
                                  JdbcClient jdbc,
                                  PaycontrolProperties props,
                                  IdentidadService identidad,
-                                 ExpedienteService expedientes) {
+                                 ExpedienteService expedientes,
+                                 EnvioDirectoService envioDirecto) {
+        this.envioDirecto = envioDirecto;
         this.identidad = identidad;
         this.expedientes = expedientes;
         this.listClient = listClient;
@@ -544,6 +548,7 @@ public class SincronizacionService {
         marcarSync(CLAVE_ANTICIPOS, null, procesados);
         int sembrados = expedientes.sembrarDesdeEspejo();
         expedientes.alinearConSharePoint();
+        envioDirecto.enviarLosListos();
         log.info("Backfill completo: {} anticipos, {} retirados del espejo", procesados, retirados);
 
         List<String> notas = new ArrayList<>();
@@ -637,6 +642,8 @@ public class SincronizacionService {
         int sembrados = expedientes.sembrarDesdeEspejo();
         // Y uno que ya lo tenia debe seguir a SharePoint si alli lo cerraron o lo devolvieron.
         int alineados = expedientes.alinearConSharePoint();
+        // Los anticipos directos van a Costos cuando llega el PDF, que acaba de llegar aqui.
+        envioDirecto.enviarLosListos();
 
         if (actualizados > 0) {
             log.info("Sincronizacion incremental: {} anticipos actualizados", actualizados);
@@ -693,7 +700,7 @@ public class SincronizacionService {
                             factura_subida, pdf_generado, constancia_enviada, integral,
                             codigo_anticipo, n_factura, estado, observaciones, asume_logistics,
                             status_aprob, decision_tomada, area_general, area, email_agencia,
-                            sp_created, sp_modified, sp_etag, sede, sincronizado_en)
+                            sp_created, sp_modified, sp_etag, sede, tipo_anticipo, sincronizado_en)
                         VALUES (
                             :spId, :titulo, :emailUsuario, :fecha, :solicitante, :concepto,
                             :razonSocial, :ruc, :moneda, :importe, :cuenta,
@@ -701,7 +708,7 @@ public class SincronizacionService {
                             :facturaSubida, :pdfGenerado, :constanciaEnviada, :integral,
                             :codigo, :nFactura, :estado, :observaciones, :asumeLogistics,
                             :statusAprob, :decision, :areaGeneral, :area, :emailAgencia,
-                            :creado, :modificado, :etag, :sede, NOW())
+                            :creado, :modificado, :etag, :sede, :tipoAnticipo, NOW())
                         ON CONFLICT (sp_id) DO UPDATE SET
                             titulo = EXCLUDED.titulo,
                             email_usuario = EXCLUDED.email_usuario,
@@ -723,6 +730,7 @@ public class SincronizacionService {
                             email_agencia = EXCLUDED.email_agencia,
                             sp_created = EXCLUDED.sp_created,
                             sede = EXCLUDED.sede,
+                            tipo_anticipo = EXCLUDED.tipo_anticipo,
                             factura_subida = EXCLUDED.factura_subida,
                             pdf_generado = EXCLUDED.pdf_generado,
                             constancia_enviada = EXCLUDED.constancia_enviada,
@@ -771,6 +779,7 @@ public class SincronizacionService {
                 .param("modificado", marcaTemporal(campos, "Modified"))
                 .param("etag", item.path("eTag").asText(null))
                 .param("sede", texto(campos, "Sede"))
+                .param("tipoAnticipo", texto(campos, "Tipo_anticipo"))
                 .update();
         return true;
     }

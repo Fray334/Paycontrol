@@ -105,6 +105,7 @@ export interface SolicitudRequest {
   referenciaBk?: string;
   cliente?: string;
   sede: string;
+  tipoAnticipo?: 'Pago por anticipo' | 'Anticipo directo';
 }
 
 export interface SolicitudRespuesta {
@@ -156,6 +157,10 @@ export interface FilaHistorial {
   puedeGestionar: boolean;
   /** Segundos que quedan para deshacer su anulación; 0 si no hay ninguna reciente. */
   segundosParaDeshacerAnulacion: number;
+  /** «Pago por anticipo» o «Anticipo directo»; vacío en los antiguos. */
+  tipoAnticipo: string | null;
+  /** Directo, pendiente y con PDF: se puede enviar a Costos a mano. */
+  puedeEnviarACostos: boolean;
   /** Hora (ms, reloj del navegador) hasta la que se puede deshacer; la calcula la pantalla al cargar. */
   deshacerAnulacionHasta?: number;
 }
@@ -624,4 +629,13 @@ export interface OpcionesGestion {
   puedeReasignar: boolean;
   solicitanteActual: string | null;
   ejecutivos: string[];
+}
+
+export type TipoAnticipo = 'Pago por anticipo' | 'Anticipo directo';
+
+/** Respuesta del alta de un anticipo directo: creado, o solo lo leído si hay que confirmar. */
+export interface RespuestaDirecto {
+  solicitud: SolicitudRespuesta | null;
+  analisis: AnalisisFactura;
+  avisos: string[];
 }

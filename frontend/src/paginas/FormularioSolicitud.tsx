@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
 import { ErrorTurnstile, obtenerTokenTurnstile } from '../api/turnstile';
 import type {
+  AnalisisFactura,
+  RespuestaDirecto,
+  TipoAnticipo,
   AreaGeneral,
   Beneficiario,
   Concepto,
@@ -12,6 +15,8 @@ import type {
 } from '../api/tipos';
 import { BuscadorCatalogo } from '../componentes/BuscadorCatalogo';
 import { ListaReferencias, unirReferencias } from '../componentes/ListaReferencias';
+import { ResumenAnalisis } from '../componentes/RendirFactura';
+import { ZonaArchivos } from '../componentes/ZonaArchivos';
 
 /**
  * Formulario de solicitud de anticipo.
@@ -77,6 +82,15 @@ export function FormularioSolicitud({
   const [erroresCampo, setErroresCampo] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
 
+  // Anticipo directo: la factura se sube con la solicitud (docs/specs/anticipo-directo.md).
+  // FFWD no tiene esta opción por ahora: siempre es pago por anticipo.
+  const [tipoAnticipo, setTipoAnticipo] = useState<TipoAnticipo>('Pago por anticipo');
+  const esDirecto = !esFfww && tipoAnticipo === 'Anticipo directo';
+  const [facturas, setFacturas] = useState<File[]>([]);
+  const [comentarioDirecto, setComentarioDirecto] = useState('');
+  // Lo leído en las facturas cuando no cuadra: se enseña y se pide confirmar antes de registrar.
+  const [lecturaPendiente, setLecturaPendiente] = useState<AnalisisFactura | null>(null);
+
   // --- Carga de catalogos ---------------------------------------------------------------
 
   useEffect(() => {
@@ -135,6 +149,11 @@ export function FormularioSolicitud({
   const blEfectivo = esCompleto ? unirReferencias(referenciasBl) : referenciaBl.trim();
   const bkEfectivo = esCompleto && !esFfww ? unirReferencias(referenciasBk) : referenciaBk.trim();
 
+  // Si cambia lo que se comparó con la factura, la confirmación anterior ya no vale.
+  useEffect(() => {
+    setLecturaPendiente(null);
+  }, [importe, moneda, referenciaBl, referenciaBk, referenciasBl, referenciasBk, facturas, tipoAnticipo]);
+
   const tiposOperacion = esFfww
     ? ['Marítimo', 'Aéreo']
     : ['Importación', 'Exportación', 'No aplica'];
@@ -168,11 +187,12 @@ export function FormularioSolicitud({
       fallos.referenciaBk = 'Los BK no caben: máximo 255 caracteres en total';
     }
     if (!cuentaCorriente.trim()) fallos.cuentaCorriente = 'Indique la cuenta o código de pago';
+    if (esDirecto && facturas.length === 0) fallos.facturas = 'Adjunte al menos una factura';
     return fallos;
   }
 
-  async function enviar(evento: React.FormEvent) {
-    evento.preventDefault();
+  async function enviar(evento: React.FormEvent | null, confirmado = false) {
+    evento?.preventDefault();
     setError(null);
 
     const fallos = validarEnCliente();
@@ -195,13 +215,31 @@ export function FormularioSolicitud({
       referenciaBk: bkEfectivo || undefined,
       cliente: cliente.trim() || undefined,
       sede,
+      tipoAnticipo: esFfww ? 'Pago por anticipo' : tipoAnticipo,
     };
 
     setEnviando(true);
     try {
       // El token se pide aqui y no al montar: solo vale para un envio y caduca en minutos.
       const token = await obtenerTokenTurnstile();
-      alRegistrar(await api.post<SolicitudRespuesta>('/api/v1/solicitudes', peticion, token));
+      if (esDirecto) {
+        const formulario = new FormData();
+        formulario.append('datos', new Blob([JSON.stringify(peticion)], { type: 'application/json' }));
+        for (const f of facturas) formulario.append('archivos', f);
+        formulario.append('confirmado', String(confirmado));
+        if (comentarioDirecto.trim()) formulario.append('comentario', comentarioDirecto.trim());
+        const r = await api.subir<RespuestaDirecto>('/api/v1/solicitudes/directo', formulario, token);
+        if (!r.solicitud) {
+          setLecturaPendiente(r.analisis);
+          return;
+        }
+        alRegistrar({
+          ...r.solicitud,
+          mensaje: [r.solicitud.mensaje, ...r.avisos].join(' '),
+        });
+      } else {
+        alRegistrar(await api.post<SolicitudRespuesta>('/api/v1/solicitudes', peticion, token));
+      }
     } catch (e) {
       if (e instanceof ErrorApi) {
         setError(e.message);
@@ -237,6 +275,25 @@ export function FormularioSolicitud({
       )}
 
       <div className="rejilla-campos">
+        {!esFfww && (
+          <Campo
+            etiqueta="Tipo de anticipo"
+            error={campo('tipoAnticipo')}
+            ayuda={
+              esDirecto
+                ? 'La factura se adjunta ahora; pasa a Costos cuando contabilidad genere el PDF.'
+                : 'Se paga primero y la factura se rinde después, en Historial y rendición.'
+            }
+            requerido
+            ancho
+          >
+            <select value={tipoAnticipo} onChange={(e) => setTipoAnticipo(e.target.value as TipoAnticipo)}>
+              <option value="Pago por anticipo">Pago por anticipo</option>
+              <option value="Anticipo directo">Anticipo directo</option>
+            </select>
+          </Campo>
+        )}
+
         <Campo etiqueta="1. Sede" error={campo('sede')} requerido>
           <select value={sede} onChange={(e) => setSede(e.target.value)}>
             <option value="">Seleccione…</option>
@@ -440,14 +497,55 @@ export function FormularioSolicitud({
         )}
       </div>
 
+      {esDirecto && (
+        <section className="facturas-directo">
+          <h3>Facturas del anticipo directo</h3>
+          <ZonaArchivos
+            archivos={facturas}
+            alCambiar={setFacturas}
+            extensiones={['.pdf', '.zip']}
+            descripcion="las facturas (PDF o .zip)"
+            ayuda="Hasta 10 archivos de 15 MB. Se leen el importe, el número y el BL/BK de cada factura y se comparan con esta solicitud."
+            deshabilitado={enviando}
+          />
+          {campo('facturas') && <p className="mensaje-error">{campo('facturas')}</p>}
+          <div className="campo campo-comentario">
+            <label htmlFor="comentario-directo">
+              Comentario <span className="texto-ayuda">(opcional)</span>
+            </label>
+            <textarea
+              id="comentario-directo"
+              rows={2}
+              maxLength={1000}
+              value={comentarioDirecto}
+              disabled={enviando}
+              onChange={(e) => setComentarioDirecto(e.target.value)}
+              placeholder="Por ejemplo: la factura incluye dos BL del mismo embarque."
+            />
+          </div>
+          {lecturaPendiente && <ResumenAnalisis analisis={lecturaPendiente} moneda={moneda} />}
+        </section>
+      )}
+
       <p className="texto-ayuda nota-derivados">
         La fecha, su correo y la cadena de aprobadores los asigna el sistema al registrar.
       </p>
 
       <div className="acciones">
-        <button type="submit" className="boton boton-primario" disabled={enviando}>
-          {enviando ? 'Registrando…' : 'Enviar solicitud'}
-        </button>
+        {lecturaPendiente ? (
+          <button
+            type="button"
+            className="boton boton-primario"
+            disabled={enviando}
+            onClick={() => void enviar(null, true)}
+          >
+            {enviando ? 'Registrando…' : 'Registrar de todos modos'}
+          </button>
+        ) : (
+          <button type="submit" className="boton boton-primario" disabled={enviando}>
+            {enviando ? (esDirecto ? 'Leyendo facturas…' : 'Registrando…') : 'Enviar solicitud'}
+          </button>
+        )}
         <button
           type="button"
           className="boton boton-secundario"

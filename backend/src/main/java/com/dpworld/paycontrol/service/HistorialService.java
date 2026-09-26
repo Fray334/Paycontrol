@@ -75,7 +75,11 @@ public class HistorialService {
                        /* Administrador general o del area: puede anular y reasignar (fase 5). */
                        boolean puedeGestionar,
                        /* Segundos que quedan para deshacer su anulacion; 0 si no hay ninguna reciente. */
-                       long segundosParaDeshacerAnulacion) {
+                       long segundosParaDeshacerAnulacion,
+                       /* «Pago por anticipo» o «Anticipo directo»; vacio en los antiguos. */
+                       String tipoAnticipo,
+                       /* Directo, pendiente y con PDF: se puede enviar a Costos a mano. */
+                       boolean puedeEnviarACostos) {
     }
 
     public record Pagina(List<Fila> filas, long total, int pagina, int tamano, boolean alcanceGlobal) {
@@ -145,6 +149,7 @@ public class HistorialService {
                 SELECT sp_id, codigo_anticipo, fecha, solicitante, razon_social, ruc_beneficiario,
                        moneda, importe, referencia_bl, referencia_bk, tipo_operacion, concepto,
                        cliente, estado, status_aprob, factura_subida, n_factura, integral,
+                       tipo_anticipo, pdf_generado,
                        observaciones, area_general, area, email_usuario, adjuntos_count, sede,
                        -- Subconsulta y no JOIN: `expediente` tambien tiene `area_general` y el
                        -- WHERE de arriba usa columnas sin cualificar, asi que un JOIN las
@@ -229,7 +234,10 @@ public class HistorialService {
                             // Tambien con la factura ya rendida: rendir no prueba el pago.
                             puedeRendir && rs.getBoolean("pago_por_confirmar"),
                             usuario.isAdmin() || perteneceA(misAreas, rs.getString("area")),
-                            rs.getLong("segundos_deshacer"));
+                            rs.getLong("segundos_deshacer"),
+                            rs.getString("tipo_anticipo"),
+                            puedeRendir && "Anticipo directo".equals(rs.getString("tipo_anticipo"))
+                                    && "Pendiente".equals(estado) && rs.getBoolean("pdf_generado"));
                 })
                 .list();
 

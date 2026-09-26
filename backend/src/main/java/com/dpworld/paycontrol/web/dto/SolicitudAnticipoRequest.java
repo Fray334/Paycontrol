@@ -90,7 +90,22 @@ public record SolicitudAnticipoRequest(
         /** La obligatoriedad y la lista de sedes las comprueba el servicio contra {@code Sedes}. */
         @Size(max = 10)
         @Pattern(regexp = "|[A-Z]{2,10}", message = "Sede no válida")
-        String sede) {
+        String sede,
+
+        /**
+         * «Pago por anticipo» o «Anticipo directo». Vacio cuenta como pago por anticipo: es lo que
+         * eran todos hasta el 26/09/2026 y lo que sigue enviando un cliente antiguo.
+         */
+        @Size(max = 30)
+        @Pattern(regexp = "|Pago por anticipo|Anticipo directo", message = "Tipo de anticipo no válido")
+        String tipoAnticipo) {
+
+    public static final String PAGO_POR_ANTICIPO = "Pago por anticipo";
+    public static final String ANTICIPO_DIRECTO = "Anticipo directo";
+
+    public boolean esDirecto() {
+        return ANTICIPO_DIRECTO.equals(tipoAnticipo);
+    }
 
     /** Concepto efectivo: el personalizado cuando el catalogo lo permite, si no el elegido. */
     public String conceptoEfectivo(boolean permiteTextoLibre) {
