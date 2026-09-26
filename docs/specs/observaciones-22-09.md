@@ -49,24 +49,25 @@ el tablero puso a Pedro Zumarán en cabeza con anticipos que ya estaban rendidos
 | Situación | Condición |
 |---|---|
 | **Pendiente de factura** | pagado y sin factura |
-| **Pendiente de factura** también | `Estado = En revisión` (devuelto a quien rinde) |
+| **Pendiente de factura** también | `Estado = En revisión` (devuelto a quien rinde), con prueba de pago (desde el 25/09) |
 | **Pendiente de cierre** | lo anterior + `Estado = Enviado a costos` (ya rindió, falta que Costos/Mesa/Contabilidad cierren) |
 | Cerrado | `Estado = Rendido a contabilidad` o `Aplicado` |
 | Fuera | `Anulado` |
 
 - **Bloquea** solo el «Pendiente de factura» pagado, pasados los 15 días de gracia.
-- **Pago por confirmar**: se pregunta al ejecutivo; sin respuesta en 5 días, se da por pagado.
+- **Pago por confirmar**: se pregunta al ejecutivo hasta que responda; nunca se da por pagado solo
+  (revisado el 25/09, ver fase 3).
 - **Tablero**: dos series por persona, «Pendiente de factura» y «Pendiente de cierre».
 
 **Decisiones del 23/09/2026**
 
 - Los 15 días de gracia se cuentan **desde el registro**: es la única fecha que existe para todos.
 - Se pregunta por **los 217** pagos sin constancia, a ejecutivos, administradores de área y al
-  administrador general; cualquiera de ellos puede confirmar. Sin respuesta en 5 días, se da por
-  pagado (la pregunta y el plazo son la fase 3).
+  administrador general; cualquiera de ellos puede confirmar. ~~Sin respuesta en 5 días, se da por
+  pagado~~ (retirado el 25/09).
 - **Corte de amnistía movido al 23/09/2026.** Desde hoy nadie queda bloqueado por lo anterior.
-- Rendir un anticipo con el pago por confirmar lo confirma: nadie tiene factura de un pago que no
-  se hizo.
+- ~~Rendir un anticipo con el pago por confirmar lo confirma~~ (retirado el 25/09: hay anticipos
+  que se pagan después de enviar la factura).
 
 **Hecho**: la regla vive en la vista `v_situacion_anticipo` (V19) y la leen bloqueo, tablero e
 historial. Medido sobre los datos reales: 1 060 pendientes de factura, 217 pago por confirmar, 101
@@ -90,9 +91,9 @@ administrador que la pide.
 - Destinatarios: quien registró y el ejecutivo (su correo sale del catálogo de ejecutivos), los
   administradores de área con lo suyo y el general con todo. 69 destinatarios con los datos del 23/09.
 - Modo en la base (`aviso_config`): PRUEBA, ACTIVO o APAGADO, cambiable desde Administración →
-  Avisos. En PRUEBA no sale nada programado y el reloj de los 5 días no arranca.
-- Activar manda en el acto el primer resumen (la pregunta por los 217 pagos se hace ya) y empieza
-  el plazo. Diariamente a las 8:05 se dan por pagados los que llevan 5 días sin respuesta.
+  Avisos. En PRUEBA no sale nada programado.
+- Activar manda en el acto el primer resumen, con la pregunta por los pagos sin constancia.
+  Diariamente a las 8:05 salen los recordatorios de vencimiento.
 - Cada correo enseña los 20 más antiguos y cuántos quedan: la prueba dio 402 filas y 250 KB para
   una persona que registra en nombre de muchos, y Gmail recorta a partir de 102 KB.
 - Aviso al entrar en la aplicación, solo si hay algo pendiente.
@@ -108,6 +109,19 @@ administrador que la pide.
 - El aviso al entrar se ve solo en los módulos de Anticipos, no en Flujo documental ni en Sistema.
 - Menú lateral plegable, como en la Power App: plegado queda una columna de iconos; se recuerda
   en cada navegador.
+
+**Revisión del 25/09 — el pago solo se da por hecho con una prueba** (V22)
+- Tres pruebas y ninguna más: `constancia_enviada`, una constancia adjunta, o que lo confirme una
+  persona (el ejecutivo, quien lo registró o un administrador). `pdf_generado` y la factura adjunta
+  no lo prueban: hay anticipos que se pagan después de enviar la factura (los «anticipos directos»,
+  hoy contados y fuera del alcance de PayControl, pero que se abarcarán).
+- Se retira el plazo de 5 días y la confirmación implícita al rendir. La pregunta se repite en cada
+  resumen hasta que alguien responda.
+- Con el pago por confirmar se puede adjuntar y rendir igual; rendido, se puede seguir confirmando
+  en Historial hasta que se cierre (columna `pago_por_confirmar` de la vista).
+- «En revisión» sin prueba de pago pasa a «Pago por confirmar» y no bloquea (1 anticipo).
+- En el resumen de la prueba, las cuentas `…@pe.dpworld.com` sin nombre ni buzón vinculado van en
+  una tabla aparte (17 de 46): registran pero no están en el catálogo de ejecutivos.
 
 **Aprobación**: Administración → Avisos → «Enviarme una prueba» → llegan a tu buzón un resumen con
 los 46 destinatarios y un ejemplo de cada tipo, marcados con su destinatario real; ninguno de ellos

@@ -600,7 +600,9 @@ const CLASE_SITUACION: Record<string, string> = {
 
 /**
  * Pregunta si el anticipo ya se pagó. SharePoint no tiene constancia y la aplicación no puede
- * saberlo sola: desde que alguien lo confirma, cuenta como pendiente de factura y puede bloquear.
+ * saberlo sola: ni el silencio ni haber rendido lo prueban, porque hay anticipos que se pagan
+ * después de enviar la factura. Desde que alguien lo confirma, si aún no se rindió, cuenta como
+ * pendiente de factura y puede bloquear.
  */
 function ConfirmarPago({ fila, alConfirmar }: { fila: FilaHistorial; alConfirmar: () => void }) {
   const [ocupado, setOcupado] = useState(false);
@@ -622,8 +624,8 @@ function ConfirmarPago({ fila, alConfirmar }: { fila: FilaHistorial; alConfirmar
     <div className="aviso aviso-info confirmar-pago">
       <p>
         <strong>¿Ya se pagó este anticipo?</strong> Está aprobado y enviado a contabilidad, pero no
-        consta la transferencia. Confírmelo para poder rendirlo; si ya tiene la factura, basta con
-        rendirla.
+        consta la transferencia. Confírmelo cuando lo reciba; rendir la factura no lo confirma, y
+        puede rendirla sin haberlo confirmado.
       </p>
       {error && <p className="mensaje-error">{error}</p>}
       <button type="button" className="boton boton-secundario" disabled={ocupado} onClick={() => void confirmar()}>

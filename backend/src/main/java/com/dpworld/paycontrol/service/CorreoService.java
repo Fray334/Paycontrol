@@ -171,8 +171,9 @@ public class CorreoService {
         if (!confirmar.isEmpty()) {
             cuerpo.append(subtitulo("¿Ya se pagaron?"));
             cuerpo.append(parrafo("Están aprobados y enviados a contabilidad, pero no consta la transferencia. "
-                    + "Confírmelo en PayControl; si en 5 días no hay respuesta, se darán por pagados y pasarán "
-                    + "a estar pendientes de factura."));
+                    + "Confírmelo en PayControl cuando lo reciba. Mientras tanto puede adjuntar y rendir la "
+                    + "factura igual; solo se dan por pagados cuando alguien lo confirma o se adjunta la "
+                    + "constancia de pago."));
             cuerpo.append(tablaAnticipos(confirmar, gracia));
         }
 
@@ -254,17 +255,34 @@ public class CorreoService {
                 {"Pagos por confirmar", String.valueOf(personas.stream().flatMap(p -> p.items().stream())
                         .filter(AvisoPendientesService.Item::porConfirmar).map(AvisoPendientesService.Item::spId)
                         .distinct().count())}}));
+        // Con nombre: se sabe quien es y a que buzon va. Sin nombre: solo se tiene la cuenta con la
+        // que registra (…@pe.dpworld.com), sin pareja en persona_alias; el correo llega igual, pero
+        // conviene verlos aparte para identificarlos.
+        List<AvisoPendientesService.Destinatario> conNombre = personas.stream().filter(p -> !sinNombre(p)).toList();
+        List<AvisoPendientesService.Destinatario> sinNombre = personas.stream().filter(CorreoService::sinNombre).toList();
+        cuerpo.append(subtitulo("Personas identificadas (" + conNombre.size() + ")"));
         cuerpo.append(parrafo("Una fila por persona: sus dos direcciones de Microsoft (la de la cuenta y la del "
                 + "buzón) cuentan como una sola, y el correo va a la del buzón."));
-        cuerpo.append(tablaPersonas("Destinatario", personas, gracia, true));
+        cuerpo.append(tablaPersonas("Destinatario", conNombre, gracia, true));
+        if (!sinNombre.isEmpty()) {
+            cuerpo.append(subtitulo("Cuentas sin nombre ni buzón vinculado (" + sinNombre.size() + ")"));
+            cuerpo.append(parrafo("Registran anticipos pero no están en el catálogo de ejecutivos, que es de donde "
+                    + "salen el nombre y el buzón. El aviso les llega igual a esa cuenta. Se les puede asignar "
+                    + "nombre y buzón a mano en Administración → Identidad."));
+            cuerpo.append(tablaPersonas("Cuenta", sinNombre, gracia, false));
+        }
         cuerpo.append(parrafo("Si todo es correcto, active los avisos desde Administración → Avisos. En ese momento "
-                + "sale el primer resumen y empieza a contar el plazo de 5 días para los pagos por confirmar."));
+                + "sale el primer resumen, con la pregunta por los pagos sin constancia."));
         String asunto = "[PRUEBA] Avisos de pendientes: " + personas.size() + " destinatarios";
         enviarAviso(destino, asunto, null,
                 marcoConBanda(asunto, "Prueba de avisos", "Qué saldría al activarlos",
                         banda("<strong>PRUEBA</strong> · Resumen de lo que saldría al activar los avisos. "
                               + "No se ha enviado nada a nadie más que a usted."),
                         cuerpo.toString(), "Abrir Administración"));
+    }
+
+    private static boolean sinNombre(AvisoPendientesService.Destinatario p) {
+        return p.nombre() == null || p.nombre().isBlank() || p.nombre().equalsIgnoreCase(p.email());
     }
 
     /** Una fila por persona, de mas a menos pendientes; con nombre y direccion si se conoce el nombre. */

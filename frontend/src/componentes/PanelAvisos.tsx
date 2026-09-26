@@ -8,8 +8,7 @@ import { DialogoConfirmacion } from './DialogoConfirmacion';
  *
  * Nada sale a nadie hasta que se activa aquí. Primero se prueba: todo llega al administrador que
  * la pide —un resumen con cada destinatario y lo que recibiría, y un ejemplo de cada tipo de
- * correo—. Activar manda en el acto el primer resumen y empieza a contar el plazo de 5 días
- * para los pagos por confirmar, así que pide confirmación.
+ * correo—. Activar manda en el acto el primer resumen a todos, así que pide confirmación.
  */
 export function PanelAvisos() {
   const [estado, setEstado] = useState<EstadoAvisos | null>(null);
@@ -87,8 +86,8 @@ export function PanelAvisos() {
         <p className="texto-ayuda">
           Resumen semanal los lunes a las 8:00 con lo que cada persona tiene por rendir y los pagos
           por confirmar; recordatorio a 3 días del fin de la gracia y otro el día que vence.
-          Los administradores reciben un resumen de su ámbito. Sin respuesta en 5 días, un pago por
-          confirmar se da por hecho.
+          Los administradores reciben un resumen de su ámbito. Un pago por confirmar sigue así hasta
+          que alguien lo confirme o se adjunte la constancia; nunca se da por hecho.
         </p>
 
         {estado && (
@@ -198,7 +197,7 @@ export function PanelAvisos() {
           titulo="¿Activar los avisos para todos?"
           advertencia={
             'Sale en el acto el primer resumen a cada ejecutivo y a quien registra, con sus pendientes y ' +
-            'la pregunta de pago; y empieza a contar el plazo de 5 días para los pagos por confirmar. ' +
+            'la pregunta de pago. ' +
             'Un correo enviado no se puede recuperar.'
           }
           etiquetaConfirmar="Sí, activar y enviar"

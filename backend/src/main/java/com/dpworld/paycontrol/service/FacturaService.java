@@ -342,9 +342,8 @@ public class FacturaService {
                     "Los archivos ya no están disponibles. Vuelva a cargarlos.");
         }
 
-        // Rendir prueba el pago: nadie tiene la factura de un pago que no se hizo. Se anota antes de
-        // cambiar el Estado, porque despues la situacion ya no seria «por confirmar».
-        situaciones.confirmarAlRendir(anticipo.getSpId(), usuario);
+        // Rendir no confirma el pago: hay anticipos que se pagan despues de enviar la factura. Si no
+        // estaba confirmado, sigue sin estarlo hasta que alguien lo diga (SituacionService).
 
         try {
             // 1. Adjuntar en SharePoint.

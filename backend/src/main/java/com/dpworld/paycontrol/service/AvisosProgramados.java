@@ -30,18 +30,13 @@ public class AvisosProgramados {
         }
     }
 
-    /**
-     * Cada dia a las 8:05: primero se dan por pagados los que llevan 5 dias sin respuesta —asi el
-     * recordatorio de hoy ya los cuenta como pendientes de factura— y despues salen los
-     * recordatorios de vencimiento.
-     */
+    /** Cada dia a las 8:05, los recordatorios de vencimiento. */
     @Scheduled(cron = "${paycontrol.avisos.cron-diario:0 5 8 * * *}", zone = "America/Lima")
     public void tareasDiarias() {
         try {
-            avisos.suponerPagos();
             avisos.enviarRecordatorios();
         } catch (Exception e) {
-            log.warn("Fallaron las tareas diarias de avisos: {}", e.getMessage());
+            log.warn("Fallaron los recordatorios de vencimiento: {}", e.getMessage());
         }
     }
 }

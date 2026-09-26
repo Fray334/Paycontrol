@@ -148,7 +148,9 @@ public class HistorialService {
                        (SELECT e.estado FROM expediente e WHERE e.anticipo_sp_id = anticipo.sp_id)
                            AS expediente_estado,
                        (SELECT s.situacion FROM v_situacion_anticipo s WHERE s.sp_id = anticipo.sp_id)
-                           AS situacion
+                           AS situacion,
+                       (SELECT s.pago_por_confirmar FROM v_situacion_anticipo s WHERE s.sp_id = anticipo.sp_id)
+                           AS pago_por_confirmar
                 FROM anticipo
                 """ + where + " ORDER BY " + prioridad + columna + " " + direccion + ", sp_id DESC "
                 + " LIMIT :limite OFFSET :desplazamiento";
@@ -216,7 +218,8 @@ public class HistorialService {
                             rs.getString("expediente_estado"),
                             rs.getString("sede"),
                             situacion,
-                            puedeRendir && SituacionService.PAGO_POR_CONFIRMAR.equals(situacion));
+                            // Tambien con la factura ya rendida: rendir no prueba el pago.
+                            puedeRendir && rs.getBoolean("pago_por_confirmar"));
                 })
                 .list();
 

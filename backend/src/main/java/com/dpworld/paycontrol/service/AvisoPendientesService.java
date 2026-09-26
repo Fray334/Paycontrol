@@ -35,13 +35,12 @@ import org.springframework.stereotype.Service;
  *   <li><b>Resumen para administradores</b>: el general ve todo; el de area, lo suyo.</li>
  * </ul>
  *
- * <p>La pregunta de pago va dentro de esos mismos correos, no en otros aparte. Sin respuesta en 5
- * dias desde la primera vez que se pregunto, el anticipo se da por pagado.
+ * <p>La pregunta de pago va dentro de esos mismos correos, no en otros aparte, y se repite hasta
+ * que alguien responda. No hay plazo tras el que se de por pagado (decision del 25/09/2026): que
+ * el ejecutivo no conteste no dice nada del pago. Mientras tanto se puede rendir igual.
  *
  * <p>Nada sale a nadie real hasta que el administrador lo activa. En modo PRUEBA los envios
- * programados no hacen nada y la prueba manual llega solo a quien la pide; y el reloj de los 5
- * dias no arranca, porque darse por pagados 217 anticipos sin haber preguntado a nadie seria un
- * error dificil de ver y de deshacer.
+ * programados no hacen nada y la prueba manual llega solo a quien la pide.
  */
 @Service
 public class AvisoPendientesService {
@@ -51,8 +50,6 @@ public class AvisoPendientesService {
 
     /** Dias antes del fin de la gracia en que sale el recordatorio. */
     static final int AVISO_PREVIO_DIAS = 3;
-    /** Dias sin respuesta tras los que un pago se da por hecho. */
-    static final int DIAS_PARA_SUPONER_PAGO = 5;
 
     public enum Modo { PRUEBA, ACTIVO, APAGADO }
 
@@ -216,33 +213,6 @@ public class AvisoPendientesService {
             log.info("Recordatorios de vencimiento enviados: {}", enviados);
         }
         return new Resultado(Modo.ACTIVO, enviados, 0, 0, List.of());
-    }
-
-    /**
-     * Da por pagado lo que lleva 5 dias preguntado sin respuesta. Solo cuenta desde una pregunta
-     * hecha de verdad (modo ACTIVO): la prueba no arranca el reloj.
-     */
-    public int suponerPagos() {
-        if (modo() != Modo.ACTIVO) {
-            return 0;
-        }
-        int supuestos = jdbc.sql("""
-                        INSERT INTO confirmacion_pago (anticipo_sp_id, tipo, nota)
-                        SELECT p.anticipo_sp_id, 'SUPUESTO',
-                               'Sin respuesta ' || :dias || ' días después de preguntar (desde '
-                               || to_char(p.preguntado_en AT TIME ZONE 'America/Lima', 'DD/MM/YYYY') || ')'
-                        FROM pregunta_pago p
-                        JOIN v_situacion_anticipo s ON s.sp_id = p.anticipo_sp_id
-                        WHERE s.situacion = 'PAGO_POR_CONFIRMAR'
-                          AND p.preguntado_en <= NOW() - make_interval(days => :dias)
-                        ON CONFLICT (anticipo_sp_id) DO NOTHING
-                        """)
-                .param("dias", DIAS_PARA_SUPONER_PAGO)
-                .update();
-        if (supuestos > 0) {
-            log.info("Pagos dados por hechos tras {} días sin respuesta: {}", DIAS_PARA_SUPONER_PAGO, supuestos);
-        }
-        return supuestos;
     }
 
     // ---------------------------------------------------------------------------------

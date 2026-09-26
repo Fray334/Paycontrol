@@ -61,7 +61,12 @@ public class SituacionService {
      *
      * <p>Pueden hacerlo quien lo registro o el ejecutivo a cuyo nombre se pidio —los que saben si
      * les llego el dinero—, el administrador de su area y el administrador general. Desde ese
-     * momento cuenta como pendiente de factura y, pasada la gracia, bloquea.
+     * momento, si aun no rindio, cuenta como pendiente de factura y, pasada la gracia, bloquea.
+     *
+     * <p>Es una de las tres unicas pruebas de pago, con {@code constancia_enviada} y una constancia
+     * adjunta. Nada se deduce: ni el silencio ni haber rendido la factura, porque hay anticipos que
+     * se pagan despues de enviarla (los «anticipos directos»). Por eso tambien se puede confirmar
+     * lo ya rendido mientras no se cierre.
      */
     @Transactional
     public String confirmarPago(long anticipoSpId, AuthenticatedUser usuario, String nota) {
@@ -74,8 +79,7 @@ public class SituacionService {
             audit.denegado(usuario.email(), "PAGO_CONFIRMACION_AJENA", "anticipo/" + anticipoSpId, Map.of());
             throw new ReglaNegocioException("No puede confirmar el pago de un anticipo que no es suyo ni de su área");
         }
-        String situacion = situacionDe(anticipoSpId);
-        if (!PAGO_POR_CONFIRMAR.equals(situacion)) {
+        if (!pagoPorConfirmar(anticipoSpId)) {
             throw new ReglaNegocioException("Este anticipo no tiene el pago pendiente de confirmar");
         }
 
@@ -85,16 +89,13 @@ public class SituacionService {
         return situacionDe(anticipoSpId);
     }
 
-    /**
-     * Rendir la factura de un anticipo con el pago sin confirmar lo confirma: nadie tiene factura
-     * de un pago que no se hizo. Sin esto quedaria «por confirmar» algo ya rendido.
-     */
-    @Transactional
-    public void confirmarAlRendir(long anticipoSpId, AuthenticatedUser usuario) {
-        if (PAGO_POR_CONFIRMAR.equals(situacionDe(anticipoSpId))) {
-            registrar(anticipoSpId, "CONFIRMADO", usuario.email(), "Confirmado al rendir la factura");
-            log.info("Pago del anticipo {} confirmado al rendir, por {}", anticipoSpId, usuario.email());
-        }
+    /** Enviado a contabilidad, sin prueba de pago y sin cerrar; rendido o no (vista, V22). */
+    public boolean pagoPorConfirmar(long anticipoSpId) {
+        return jdbc.sql("SELECT pago_por_confirmar FROM v_situacion_anticipo WHERE sp_id = :id")
+                .param("id", anticipoSpId)
+                .query(Boolean.class)
+                .optional()
+                .orElse(false);
     }
 
     private void registrar(long anticipoSpId, String tipo, String por, String nota) {
