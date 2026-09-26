@@ -557,28 +557,38 @@ public class CorreoService {
                 .sorted((x, y) -> Integer.compare(y.dias(), x.dias()))
                 .limit(MAX_FILAS_CORREO)
                 .toList();
+        // Outlook en la web descarta white-space:nowrap y partia «EM0001-08-25» por el guion,
+        // «US$ 4,222.97» por el espacio y «404 · vencido» en dos lineas (26/09/2026). Los caracteres
+        // que no se parten —guion U+2011 y espacio duro— no los quita ningun cliente. «Vencido» ya
+        // no se escribe en cada fila: el rojo lo dice y la nota de debajo lo explica.
+        boolean hayVencidos = false;
         StringBuilder filas = new StringBuilder();
         for (AvisoPendientesService.Item i : items) {
             boolean vencido = !i.porConfirmar() && i.dias() > gracia;
-            String dias = i.dias() + (vencido ? " · vencido" : "");
+            hayVencidos |= vencido;
+            String codigo = escapar(i.codigo() == null ? "#" + i.spId() : i.codigo()).replace("-", "‑");
+            String importe = escapar((i.moneda() == null ? "" : i.moneda() + " ")
+                    + (i.importe() == null ? "—" : moneda(i.importe()))).replace(" ", "&nbsp;");
             filas.append("<tr>")
-                    .append("<td style=\"padding:8px 6px;border-bottom:1px solid " + BORDE
-                            + ";font-weight:600;white-space:nowrap;vertical-align:top;\">"
-                            + escapar(i.codigo() == null ? "#" + i.spId() : i.codigo()) + "</td>")
+                    .append("<td nowrap style=\"padding:8px 6px;border-bottom:1px solid " + BORDE
+                            + ";font-weight:600;white-space:nowrap;vertical-align:top;\">" + codigo + "</td>")
                     .append(celda(escapar(i.beneficiario()), false, false))
-                    .append(celda(escapar((i.moneda() == null ? "" : i.moneda() + " ")
-                            + (i.importe() == null ? "—" : moneda(i.importe()))), true, false))
-                    .append(vencido
-                            ? "<td style=\"padding:8px 6px;border-bottom:1px solid " + BORDE
-                              + ";text-align:right;color:#b3261e;font-weight:600;white-space:nowrap;\">" + escapar(dias) + "</td>"
-                            : celda(escapar(dias), true, false))
+                    .append("<td nowrap style=\"padding:8px 6px;border-bottom:1px solid " + BORDE
+                            + ";text-align:right;white-space:nowrap;vertical-align:top;\">" + importe + "</td>")
+                    .append("<td nowrap style=\"padding:8px 6px;border-bottom:1px solid " + BORDE
+                            + ";text-align:right;white-space:nowrap;vertical-align:top;"
+                            + (vencido ? "color:#b3261e;font-weight:700;" : "") + "\">" + i.dias() + "</td>")
                     .append("</tr>");
         }
         String resto = todos.size() <= MAX_FILAS_CORREO ? ""
                 : parrafo("<span style=\"color:" + SUAVE + ";\">… y " + (todos.size() - MAX_FILAS_CORREO)
                   + " más. Aquí van los " + MAX_FILAS_CORREO + " más antiguos; la lista completa está en PayControl, "
                   + "en Historial y rendición.</span>");
-        return tabla(new String[] {"Código", "Beneficiario", "Importe", "Días"}, filas.toString()) + resto;
+        String nota = !hayVencidos ? ""
+                : parrafo("<span style=\"color:" + SUAVE + ";font-size:12px;\">Días desde el registro. En "
+                  + "<strong style=\"color:#b3261e;\">rojo</strong>, los que pasaron los " + gracia
+                  + " días de gracia.</span>");
+        return tabla(new String[] {"Código", "Beneficiario", "Importe", "Días"}, filas.toString()) + nota + resto;
     }
 
     private static String tabla(String[] cabeceras, String filas) {

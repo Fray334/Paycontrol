@@ -537,7 +537,13 @@ public class MigracionHistoricoService {
 
     /**
      * Pendientes de la ultima simulacion terminada, del mas antiguo al mas reciente y sin los que
-     * ya estan completos. Se anaden los que fallaron aunque la simulacion no los listara.
+     * ya estan completos. Se anaden los que fallaron aunque la simulacion no los listara, y los que
+     * pasaron a «Rendido a contabilidad» despues de ella.
+     *
+     * <p>Estos ultimos faltaban: rendidos despues de simular, no los veia nadie y «Migrar todo»
+     * decia que no quedaba nada (26/09/2026). Tomarlos sin volver a simular es seguro porque
+     * {@link #migrarUno} relee cada anticipo en SharePoint, lo omite si ya no esta rendido y no
+     * copia dos veces lo ya completo; la simulacion solo informa.
      */
     List<Long> seleccionarPendientes() {
         Long simulacion = jdbc.sql("SELECT max(id) FROM migracion_lote WHERE tipo = 'SIMULACION' AND estado = 'TERMINADO'")
@@ -553,12 +559,21 @@ public class MigracionHistoricoService {
                                           WHERE m.origen_sp_id = e.origen_sp_id AND m.estado = 'COMPLETO')
                         UNION
                         SELECT m.origen_sp_id FROM migracion_item m WHERE m.estado NOT IN ('COMPLETO', 'OMITIDO')
+                        UNION
+                        SELECT a.sp_id FROM anticipo a
+                        WHERE a.estado = :rendido
+                          AND NOT EXISTS (SELECT 1 FROM migracion_evento e
+                                          WHERE e.lote_id = :sim AND e.origen_sp_id = a.sp_id)
+                          AND NOT EXISTS (SELECT 1 FROM migracion_item m
+                                          WHERE m.origen_sp_id = a.sp_id AND m.estado = 'COMPLETO')
                         ORDER BY 1
                         """)
                 .param("sim", simulacion)
+                .param("rendido", ESTADO_RENDIDO)
                 .query(Long.class).list();
         if (ids.isEmpty()) {
-            throw new ReglaNegocioException("No queda nada pendiente de migrar según la última simulación");
+            throw new ReglaNegocioException("No queda nada pendiente de migrar: todo lo rendido a contabilidad ya "
+                    + "está en el histórico");
         }
         return ids;
     }
