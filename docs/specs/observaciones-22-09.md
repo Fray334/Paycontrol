@@ -187,6 +187,8 @@ Reasignar a otro ejecutivo → cambia el Solicitante en SharePoint y el recorrid
 Factura menor que el importe: lo rendido sigue su flujo y el resto queda pendiente, como si fueran
 anticipos separados. Es el cambio de modelo más grande; se diseña aparte antes de programarlo.
 
+Diseño del 27/09/2026 en [rendido-parcial.md](rendido-parcial.md).
+
 ## Fase 7 — Migración de anulados y aplicados, y retiro del origen (punto 2)
 
 Ampliar la migración a «Anulado» y «Aplicado», y después retirar de la lista de trabajo todo lo
