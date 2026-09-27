@@ -1325,10 +1325,15 @@ body {
 /* Reparto de columnas: el nombre del archivo manda, pero recortado. Partirlo carácter a
    carácter convertía una fila en trece líneas ilegibles; con la elipsis se lee de un vistazo
    y el nombre completo sigue disponible al mantener pulsado. */
-.tabla-facturas th:nth-child(1), .tabla-facturas td:nth-child(1) { width: 40%; }
-.tabla-facturas th:nth-child(2), .tabla-facturas td:nth-child(2) { width: 20%; }
-.tabla-facturas th:nth-child(3), .tabla-facturas td:nth-child(3) { width: 17%; }
-.tabla-facturas th:nth-child(4), .tabla-facturas td:nth-child(4) { width: 23%; }
+.tabla-facturas th:nth-child(1), .tabla-facturas td:nth-child(1) { width: 34%; }
+.tabla-facturas th:nth-child(2), .tabla-facturas td:nth-child(2) { width: 19%; }
+.tabla-facturas th:nth-child(3), .tabla-facturas td:nth-child(3) { width: 14%; }
+.tabla-facturas th:nth-child(4), .tabla-facturas td:nth-child(4) { width: 19%; }
+.tabla-facturas th:nth-child(5), .tabla-facturas td:nth-child(5) { width: 14%; }
+
+/* «Coincide» / «No figura»: en su columna, centrado y a media altura de la fila. */
+.tabla-facturas .columna-coincide { text-align: center; vertical-align: middle; }
+.tabla-facturas .columna-coincide .chip { margin-top: 0; }
 
 .tabla-facturas td:first-child .nombre-archivo {
   display: block;

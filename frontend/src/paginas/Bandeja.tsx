@@ -1,3 +1,4 @@
+import { RendirFactura } from '../componentes/RendirFactura';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
 import type { AccionReciente, DetalleExpediente, FilaBandeja } from '../api/tipos';
@@ -522,6 +523,7 @@ function Revision({
   const [porConfirmar, setPorConfirmar] = useState<Accion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refresco, setRefresco] = useState(0);
+  const [subiendoFactura, setSubiendoFactura] = useState(false);
 
   async function ejecutar(accion: Accion) {
     setPorConfirmar(null);
@@ -555,6 +557,27 @@ function Revision({
       />
 
       <HistorialExpediente anticipoId={fila.anticipoSpId} refresco={refresco} />
+
+      {/* Anticipo directo en la bandeja de Costos: Costos puede adjuntar o corregir la factura.
+          Muchas veces lo piden ellos mismos; sin esto tenían que devolvérselo a sí mismos. */}
+      {clave === 'costos' && fila.tipoAnticipo === 'Anticipo directo' && !subiendoFactura && (
+        <div className="acciones">
+          <button type="button" className="boton boton-secundario" onClick={() => setSubiendoFactura(true)}>
+            Adjuntar o corregir factura
+          </button>
+        </div>
+      )}
+      {subiendoFactura && (
+        <RendirFactura
+          fila={{ id: fila.anticipoSpId, codigoAnticipo: fila.codigoAnticipo, moneda: fila.moneda }}
+          alCancelar={() => setSubiendoFactura(false)}
+          alTerminar={() => {
+            setSubiendoFactura(false);
+            setRefresco((n) => n + 1);
+            void alCambiar();
+          }}
+        />
+      )}
 
       {error && (
         <div className="aviso aviso-error" role="alert">

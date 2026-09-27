@@ -96,7 +96,9 @@ public class ExpedienteService {
                               // Los que pidio el area para poder revisar sin abrir el detalle.
                               String emailUsuario, String referenciaBl, String referenciaBk,
                               String integral, String cliente, String nFactura,
-                              String tipoOperacion, String sede) {
+                              String tipoOperacion, String sede,
+                              /* «Anticipo directo»: Costos puede adjuntar o corregir su factura. */
+                              String tipoAnticipo) {
     }
 
     // ---------------------------------------------------------------------------------
@@ -287,7 +289,7 @@ public class ExpedienteService {
                        a.codigo_anticipo, a.area_general, a.area, a.solicitante, a.razon_social,
                        a.moneda, a.importe, a.fecha, a.adjuntos_count,
                        a.email_usuario, a.referencia_bl, a.referencia_bk, a.integral,
-                       a.cliente, a.n_factura, a.tipo_operacion, a.sede,
+                       a.cliente, a.n_factura, a.tipo_operacion, a.sede, a.tipo_anticipo,
                        (SELECT ev.comentario FROM expediente_evento ev
                          WHERE ev.anticipo_sp_id = e.anticipo_sp_id
                            AND ev.tipo IN ('OBSERVACION', 'DEVOLUCION')
@@ -329,7 +331,8 @@ public class ExpedienteService {
                         rs.getString("cliente"),
                         rs.getString("n_factura"),
                         rs.getString("tipo_operacion"),
-                        rs.getString("sede")))
+                        rs.getString("sede"),
+                        rs.getString("tipo_anticipo")))
                 .list();
     }
 

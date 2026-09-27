@@ -268,6 +268,8 @@ export function Historial({ alVolver }: { alVolver: () => void }) {
               <option value="EN_VALIDACION">Enviado a costos</option>
               <option value="CERRADO">Cerrado</option>
               <option value="EN_APROBACION">En aprobación</option>
+              <option value="APROBADO">Aprobado</option>
+              <option value="RECHAZADO">Rechazado</option>
               <option value="ANULADO">Anulado</option>
             </select>
           </div>
@@ -471,7 +473,10 @@ function FilaAnticipo({
         <td>
           {/* La situación, no la bandera factura_subida: 365 anticipos ya rendidos la tienen en
               false porque su factura se gestionó fuera de la aplicación, y aquí salían como «No». */}
-          <span className={`chip ${CLASE_SITUACION[fila.situacion ?? ''] ?? ''}`}>
+          <span
+            className={`chip ${CLASE_SITUACION[fila.situacion ?? ''] ?? ''}`}
+            title={fila.situacion === 'APROBADO' ? 'Aprobado; falta que contabilidad genere el PDF' : undefined}
+          >
             {ETIQUETA_SITUACION[fila.situacion ?? ''] ?? '—'}
           </span>
         </td>
@@ -658,6 +663,9 @@ function FilaAnticipo({
 /** Etiquetas de la situación, en el lenguaje de quien rinde. */
 const ETIQUETA_SITUACION: Record<string, string> = {
   EN_APROBACION: 'En aprobación',
+  // Aprobado y a la espera de que contabilidad genere el PDF: el paso siguiente a la aprobación.
+  APROBADO: 'Aprobado',
+  RECHAZADO: 'Rechazado',
   PAGO_POR_CONFIRMAR: 'Pago por confirmar',
   PENDIENTE_FACTURA: 'Pendiente de factura',
   EN_VALIDACION: 'Enviado a costos',
@@ -671,6 +679,8 @@ const CLASE_SITUACION: Record<string, string> = {
   EN_VALIDACION: 'chip-proceso',
   CERRADO: 'chip-ok',
   ANULADO: 'chip-anulado',
+  APROBADO: 'chip-proceso',
+  RECHAZADO: 'chip-anulado',
 };
 
 /**

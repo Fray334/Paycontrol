@@ -167,6 +167,8 @@ export interface FilaHistorial {
 
 export type SituacionAnticipo =
   | 'EN_APROBACION'
+  | 'APROBADO'
+  | 'RECHAZADO'
   | 'PAGO_POR_CONFIRMAR'
   | 'PENDIENTE_FACTURA'
   | 'EN_VALIDACION'
@@ -312,6 +314,8 @@ export interface FilaBandeja {
   sede: string | null;
   /** Último motivo de observación o devolución, para saber de qué va sin abrir el detalle. */
   ultimaObservacion: string | null;
+  /** «Anticipo directo»: Costos puede adjuntar o corregir su factura desde la bandeja. */
+  tipoAnticipo?: string | null;
 }
 
 export interface EventoExpediente {

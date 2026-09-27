@@ -24,7 +24,8 @@ export function RendirFactura({
   alTerminar,
   alCancelar,
 }: {
-  fila: FilaHistorial;
+  /** Solo lo que hace falta: se usa desde Historial y desde la bandeja de Costos. */
+  fila: Pick<FilaHistorial, 'id' | 'codigoAnticipo' | 'moneda'>;
   /** Con el mensaje del servidor cuando la rendición se completó: lo enseña quien abrió el panel. */
   alTerminar: (mensaje?: string) => void;
   /** Cierra el panel sin enviar nada. Antes no había salida: una vez abierto, había que rendir. */
@@ -321,6 +322,7 @@ export function ResumenAnalisis({
                 <th scope="col">Nº de factura</th>
                 <th scope="col">Importe</th>
                 <th scope="col">Documento</th>
+                <th scope="col" className="columna-coincide">En el anticipo</th>
               </tr>
             </thead>
             <tbody>
@@ -334,12 +336,16 @@ export function ResumenAnalisis({
                   </td>
                   <td>{f.numero ?? '—'}</td>
                   <td>{importe(simbolo, f.total) ?? '—'}</td>
-                  <td>
-                    {f.referencia ?? '—'}{' '}
-                    {f.referencia && (
+                  <td>{f.referencia ?? '—'}</td>
+                  {/* Columna propia: pegado al documento, el chip saltaba de línea según lo
+                      largo del BL y la tabla se veía movida. */}
+                  <td className="columna-coincide">
+                    {f.referencia ? (
                       <span className={`chip ${f.referenciaCoincide ? 'chip-ok' : 'chip-pendiente'}`}>
-                        {f.referenciaCoincide ? 'coincide' : 'no figura en el anticipo'}
+                        {f.referenciaCoincide ? 'Coincide' : 'No figura'}
                       </span>
+                    ) : (
+                      '—'
                     )}
                   </td>
                 </tr>

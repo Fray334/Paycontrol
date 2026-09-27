@@ -29,11 +29,14 @@ public class SituacionService {
     public static final String PAGO_POR_CONFIRMAR = "PAGO_POR_CONFIRMAR";
     public static final String EN_VALIDACION = "EN_VALIDACION";
     public static final String EN_APROBACION = "EN_APROBACION";
+    /** Aprobado, pero contabilidad aun no genero el PDF (V26). */
+    public static final String APROBADO = "APROBADO";
+    public static final String RECHAZADO = "RECHAZADO";
     public static final String CERRADO = "CERRADO";
     public static final String ANULADO = "ANULADO";
 
     /** Situaciones en las que no tiene sentido rendir: aun no se pago, o ya termino. */
-    public static final Set<String> SIN_RENDICION = Set.of(EN_APROBACION, CERRADO, ANULADO);
+    public static final Set<String> SIN_RENDICION = Set.of(EN_APROBACION, APROBADO, RECHAZADO, CERRADO, ANULADO);
 
     private final JdbcClient jdbc;
     private final AnticipoRepository anticipos;

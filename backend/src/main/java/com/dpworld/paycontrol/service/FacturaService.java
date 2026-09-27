@@ -599,7 +599,8 @@ public class FacturaService {
 
         boolean permitido = identidad.puedeRendir(
                 anticipo.getEmailUsuario(), anticipo.getSolicitante(), anticipo.getArea(),
-                usuario.email(), usuario.isAdmin());
+                usuario.email(), usuario.isAdmin())
+                || costosCorrigeDirecto(anticipo, usuario);
         if (!permitido) {
             audit.denegado(usuario.email(), "FACTURA_ACCESO_AJENO", "anticipo/" + anticipoId, Map.of());
             throw new ReglaNegocioException(
@@ -612,13 +613,34 @@ public class FacturaService {
         // mano tampoco puede rendir lo que aún no se ha pagado o lo que ya se cerró.
         String situacion = situaciones.situacionDe(anticipoId);
         if (SituacionService.EN_APROBACION.equals(situacion)) {
+            throw new ReglaNegocioException("Este anticipo todavía está en aprobación: no hay pago que rendir");
+        }
+        if (SituacionService.APROBADO.equals(situacion)) {
             throw new ReglaNegocioException(
-                    "Este anticipo todavía no está aprobado y enviado a contabilidad: no hay pago que rendir");
+                    "Este anticipo está aprobado pero contabilidad aún no generó el PDF: no hay pago que rendir");
+        }
+        if (SituacionService.RECHAZADO.equals(situacion)) {
+            throw new ReglaNegocioException("Este anticipo fue rechazado: no hay pago que rendir");
         }
         if (SituacionService.CERRADO.equals(situacion)) {
             throw new ReglaNegocioException("Este anticipo ya está cerrado");
         }
         return anticipo;
+    }
+
+    /**
+     * Costos puede adjuntar o corregir la factura de un anticipo directo que esta en su bandeja
+     * (27/09/2026). A menudo lo piden ellos mismos y lo corrigen despues; sin esto tenian que
+     * devolverlo a quien ya eran ellos para poder subir la factura buena. Solo directos y solo
+     * mientras el expediente esta en manos de Costos: el resto sigue siendo cosa de quien rinde.
+     */
+    private boolean costosCorrigeDirecto(Anticipo anticipo, AuthenticatedUser usuario) {
+        if (!usuario.tieneRol(com.dpworld.paycontrol.security.AuthenticatedUser.Role.COSTOS)
+                || !com.dpworld.paycontrol.web.dto.SolicitudAnticipoRequest.ANTICIPO_DIRECTO.equals(anticipo.getTipoAnticipo())) {
+            return false;
+        }
+        String estado = expedientes.estadoActual(anticipo.getSpId());
+        return ExpedienteService.responsableDe(estado) == ExpedienteService.Responsable.COSTOS;
     }
 
     private void validarArchivos(List<MultipartFile> archivos) {
