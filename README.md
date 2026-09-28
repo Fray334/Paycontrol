@@ -64,6 +64,10 @@ cp .env.example .env
 Rellena como mínimo `DB_PASSWORD` y las variables de Firebase
 (ver **[docs/firebase-setup.md](docs/firebase-setup.md)**).
 
+Otras variables que conviene conocer: `APP_URL` (enlace de los botones de los correos),
+`FECHA_CORTE_RENDICION` (amnistía), `GEMINI_API_KEY` y `GEMINI_MODEL` (lectura de facturas) y
+`FFWD_CORREO_PRUEBA` (con valor, el correo de rendición de FFWD va solo a ese buzón).
+
 Para probar sin credenciales de Microsoft, desactiva las integraciones externas:
 ```
 MAIL_ENABLED=false
@@ -197,6 +201,21 @@ Disponible en `http://localhost:8080`.
 | `POST` | `/api/v1/admin/sincronizacion/{operacion}` | `usuarios` \| `ejecutivos` \| `backfill` \| `incremental` (ADMIN) |
 | `GET` | `/api/v1/admin/auditoria` | Registro de actividad (ADMIN) |
 | `GET` | `/api/v1/admin/credenciales` | Salud de las credenciales de Microsoft, sin exponer secretos (ADMIN) |
+| `POST` | `/api/v1/solicitudes/directo` | Anticipo directo: formulario y facturas; devuelve las diferencias si hay que confirmar |
+| `POST` | `/api/v1/anticipos/{id}/enviar-costos` | Envía a Costos, a mano, un directo con PDF |
+| `POST` | `/api/v1/anticipos/{id}/facturas/{envioId}/confirmar-parcial` | Rinde en parte y crea el saldo |
+| `POST` | `/api/v1/anticipos/{id}/cerrar-saldo` | Cierra un saldo sin factura («Aplicado») |
+| `POST` | `/api/v1/anticipos/{id}/confirmar-pago` | Confirma que un anticipo se pagó |
+| `GET` | `/api/v1/anticipos/{id}/gestion` | Opciones de anular y reasignar (administradores) |
+| `POST` | `/api/v1/anticipos/{id}/anular` · `/anular/deshacer` · `/reasignar` | Anular (5 min para deshacer) y reasignar el ejecutivo |
+| `GET` | `/api/v1/anticipos/{id}/edicion` · `POST` ídem | Corregir un anticipo devuelto por Costos |
+| `GET` | `/api/v1/expedientes/bandeja/{rol}` y acciones | Bandejas de Costos, Mesa de Partes y Contabilidad |
+| `GET` | `/api/v1/tablero/pendientes` | Pendientes por rendir (TABLERO, administradores) |
+| `GET` | `/api/v1/avisos/mios` | Lo pendiente del usuario, para el aviso al entrar |
+| `GET` | `/api/v1/saldos-abiertos` | Saldos de partición abiertos (Costos, administradores) |
+| `GET`/`POST` | `/api/v1/admin/avisos` · `/prueba` · `/modo` | Avisos: estado, prueba y modo (ADMIN) |
+| `GET`/`POST` | `/api/v1/admin/historico` · `/simular` · `/migrar` · `/retiro` · `/retirar` | Migración al histórico y retiro del origen (ADMIN) |
+| `GET`/`POST` | `/api/v1/admin/particiones` · `/{id}/reintentar` | Trazabilidad del rendido parcial (ADMIN) |
 
 ### Credenciales de Microsoft
 
@@ -253,9 +272,9 @@ BANCARIAS* cuyo `Ejecutivos` coincide con el `Solicitante` del anticipo **y** cu
 > sincronización del segundo sitio pisaba al primero y `Asignado_a` recibía un id válido que
 > designaba a **otra persona**. No daba error, daba un dato equivocado.
 
-**Rendición** *(nuevo, no existía en la Power App)*: un anticipo sin factura, pasado el
-periodo de gracia, sin justificación aceptada y posterior a la fecha de corte cuenta como
-pendiente. Al alcanzar el umbral no se pueden registrar más solicitudes. Se desbloquea
+**Rendición** *(nuevo, no existía en la Power App)*: un anticipo **pendiente de factura** (ver
+«Situación de un anticipo», más abajo), pasado el periodo de gracia, sin justificación aceptada y
+posterior a la fecha de corte cuenta como pendiente. Al alcanzar el umbral no se pueden registrar más solicitudes. Se desbloquea
 subiendo la factura, con una justificación aceptada o con una apelación aprobada.
 
 La deuda se atribuye **a la vez** a quien registra (`Email_usuario`) y al ejecutivo a cuyo
@@ -298,39 +317,131 @@ revocárselo a sí mismo.
 
 `FECHA_CORTE_RENDICION` implementa la **amnistía**: los anticipos anteriores no cuentan.
 Sin ella, activar la regla sobre el histórico bloquearía a 38 de los 44 usuarios el primer
-día. Con corte en `2026-07-27`, bloqueados: 0.
+día. Con corte en `2026-07-27`, bloqueados: 0. El 23/09/2026 el corte se movió a esa fecha, al
+cambiar la regla de qué es deuda.
 
 **Conciliación de facturas** *(nuevo)*: se suman los totales leídos y se comparan con el
 importe del anticipo, y las referencias de embarque con el BL/BK. Ante una discrepancia el
 envío se detiene y pide confirmación explícita. El flujo original recibía el importe y el
 BL como parámetros pero **no los usaba en ninguna acción**: solo escribía el total en
-Observaciones sin comparar nada.
+Observaciones sin comparar nada. Se leen PDF, PDF con varias facturas y ZIP; lo ya leído se
+recuerda por su huella para no gastar cuota de Gemini dos veces.
+
+**Situación de un anticipo** — una sola regla, en la vista `v_situacion_anticipo`, que leen el
+bloqueo, el tablero, los avisos y el historial. Antes cada uno contaba a su manera, y el tablero
+llegó a mostrar como deuda 152 anticipos ya rendidos (V19–V27):
+
+| Situación | Cuándo | ¿Es deuda? |
+|---|---|---|
+| En aprobación | `Status_aprob` pendiente | no |
+| Listo para contabilidad | aprobado, sin `pdf_generado` (falta que un administrador genere el PDF) | no |
+| Rechazado | `Status_aprob = Rejected` | no |
+| Pago por confirmar | aprobado y con PDF, sin prueba de pago | no |
+| **Pendiente de factura** | aprobado, con PDF y con prueba de pago; o «En revisión» (devuelto), siempre | **sí** |
+| Enviado a costos | ya rindió, falta que se cierre | no |
+| Cerrado / Anulado | «Rendido a contabilidad», «Aplicado» / «Anulado» | no |
+
+El pago **solo se da por hecho con una prueba**: `constancia_enviada`, una constancia adjunta o que
+lo confirme una persona. Ni el silencio ni haber rendido lo prueban, porque hay anticipos que se
+pagan después de enviar la factura. Solo lo pendiente de factura bloquea, pasados los días de
+gracia desde el registro (o desde la partición, en un saldo).
+
+**Recorrido del expediente** — al rendir, el anticipo entra en la bandeja de **Costos**, pasa a
+**Mesa de Partes** y termina en **Contabilidad**, que lo cierra. Cada área puede observar o devolver
+con un comentario, y quien actuó puede **deshacer durante 5 minutos**. Nada se borra del
+historial del expediente: una observación sigue visible después de subsanarla. SharePoint solo
+distingue tres estados («Enviado a costos», «En revisión», «Rendido a contabilidad»); los
+intermedios viven aquí, y el expediente sigue a SharePoint cuando alguien cambia el Estado desde la
+Power App.
+
+**Avisos** — resumen semanal los lunes con lo pendiente de cada persona (y la pregunta de pago),
+recordatorio a 3 días del fin de la gracia y el día que vence, y un resumen para los
+administradores. Las dos direcciones de Microsoft de cada persona cuentan como una. Modo PRUEBA,
+ACTIVO o APAGADO en **Administración → Avisos**.
+
+**FFWD** rinde y cierra: queda «Rendido a contabilidad», el expediente nace cerrado y Contabilidad
+recibe por correo las facturas adjuntas (hasta 2,8 MB, lo que no cabe se nombra en el correo).
+`FFWD_CORREO_PRUEBA` redirige ese correo a un buzón para probar.
+
+**Anticipo directo** — la factura se adjunta al pedirlo (`Tipo_anticipo`). En SharePoint se
+escribe en este orden: campos → adjuntos → código y aprobadores, para que el flujo de aprobación
+«cuando se modifica un elemento» dispare una sola aprobación. Queda «Pendiente» y pasa a Costos solo
+cuando llega `pdf_generado` (en la sincronización, o a mano con un comentario). Costos puede
+adjuntar o corregir su factura desde su bandeja. FFWD no tiene esta opción.
+
+**Rendido parcial** — si se rinde por menos del importe, el anticipo se parte: el original queda
+con lo facturado (código `-1`) y el saldo pasa a un elemento nuevo (`-2`, `-3`…), copia del original
+creada ya «Approved» y con los aprobadores después, para no disparar otra aprobación. El saldo
+hereda el pago y las constancias, tiene plazo propio y se puede cerrar sin factura («Aplicado»)
+por devolución, por un administrador o por quien rinde o Costos con un comentario.
+**Administración → Particiones** guarda la trazabilidad.
+
+**Anular y reasignar** — solo el administrador general o el del área: anular deja «Anulado» en
+SharePoint y cierra el expediente, con 5 minutos para deshacer; reasignar cambia el Solicitante y,
+con él, quién rinde, el bloqueo y el tablero. Ambas piden motivo.
+
+**Tablero de pendientes** — cuánto y quién debe factura, por persona, con lo que ya está en Costos.
+Lo ven el rol TABLERO, los administradores generales y los de área (lo suyo).
+
+**Histórico** — lo rendido, anulado y aplicado se copia a `Historico_Anticipos` con adjuntos e
+historial de versiones, y después se **retira** de la lista de trabajo a la papelera de reciclaje
+(93 días), escribiendo RETIRAR. Antes de retirar cada uno se comprueba contra SharePoint que la
+copia es suya, que no cambió ningún dato desde la copia y que están todos los adjuntos. En
+PayControl nada desaparece: queda archivado con su expediente y sus documentos, que se leen del
+histórico. El desfase se decide por contenido: un flujo diario de Power Automate crea versiones
+vacías en anticipos cerrados, y esas no cuentan.
 
 ---
 
-## Estado
+## Estado (28/09/2026)
 
-**Backend** — verificado contra producción: migraciones, importación de 3 767 anticipos,
-credenciales de Microsoft (las tres audiencias), resolución de sitios, esquema real de
-ambas listas, sincronización de catálogos y backfill desde Graph.
+En uso sobre los datos reales. Las siete fases de las observaciones del 22/09 están aprobadas; el
+detalle de cada decisión está en [`docs/specs/`](docs/specs):
 
-**Frontend** — en construcción.
-
-| Pieza | Estado |
+| Documento | Qué recoge |
 |---|---|
-| Acceso con correo y contraseña | listo |
-| Reto de segundo factor (TOTP) | listo |
-| Inscripción del segundo factor con QR | listo |
-| Selección de área + aviso de bloqueo | listo |
-| Formulario de solicitud | listo |
-| Historial con filtros | listo |
-| Carga de facturas con conciliación | listo |
-| Panel de administración (aprobadores + identidad + sincronización) | listo |
+| [observaciones-22-09.md](docs/specs/observaciones-22-09.md) | Plan en 7 fases, decisiones y criterios de aprobación |
+| [anticipo-directo.md](docs/specs/anticipo-directo.md) | Tipo de anticipo y envío a Costos |
+| [rendido-parcial.md](docs/specs/rendido-parcial.md) | Particiones, saldos y cierre sin factura |
+| [migracion-historico.md](docs/specs/migracion-historico.md) | Copia al histórico y retiro del origen |
 
-Pendiente además: sincronización incremental en marcha (`SYNC_ENABLED=true`) y batería de
-pruebas automatizadas.
+| Módulo | Estado |
+|---|---|
+| Acceso con MFA (TOTP) | listo |
+| Solicitud (pago por anticipo y directo) con correo de registro | listo |
+| Historial y rendición con lectura de facturas (Gemini) | listo |
+| Bandejas de Costos, Mesa de Partes y Contabilidad | listo |
+| Avisos por correo y en la aplicación | listo |
+| Tablero de pendientes | listo |
+| Administración: aprobadores, identidad, sincronización, histórico, avisos, particiones | listo |
+
+**Antes de producción**:
+- Reactivar Turnstile (`TURNSTILE_ENABLED=true` y `VITE_TURNSTILE_SITE_KEY`, y reconstruir).
+- Revisar el flujo de Power Automate que cada tarde (14:34, desde el 20/09) crea versiones vacías
+  en anticipos cerrados con la cuenta del administrador.
+- Los cambios de acceso previstos.
+
+## Pruebas
+
+```bash
+cd backend && ./mvnw test      # 27 pruebas; necesita Docker (Postgres efímero con Testcontainers)
+cd frontend && npm test        # Vitest
+```
+
+La prueba más importante es `SituacionAnticipoVistaTest`: aplica las 27 migraciones a un Postgres
+real y comprueba cada regla de la situación de un anticipo. Cada una de esas reglas se corrigió
+alguna vez por un caso real mal contado. Las pruebas ya encontraron un fallo: la copia a Costos de
+Paita comparaba la sede con «PAITA», pero el formulario guarda «PAI».
 
 ### Levantar el entorno
+
+Todo en contenedores (lo habitual):
+
+```powershell
+docker compose up -d --build     # PostgreSQL, backend y frontend en http://localhost:8081
+```
+
+O en desarrollo, por separado:
 
 ```powershell
 docker compose up -d db          # PostgreSQL en 127.0.0.1:5432

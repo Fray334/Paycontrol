@@ -25,7 +25,9 @@ cd backend
 ./mvnw compile                  # compile only
 ```
 
-There are currently no tests under `backend/src/test`.
+Tests live under `backend/src/test` (JUnit 5). `SituacionAnticipoVistaTest` applies every Flyway
+migration to a throwaway Postgres 17 via Testcontainers, so `./mvnw test` needs Docker running.
+Frontend tests use Vitest: `cd frontend && npm test`.
 
 ### Frontend (`frontend/`, Vite + React 19 + TypeScript)
 
