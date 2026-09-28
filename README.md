@@ -434,11 +434,16 @@ detalle de cada decisión está en [`docs/specs/`](docs/specs):
 ## Pruebas
 
 ```bash
-cd backend && ./mvnw test      # 27 pruebas; necesita Docker (Postgres efímero con Testcontainers)
+cd backend && ./mvnw test      # 40 pruebas; necesita Docker (Postgres efímero con Testcontainers)
 cd frontend && npm test        # Vitest
+cd e2e && npm test             # Playwright, de extremo a extremo y de solo lectura (ver e2e/README.md)
 ```
 
-La prueba más importante es `SituacionAnticipoVistaTest`: aplica las 27 migraciones a un Postgres
+La de extremo a extremo recorre el bundle de producción en un navegador y no escribe nada, así que
+corre también contra producción después de cada despliegue. El despliegue está en
+[`docs/despliegue.md`](docs/despliegue.md).
+
+La prueba más importante es `SituacionAnticipoVistaTest`: aplica todas las migraciones a un Postgres
 real y comprueba cada regla de la situación de un anticipo. Cada una de esas reglas se corrigió
 alguna vez por un caso real mal contado. Las pruebas ya encontraron un fallo: la copia a Costos de
 Paita comparaba la sede con «PAITA», pero el formulario guarda «PAI».

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
 import { ErrorTurnstile, obtenerTokenTurnstile } from '../api/turnstile';
 import type {
@@ -81,6 +81,10 @@ export function FormularioSolicitud({
   const [error, setError] = useState<string | null>(null);
   const [erroresCampo, setErroresCampo] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
+  // Una clave por formulario: los reintentos la repiten, asi que un envio que llego a registrarse
+  // aunque se perdiera la respuesta no crea un segundo anticipo. Al registrar, el formulario se
+  // desmonta y el siguiente nace con otra.
+  const claveIntento = useRef(crypto.randomUUID());
 
   // Anticipo directo: la factura se sube con la solicitud (docs/specs/anticipo-directo.md).
   // FFWD no tiene esta opción por ahora: siempre es pago por anticipo.
@@ -228,7 +232,8 @@ export function FormularioSolicitud({
         for (const f of facturas) formulario.append('archivos', f);
         formulario.append('confirmado', String(confirmado));
         if (comentarioDirecto.trim()) formulario.append('comentario', comentarioDirecto.trim());
-        const r = await api.subir<RespuestaDirecto>('/api/v1/solicitudes/directo', formulario, token);
+        const r = await api.subir<RespuestaDirecto>('/api/v1/solicitudes/directo', formulario, token,
+          claveIntento.current);
         if (!r.solicitud) {
           setLecturaPendiente(r.analisis);
           return;
@@ -238,7 +243,7 @@ export function FormularioSolicitud({
           mensaje: [r.solicitud.mensaje, ...r.avisos].join(' '),
         });
       } else {
-        alRegistrar(await api.post<SolicitudRespuesta>('/api/v1/solicitudes', peticion, token));
+        alRegistrar(await api.post<SolicitudRespuesta>('/api/v1/solicitudes', peticion, token, claveIntento.current));
       }
     } catch (e) {
       if (e instanceof ErrorApi) {

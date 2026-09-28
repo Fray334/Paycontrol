@@ -54,3 +54,7 @@ logs/
 # --- Ajustes de Docker propios de cada equipo ------------------------------------------
 docker-compose.override.yml
 docker-compose.diag.yml
+
+# --- Prueba de extremo a extremo (e2e/) -------------------------------------------
+test-results/
+playwright-report/

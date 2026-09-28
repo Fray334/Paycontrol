@@ -7,6 +7,25 @@ import { useRef, useState } from 'react';
  * factura o la constancia). La comprobación de aquí es una comodidad: el servidor vuelve a mirar
  * la firma real de cada archivo, porque la extensión la controla el navegador.
  */
+/**
+ * Tope de un envio entero: el backend acepta 80 MB por peticion (`max-request-size`) y Cloudflare
+ * 100 MB. Diez archivos de 15 MB pasaban la comprobacion de cada uno y fallaban juntos.
+ */
+export const MAX_TOTAL_BYTES = 80 * 1024 * 1024;
+
+/** Los archivos, en orden, mientras la suma no pase del tope. */
+export function dentroDelTotal(archivos: File[]): File[] {
+  let suma = 0;
+  const caben: File[] = [];
+  for (const f of archivos) {
+    // Margen de 1 MB para el resto del formulario que viaja en la misma peticion.
+    if (suma + f.size > MAX_TOTAL_BYTES - 1024 * 1024) break;
+    suma += f.size;
+    caben.push(f);
+  }
+  return caben;
+}
+
 export function ZonaArchivos({
   archivos,
   alCambiar,
@@ -53,7 +72,11 @@ export function ZonaArchivos({
       alCambiar(juntos.slice(0, maxArchivos));
       return;
     }
-    alCambiar(juntos);
+    const recortados = dentroDelTotal(juntos);
+    if (recortados.length < juntos.length) {
+      setError('Entre todos los archivos no pueden pasar de 80 MB por envío. Los últimos no se añadieron.');
+    }
+    alCambiar(recortados);
   }
 
   return (

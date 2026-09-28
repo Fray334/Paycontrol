@@ -1,0 +1,14 @@
+{
+  "name": "paycontrol-e2e",
+  "private": true,
+  "description": "Prueba de humo de extremo a extremo, de solo lectura: sirve en local y contra produccion.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "informe": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "otpauth": "^9.4.0"
+  }
+}

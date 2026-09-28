@@ -3,6 +3,7 @@ import { ajustarReloj, desfaseDelEquipo, segundosParaElSiguiente } from '../auth
 import { esObservado, etiquetaEstado } from '../api/expediente';
 import { unirReferencias } from '../componentes/ListaReferencias';
 import { problemasDeContrasena } from '../auth/contrasena';
+import { dentroDelTotal } from '../componentes/ZonaArchivos';
 
 describe('recorrido del expediente', () => {
   it('nombra cada estado igual en el historial y en las bandejas', () => {
@@ -44,6 +45,15 @@ describe('contador del código TOTP', () => {
     expect(segundosParaElSiguiente()).toBe(23);
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('tope de un envío de archivos', () => {
+  it('no deja pasar de 80 MB entre todos aunque cada uno quepa', () => {
+    const mb = (n: number, nombre: string) => ({ name: nombre, size: n * 1024 * 1024 }) as File;
+    const diez = Array.from({ length: 10 }, (_, i) => mb(15, `f${i}.pdf`));
+    expect(dentroDelTotal(diez).map((f) => f.name)).toEqual(['f0.pdf', 'f1.pdf', 'f2.pdf', 'f3.pdf', 'f4.pdf']);
+    expect(dentroDelTotal([mb(2, 'a.pdf'), mb(3, 'b.pdf')])).toHaveLength(2);
   });
 });
 

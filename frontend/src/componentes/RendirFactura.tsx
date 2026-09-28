@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { DialogoConfirmacion } from './DialogoConfirmacion';
+import { dentroDelTotal } from './ZonaArchivos';
 import { api, ErrorApi } from '../api/cliente';
 import { ErrorTurnstile, obtenerTokenTurnstile } from '../api/turnstile';
 import type { AnalisisFactura, FilaHistorial } from '../api/tipos';
@@ -70,7 +71,11 @@ export function RendirFactura({
         setError(`Como máximo ${MAX_ARCHIVOS} archivos por envío.`);
         return juntos.slice(0, MAX_ARCHIVOS);
       }
-      return juntos;
+      const recortados = dentroDelTotal(juntos);
+      if (recortados.length < juntos.length) {
+        setError('Entre todos los archivos no pueden pasar de 80 MB por envío. Los últimos no se añadieron.');
+      }
+      return recortados;
     });
   }
 

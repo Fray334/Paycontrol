@@ -24,6 +24,9 @@ services:
   backend:
     <<: *logs
     ports: !reset []
+    # La JVM toma el 75 % de este limite (MaxRAMPercentage en el Dockerfile). Sin limite tomaria el
+    # 75 % del servidor entero y dejaria sin sitio a PostgreSQL. Hoy usa ~420 MB.
+    mem_limit: 1536m
 
   frontend:
     <<: *logs

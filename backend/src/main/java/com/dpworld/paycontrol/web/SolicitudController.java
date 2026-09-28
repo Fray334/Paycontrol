@@ -8,6 +8,8 @@ import com.dpworld.paycontrol.security.RateLimiter;
 import com.dpworld.paycontrol.security.TurnstileVerifier;
 import com.dpworld.paycontrol.service.BloqueoService;
 import com.dpworld.paycontrol.service.FacturaService;
+import com.dpworld.paycontrol.service.IdempotenciaService;
+import com.dpworld.paycontrol.service.ReglaNegocioException;
 import java.util.List;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -45,19 +47,22 @@ public class SolicitudController {
     private final RateLimiter rateLimiter;
     private final PaycontrolProperties props;
     private final AuditService audit;
+    private final IdempotenciaService idempotencia;
 
     public SolicitudController(SolicitudService solicitudes,
                                BloqueoService bloqueos,
                                TurnstileVerifier turnstile,
                                RateLimiter rateLimiter,
                                PaycontrolProperties props,
-                               AuditService audit) {
+                               AuditService audit,
+                               IdempotenciaService idempotencia) {
         this.solicitudes = solicitudes;
         this.bloqueos = bloqueos;
         this.turnstile = turnstile;
         this.rateLimiter = rateLimiter;
         this.props = props;
         this.audit = audit;
+        this.idempotencia = idempotencia;
     }
 
     public record RespuestaSolicitud(long id, String codigoAnticipo, String integral,
@@ -68,6 +73,7 @@ public class SolicitudController {
     public ResponseEntity<RespuestaSolicitud> crear(
             @Valid @RequestBody SolicitudAnticipoRequest peticion,
             @RequestHeader(value = "X-Turnstile-Token", required = false) String turnstileToken,
+            @RequestHeader(value = "X-Idempotency-Key", required = false) String claveIntento,
             @AuthenticationPrincipal AuthenticatedUser usuario,
             HttpServletRequest request) {
 
@@ -82,16 +88,32 @@ public class SolicitudController {
 
         turnstile.exigir(turnstileToken, ip);
 
-        SolicitudService.Resultado resultado = solicitudes.registrar(peticion, usuario);
+        // Un reintento del mismo formulario que ya se registro devuelve aquel anticipo, no otro.
+        IdempotenciaService.Reserva reserva = idempotencia.reservar(claveIntento, usuario.email(), "/solicitudes");
+        if (!reserva.seguir()) {
+            return idempotencia.leer(reserva.respuestaPrevia(), RespuestaSolicitud.class)
+                    .map(r -> ResponseEntity.status(HttpStatus.CREATED).body(r))
+                    .orElseThrow(() -> new ReglaNegocioException("Esta solicitud ya se registró. Revise su historial."));
+        }
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(new RespuestaSolicitud(
+        SolicitudService.Resultado resultado;
+        try {
+            resultado = solicitudes.registrar(peticion, usuario);
+        } catch (RuntimeException e) {
+            idempotencia.liberar(claveIntento);
+            throw e;
+        }
+
+        RespuestaSolicitud respuesta = new RespuestaSolicitud(
                 resultado.spId(),
                 resultado.codigoAnticipo(),
                 resultado.integral(),
                 resultado.fecha().toString(),
                 "Su solicitud se registró correctamente y se envió el correo de confirmación.",
                 "Recuerde que las solicitudes registradas después del mediodía ("
-                        + props.rules().horaCorte() + ") se procesan al día siguiente."));
+                        + props.rules().horaCorte() + ") se procesan al día siguiente.");
+        idempotencia.completar(claveIntento, respuesta);
+        return ResponseEntity.status(HttpStatus.CREATED).body(respuesta);
     }
 
     /**
@@ -114,6 +136,7 @@ public class SolicitudController {
             @RequestParam(value = "confirmado", defaultValue = "false") boolean confirmado,
             @RequestParam(value = "comentario", required = false) String comentario,
             @RequestHeader(value = "X-Turnstile-Token", required = false) String turnstileToken,
+            @RequestHeader(value = "X-Idempotency-Key", required = false) String claveIntento,
             @AuthenticationPrincipal AuthenticatedUser usuario,
             HttpServletRequest request) {
 
@@ -125,13 +148,28 @@ public class SolicitudController {
         }
         turnstile.exigir(turnstileToken, ip);
 
-        SolicitudService.ResultadoDirecto r = solicitudes.registrarDirecto(peticion, archivos, confirmado, comentario,
-                usuario);
+        // La lectura de las facturas con Gemini es lo que mas puede acercarse a los 100 s de Cloudflare.
+        IdempotenciaService.Reserva reserva = idempotencia.reservar(claveIntento, usuario.email(), "/solicitudes/directo");
+        if (!reserva.seguir()) {
+            return idempotencia.leer(reserva.respuestaPrevia(), RespuestaDirecto.class)
+                    .map(previa -> ResponseEntity.status(HttpStatus.CREATED).body(previa))
+                    .orElseThrow(() -> new ReglaNegocioException("Esta solicitud ya se registró. Revise su historial."));
+        }
+
+        SolicitudService.ResultadoDirecto r;
+        try {
+            r = solicitudes.registrarDirecto(peticion, archivos, confirmado, comentario, usuario);
+        } catch (RuntimeException e) {
+            idempotencia.liberar(claveIntento);
+            throw e;
+        }
         if (r.resultado() == null) {
+            // Diferencias por confirmar: no se creo nada, y el reenvio confirmado usara la misma clave.
+            idempotencia.liberar(claveIntento);
             return ResponseEntity.ok(new RespuestaDirecto(null, r.analisis(), r.avisos()));
         }
         SolicitudService.Resultado resultado = r.resultado();
-        return ResponseEntity.status(HttpStatus.CREATED).body(new RespuestaDirecto(new RespuestaSolicitud(
+        RespuestaDirecto respuesta = new RespuestaDirecto(new RespuestaSolicitud(
                 resultado.spId(),
                 resultado.codigoAnticipo(),
                 resultado.integral(),
@@ -139,7 +177,9 @@ public class SolicitudController {
                 "Su anticipo directo se registró con las facturas adjuntas y se envió el correo de confirmación. "
                         + "Pasará a Costos cuando contabilidad genere el PDF.",
                 "Recuerde que las solicitudes registradas después del mediodía ("
-                        + props.rules().horaCorte() + ") se procesan al día siguiente."), r.analisis(), r.avisos()));
+                        + props.rules().horaCorte() + ") se procesan al día siguiente."), r.analisis(), r.avisos());
+        idempotencia.completar(claveIntento, respuesta);
+        return ResponseEntity.status(HttpStatus.CREATED).body(respuesta);
     }
 
     /**
