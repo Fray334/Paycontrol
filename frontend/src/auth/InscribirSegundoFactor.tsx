@@ -82,10 +82,11 @@ export function InscribirSegundoFactor() {
     setDetalle(null);
     setEnviando(true);
     try {
-      // El codigo queda gastado en cuanto se envia. Anotarlo aqui es lo que evita que la
-      // pantalla de acceso, que aparece segundos despues, lo acepte de nuevo.
-      registrarCodigo(codigo);
       await inscribirTotp(usuario, secreto, codigo);
+      // Aceptado, queda gastado. Anotarlo evita que la pantalla de acceso, que aparece segundos
+      // despues, lo acepte de nuevo. Se anota despues y no antes: anotado al enviar, la propia
+      // pantalla lo marcaba «ya usado» en rojo mientras se verificaba (28/09/2026).
+      registrarCodigo(codigo);
       // Firebase REVOCA los tokens existentes al inscribir un segundo factor, y el backend
       // los rechaza con REVOKED_ID_TOKEN. Ademas, el token actual se emitio sin el claim
       // sign_in_second_factor porque la sesion se inicio solo con contrasena. Renovarlo no

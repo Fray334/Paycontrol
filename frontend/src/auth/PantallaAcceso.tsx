@@ -95,10 +95,11 @@ export function PantallaAcceso({ correoInicial = '', avisoInicial }: Props = {})
     setDetalle(null);
     setEnviando(true);
     try {
-      // Se anota antes de enviarlo: si el servidor lo acepta queda gastado igualmente, y
-      // asi nunca se ofrece de nuevo como valido.
-      registrarCodigo(codigo);
       await resolverSegundoFactor(resolver, codigo);
+      // Aceptado, queda gastado. Se anota despues de enviarlo y no antes: anotado antes, la
+      // pantalla lo marcaba «ya usado» en rojo mientras se verificaba (28/09/2026). Un codigo
+      // rechazado por incorrecto no se gasta, asi que no hay que anotarlo.
+      registrarCodigo(codigo);
     } catch (e) {
       registrarFallo(e);
       const codigoFirebase = (e as { code?: string })?.code ?? '';

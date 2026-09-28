@@ -1,0 +1,50 @@
+# Produccion: se suma al docker-compose.yml de siempre. Ver docs/despliegue.md.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Diferencias con local:
+#   - Ningun servicio publica puertos en el servidor. Se entra solo por el tunel de Cloudflare
+#     (cloudflared), que sale hacia Cloudflare: el servidor no necesita ningun puerto abierto
+#     aparte de SSH, y la IP del servidor no queda expuesta.
+#   - nginx conserva la IP real del usuario que le pasa Cloudflare (DETRAS_DE_CLOUDFLARE).
+#   - Los logs de Docker tienen tope: sin el, crecen hasta llenar el disco.
+
+x-logs: &logs
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "5"
+
+services:
+  db:
+    <<: *logs
+    ports: !reset []
+
+  backend:
+    <<: *logs
+    ports: !reset []
+
+  frontend:
+    <<: *logs
+    build:
+      args:
+        DETRAS_DE_CLOUDFLARE: "true"
+    ports: !reset []
+
+  cloudflared:
+    <<: *logs
+    image: cloudflare/cloudflared:2025.9.1
+    container_name: paycontrol-tunel
+    restart: unless-stopped
+    depends_on:
+      - frontend
+    # El token del tunel sale del panel de Cloudflare (Zero Trust → Networks → Tunnels) y va en
+    # el .env del servidor como CLOUDFLARE_TUNNEL_TOKEN. En el panel, el tunel apunta a
+    # http://frontend:8080: nginx sirve la aplicacion y reenvia /api al backend.
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Defina CLOUDFLARE_TUNNEL_TOKEN en el .env del servidor}
+    read_only: true
+    security_opt:
+      - no-new-privileges:true

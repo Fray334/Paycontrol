@@ -58,7 +58,36 @@ export function codigoYaUsado(codigo: string): boolean {
   return leer().some((r) => r.codigo === codigo);
 }
 
+/**
+ * Diferencia entre la hora del servidor y la de este equipo, en milisegundos.
+ *
+ * El telefono cambia de codigo con la hora de la red; si el reloj del equipo va desfasado, un
+ * contador hecho con `Date.now()` no coincide con la aplicacion (el 28/09/2026 el equipo de
+ * pruebas iba 7 s atrasado). Los servidores en la nube sincronizan su hora, asi que se usa la
+ * del backend.
+ */
+let desfaseMs = 0;
+
+/** Pide la hora al servidor una vez. Si falla, el contador sigue con la del equipo. */
+export async function ajustarReloj(): Promise<void> {
+  try {
+    const antes = Date.now();
+    const r = await fetch(`${import.meta.env.VITE_API_URL || ''}/api/v1/publico/estado`);
+    const despues = Date.now();
+    const { ahora } = (await r.json()) as { ahora?: number };
+    // Se compara con el punto medio del viaje: la hora del servidor se tomo mas o menos ahi.
+    if (typeof ahora === 'number') desfaseMs = ahora - (antes + despues) / 2;
+  } catch {
+    // Sin servidor no hay acceso de todas formas; el contador no es lo importante.
+  }
+}
+
+/** Segundos que el reloj de este equipo va adelantado (positivo) o atrasado (negativo). */
+export function desfaseDelEquipo(): number {
+  return Math.round(-desfaseMs / 1000);
+}
+
 /** Segundos que faltan para que la aplicacion de autenticacion muestre el siguiente codigo. */
 export function segundosParaElSiguiente(): number {
-  return 30 - (Math.floor(Date.now() / 1000) % 30);
+  return 30 - (Math.floor((Date.now() + desfaseMs) / 1000) % 30);
 }

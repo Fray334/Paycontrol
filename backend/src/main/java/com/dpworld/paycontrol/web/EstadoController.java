@@ -37,6 +37,9 @@ public class EstadoController {
         Map<String, Object> respuesta = new LinkedHashMap<>();
         respuesta.put("autenticacionOperativa", operativa);
         respuesta.put("proveedor", tokenVerifier.providerName());
+        // Hora del servidor, para el contador del codigo TOTP: el navegador puede ir desfasado
+        // (el equipo de pruebas iba 7 s atrasado sin sincronizar) y el telefono no.
+        respuesta.put("ahora", System.currentTimeMillis());
         if (!operativa) {
             respuesta.put(
                     "mensaje",

@@ -45,6 +45,15 @@ FROM nginx:1.29-alpine
 COPY --from=build /build/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
+# En produccion, detras del tunel de Cloudflare, la IP del usuario llega en CF-Connecting-IP y se
+# conserva; en local se borra para que nadie se invente una. Ver el comentario en nginx.conf.
+ARG DETRAS_DE_CLOUDFLARE=false
+RUN if [ "$DETRAS_DE_CLOUDFLARE" = "true" ]; then \
+      sed -i 's|proxy_set_header CF-Connecting-IP "";  # IP-CLIENTE|proxy_set_header CF-Connecting-IP $http_cf_connecting_ip;|' \
+        /etc/nginx/conf.d/default.conf && \
+      grep -q 'CF-Connecting-IP $http_cf_connecting_ip' /etc/nginx/conf.d/default.conf; \
+    fi
+
 # Nginx necesita escribir sus temporales y su PID; el contenedor se declara de solo lectura
 # en docker-compose y esos directorios se montan como tmpfs.
 EXPOSE 8080

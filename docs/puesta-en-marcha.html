@@ -172,6 +172,9 @@
     display: flex; align-items: center; justify-content: center; letter-spacing: .04em;
   }
   .fase-hecha .fase-num { background: var(--ok); }
+  /* Sin min-width: 0, un bloque de código largo ensancha la columna y la página se desborda en móvil. */
+  .fase-cuerpo { min-width: 0; }
+  .fase-cuerpo pre { overflow-x: auto; }
   .fase-cuerpo h2 { font-size: 21px; margin-bottom: 4px; }
   .quien {
     font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11.5px;
@@ -265,8 +268,8 @@
     <h2>Dónde estamos</h2>
     <p class="seccion-intro">
       Todo lo de esta sección lo verificaste tú sobre el puerto 8081. Del 22 al 28 de septiembre
-      se cerraron las siete fases de tus observaciones, más el anticipo directo; lo siguiente son
-      los cambios de acceso (F6 y F7).
+      se cerraron las siete fases de tus observaciones, el anticipo directo, los buscadores (F5) y el
+      acceso con lista blanca para agencias (F6). Lo siguiente es el despliegue en la nube (F11).
     </p>
 
     <h3 class="grupo">Aprobado del 22 al 28 de septiembre</h3>
@@ -277,6 +280,8 @@
       <li><span class="marca-ok">✓</span><span><b>Anular y reasignar</b> — administrador general o de área, con motivo; 5 minutos para deshacer la anulación.</span></li>
       <li><span class="marca-ok">✓</span><span><b>Anticipo directo</b> — la factura se adjunta al pedirlo; campos, adjuntos y después aprobadores, para una sola aprobación; pasa a Costos al llegar el PDF.</span></li>
       <li><span class="marca-ok">✓</span><span><b>Rendido parcial</b> — el original queda con lo facturado (<code>-1</code>) y el saldo pasa a otro elemento (<code>-2</code>), creado aprobado y sin disparar otra aprobación.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Acceso por lista de correos (F6)</b> — entran las agencias de aduana con cualquier proveedor de correo; cada persona crea su contraseña con un enlace del buzón corporativo; 60 correos de DP World autorizados solos; una agencia nunca recibe roles.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Buscadores y catálogos al instante (F5)</b> — dados por buenos el 28 de septiembre.</span></li>
       <li><span class="marca-ok">✓</span><span><b>Histórico y retiro del origen</b> — rendidos, anulados y aplicados al histórico; retiro a la papelera escribiendo RETIRAR, verificado uno a uno contra SharePoint.</span></li>
     </ul>
 
@@ -412,7 +417,8 @@
         <p>
           Desde el 20/09, a las <strong>14:34</strong> de Lima, algo recorre la lista unas 3 horas y
           crea versiones <strong>vacías</strong> con tu cuenta: 262 de 266 copias «desfasadas» eran
-          eso. No es PayControl. Revisa en Power Automate qué flujo tuyo tiene esa recurrencia.
+          eso. No es PayControl. <strong>Resuelto el 28/09:</strong> era un flujo de Power Automate que
+          buscaba Integrales, lo mismo que PayControl ya hace cada noche; lo apagaste.
         </p>
       </div>
     </div>
@@ -594,11 +600,11 @@
       </div>
     </div>
 
-    <div class="fase fase-verificar">
+    <div class="fase fase-hecha">
       <div class="fase-num">F5</div>
       <div class="fase-cuerpo">
-        <h2>Buscadores, catálogos al instante y deshacer en 5 minutos</h2>
-        <p class="quien">Desplegada · la pruebas tú · 15 minutos</p>
+        <h2>Buscadores, catálogos al instante y deshacer en 5 minutos · cerrada</h2>
+        <p class="quien">Aprobada por ti el 28 de septiembre</p>
         <div class="bloque">
           <p>
             <strong>Buscadores.</strong> El del historial comparaba palabras enteras, así que
@@ -641,49 +647,35 @@
       </div>
     </div>
 
-    <div class="fase">
+    <div class="fase fase-hecha">
       <div class="fase-num">F6</div>
       <div class="fase-cuerpo">
-        <h2>Autorregistro con lista blanca</h2>
-        <p class="quien">Decidido · lo construyo yo</p>
+        <h2>Acceso por lista de correos y autorregistro · cerrada</h2>
+        <p class="quien">Aprobada por ti el 28 de septiembre</p>
         <div class="bloque">
           <p>
-            <strong>Invitación por enlace</strong>: el backend crea la cuenta con el SDK Admin y
-            envía un enlace de «defina su contraseña». Nadie se registra sin estar en la lista,
-            porque el alta la origina el servidor. El segundo factor TOTP sigue siendo obligatorio.
+            <strong>Lo que cambió respecto al plan:</strong> las agencias de aduana también registran,
+            con Gmail, Hotmail, Outlook o su propio dominio. Por eso ya no se filtra por dominio: entra
+            quien está en la <strong>lista de acceso</strong>, y se comprueba en cada petición.
           </p>
+          <ul>
+            <li><strong>Automática</strong>: quien registró anticipos, los ejecutivos activos y quien tiene un rol. 60 correos el día del despliegue; un desactivado no vuelve.</li>
+            <li><strong>Manual</strong>: Administración → Accesos, con el nombre de la agencia. Una agencia es solo solicitante: el servidor le niega los roles.</li>
+            <li><strong>Autorregistro</strong>: «¿Primera vez u olvidó su contraseña?» envía, desde el buzón corporativo, un enlace a una página propia para crear la contraseña; después, el TOTP. La respuesta es la misma esté o no en la lista.</li>
+            <li>El panel reenvía enlaces, desactiva con motivo, reactiva, restablece el segundo factor y muestra los intentos sin autorización.</li>
+          </ul>
           <p>
-            La lista se alimenta de dos fuentes: <strong>automática</strong>, con los correos de las
-            columnas Solicitante y Usuario de SharePoint, que quedan autorizados por defecto; y
-            <strong>manual</strong>, desde el panel, para quien todavía no aparece.
-          </p>
-        </div>
-        <div class="tabla-marco">
-          <table>
-            <thead><tr><th>Fuente</th><th class="num">Personas</th><th>Nota</th></tr></thead>
-            <tbody>
-              <tr><td>Columna <code>Usuario</code> del histórico</td><td class="num">51</td><td>correos de acceso, directamente utilizables</td></tr>
-              <tr><td>Ejecutivos activos</td><td class="num">39</td><td>correos de SharePoint; se traducen por <code>persona_alias</code></td></tr>
-              <tr><td><strong>Personas reales, sin duplicar</strong></td><td class="num">61</td><td>ninguna persona está en las dos listas</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="criterio">
-          <b>Criterio de aprobación</b>
-          <p>
-            Un correo autorizado completa el ciclo solo: recibe el enlace, define su contraseña,
-            inscribe su TOTP y entra. Un correo no autorizado es rechazado en el intento, no
-            después de entrar.
+            Ajustes del 28/09: el contador del código usa la hora del servidor (el equipo de pruebas
+            iba 7 s atrasado) y ya no avisa «código ya usado» mientras se verifica uno correcto.
           </p>
         </div>
       </div>
     </div>
-
-    <div class="fase">
+    <div class="fase fase-hecha">
       <div class="fase-num">F7</div>
       <div class="fase-cuerpo">
-        <h2>Cuentas de prueba y matriz de roles</h2>
-        <p class="quien">Yo preparo · tú validas los permisos</p>
+        <h2>Cuentas de prueba y matriz de roles · cerrada</h2>
+        <p class="quien">Cubierta por tus pruebas de punta a punta · 28 de septiembre</p>
         <div class="bloque">
           <p>El rol base es solicitante; los módulos aparecen conforme se conceden roles. Las cuentas cubren la lógica real:</p>
           <ul>
@@ -706,11 +698,11 @@
       </div>
     </div>
 
-    <div class="fase">
+    <div class="fase fase-hecha">
       <div class="fase-num">F8</div>
       <div class="fase-cuerpo">
-        <h2>QA de punta a punta sobre el bundle de producción</h2>
-        <p class="quien">Manual · lo hacemos juntos</p>
+        <h2>QA de punta a punta sobre el bundle de producción · cerrada</h2>
+        <p class="quien">Cubierta por tus pruebas de punta a punta · 28 de septiembre</p>
         <div class="bloque">
           <p>
             Sobre el <strong>puerto 8081</strong>, no el 5173: el fallo del campo Cliente sólo
@@ -735,11 +727,16 @@
       </div>
     </div>
 
-    <div class="fase">
+    <div class="fase fase-espera">
       <div class="fase-num">F9</div>
       <div class="fase-cuerpo">
-        <h2>Turnstile en el dominio real</h2>
-        <p class="quien">Lo haces tú · tutorial paso a paso</p>
+        <h2>Turnstile en el dominio real · pendiente</h2>
+        <p class="quien">Pendiente · se despliega sin captcha y se retoma después · lo haces tú</p>
+        <p class="si-falla">
+          <strong>Decidido el 28/09:</strong> la primera versión en la nube sale con el captcha
+          apagado, como está hoy. No se olvida: es lo primero que se retoma después del despliegue,
+          ya con el dominio definitivo.
+        </p>
         <div class="bloque">
           <ol>
             <li>Entra a <a href="https://dash.cloudflare.com">dash.cloudflare.com</a> con la cuenta donde se creó el widget.</li>
@@ -789,6 +786,36 @@ VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA</code></pre>
           <p>
             Corre entera sin que nadie toque el teclado, y si se rompe a propósito el campo Cliente
             otra vez, <strong>falla</strong>. Una suite que siempre pasa no prueba nada.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="fase">
+      <div class="fase-num">F11</div>
+      <div class="fase-cuerpo">
+        <h2>Despliegue en la nube</h2>
+        <p class="quien">Preparado · necesita tus cuentas · guía en <code>docs/despliegue.md</code></p>
+        <div class="bloque">
+          <p>
+            Un servidor Linux con el mismo Docker Compose de siempre, y <strong>Cloudflare</strong>
+            delante: dominio, HTTPS y un túnel saliente, de modo que el servidor no abre ningún puerto
+            salvo SSH. Vercel o Cloudflare solos no bastan: el backend es Java, corre tareas
+            programadas y necesita una base PostgreSQL con disco.
+          </p>
+          <ul>
+            <li>Tamaño: 2 vCPU, 4 GB, 40 GB de disco. La aplicación usa ~520 MB y la base 50 MB.</li>
+            <li>Respaldo diario de la base, 14 días, fuera del repositorio.</li>
+            <li><strong>Corte limpio</strong>: los tokens de Microsoft rotan, así que el backend local se apaga antes de encender el de la nube; nunca los dos a la vez.</li>
+          </ul>
+        </div>
+        <div class="criterio">
+          <b>Criterio de aprobación</b>
+          <p>
+            El dominio abre con candado; entras con tu TOTP; historial, bandejas y tablero muestran
+            lo mismo que en local; un anticipo de prueba llega a SharePoint y su correo apunta al
+            dominio nuevo; una agencia completa el alta desde fuera de la red de DP World; al día
+            siguiente hay respaldo.
           </p>
         </div>
       </div>

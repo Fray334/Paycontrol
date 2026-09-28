@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { segundosParaElSiguiente } from '../auth/codigosUsados';
+import { desfaseDelEquipo, segundosParaElSiguiente } from '../auth/codigosUsados';
 
 /**
  * Cuenta atras hasta el proximo codigo TOTP.
  *
  * Los codigos cambian en los multiplos de 30 s del reloj universal, iguales para todos los
  * dispositivos, asi que el momento del cambio se calcula sin conocer ningun secreto. Verlo
- * evita el error mas comun: teclear un numero que esta a punto de caducar.
+ * evita el error mas comun: teclear un numero que esta a punto de caducar. La hora es la del
+ * servidor, corregida con el desfase del equipo (ver `ajustarReloj`).
  */
 export function ContadorCodigo({ avisoDeReuso }: { avisoDeReuso?: boolean }) {
   const [segundos, setSegundos] = useState(segundosParaElSiguiente);
@@ -24,9 +25,17 @@ export function ContadorCodigo({ avisoDeReuso }: { avisoDeReuso?: boolean }) {
     );
   }
 
+  const desfase = desfaseDelEquipo();
   return (
     <p className="texto-ayuda" role="status">
       Su código cambia en <strong>{segundos} s</strong>.
+      {Math.abs(desfase) >= 3 && (
+        <>
+          {' '}
+          El reloj de este equipo va {Math.abs(desfase)} s {desfase < 0 ? 'atrasado' : 'adelantado'}; el contador ya lo
+          corrige.
+        </>
+      )}
     </p>
   );
 }
