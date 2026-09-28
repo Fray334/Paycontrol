@@ -252,21 +252,33 @@
 <div class="envoltura">
 
   <header class="cabecera">
-    <p class="eyebrow">PayControl · actualizado el 15 de septiembre de 2026, 11:00</p>
+    <p class="eyebrow">PayControl · actualizado el 28 de septiembre de 2026</p>
     <h1>Puesta en Marcha PayControl</h1>
     <p class="entradilla">
-      Qué está cerrado, qué está desplegado y espera tu prueba, cómo se busca ahora el Integral,
-      y las fases que faltan —con pasos y criterio de aprobación en cada una— para llegar a
-      producción sin sorpresas.
+      Qué está cerrado, qué quedó resuelto de las observaciones del 22 de septiembre, cómo se busca
+      el Integral, y las fases que faltan —con pasos y criterio de aprobación en cada una— para
+      llegar a producción sin sorpresas.
     </p>
   </header>
 
   <section>
     <h2>Dónde estamos</h2>
     <p class="seccion-intro">
-      Todo lo de esta sección lo verificaste tú sobre el puerto 8081. Lo último desplegado
-      —buscadores, catálogos al instante y deshacer en 5 minutos— espera tu prueba en F6.
+      Todo lo de esta sección lo verificaste tú sobre el puerto 8081. Del 22 al 28 de septiembre
+      se cerraron las siete fases de tus observaciones, más el anticipo directo; lo siguiente son
+      los cambios de acceso (F6 y F7).
     </p>
+
+    <h3 class="grupo">Aprobado del 22 al 28 de septiembre</h3>
+    <ul class="hechos">
+      <li><span class="marca-ok">✓</span><span><b>Una sola regla para lo que es deuda</b> — la situación de cada anticipo vive en la base (<code>v_situacion_anticipo</code>) y la leen bloqueo, tablero, avisos e historial. El pago solo cuenta con constancia o confirmación; «En revisión» es deuda siempre; «Listo para contabilidad» y «Rechazado» ya no se confunden con «En aprobación».</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Avisos</b> — resumen semanal con la pregunta de pago, recordatorios de vencimiento y resumen para administradores; una persona, un correo, aunque tenga dos direcciones de Microsoft.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>FFWD rinde y cierra</b> — queda «Rendido a contabilidad» y Contabilidad recibe las facturas por correo.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Anular y reasignar</b> — administrador general o de área, con motivo; 5 minutos para deshacer la anulación.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Anticipo directo</b> — la factura se adjunta al pedirlo; campos, adjuntos y después aprobadores, para una sola aprobación; pasa a Costos al llegar el PDF.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Rendido parcial</b> — el original queda con lo facturado (<code>-1</code>) y el saldo pasa a otro elemento (<code>-2</code>), creado aprobado y sin disparar otra aprobación.</span></li>
+      <li><span class="marca-ok">✓</span><span><b>Histórico y retiro del origen</b> — rendidos, anulados y aplicados al histórico; retiro a la papelera escribiendo RETIRAR, verificado uno a uno contra SharePoint.</span></li>
+    </ul>
 
     <h3 class="grupo">Verificado por ti</h3>
     <ul class="hechos">
@@ -362,6 +374,62 @@
         <code>SNZAS26G0109</code>. Tampoco los BL <code>MEDURU…</code> y <code>HLCULI…</code>,
         pero esos anticipos ya tienen Integral por su BK.
       </p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Lo que encontraron estas dos semanas</h2>
+    <p class="seccion-intro">
+      Hallazgos sobre los datos reales que cambiaron una decisión. Los tres primeros ya están
+      resueltos en PayControl; el último depende de ti.
+    </p>
+
+    <div class="hallazgos">
+      <div class="hallazgo">
+        <h3>El tablero contaba lo ya rendido</h3>
+        <p>
+          Pedro Zumaran aparecía con <strong>848 k</strong> pendientes: 152 anticipos en «Rendido a
+          contabilidad» tenían <code>factura_subida</code> en false porque su factura se gestionó
+          fuera. Con la regla única le queda <strong>1</strong>.
+        </p>
+      </div>
+      <div class="hallazgo">
+        <h3>Paita nunca recibía copia</h3>
+        <p>
+          La copia a <code>dpwl.costospaita</code> comparaba la sede con «PAITA», pero el
+          formulario guarda «PAI». Lo detectaron las pruebas automáticas; ya se aceptan las dos.
+        </p>
+      </div>
+      <div class="hallazgo">
+        <h3>Anular dejaba «Rendido a contabilidad»</h3>
+        <p>
+          Al cerrar el expediente se publicaba su estado en SharePoint y pisaba el «Anulado».
+          VBP5665-09-26 se corrigió con tu aprobación; anular ya escribe solo «Anulado».
+        </p>
+      </div>
+      <div class="hallazgo">
+        <h3>Un flujo toca cada tarde lo ya cerrado</h3>
+        <p>
+          Desde el 20/09, a las <strong>14:34</strong> de Lima, algo recorre la lista unas 3 horas y
+          crea versiones <strong>vacías</strong> con tu cuenta: 262 de 266 copias «desfasadas» eran
+          eso. No es PayControl. Revisa en Power Automate qué flujo tuyo tiene esa recurrencia.
+        </p>
+      </div>
+    </div>
+
+    <div class="tabla-marco">
+      <table>
+        <thead><tr><th>Fase del 22/09</th><th>Qué resolvió</th><th>Estado</th></tr></thead>
+        <tbody>
+          <tr><td>1 · Lo que estaba roto</td><td>Cuatro fallos (puntos 1, 3, 7 y 8), entre ellos corregir un devuelto, cancelar «Volver a rendir» y el desbordamiento al subir factura</td><td><span class="marca-ok">Aprobada</span></td></tr>
+          <tr><td>2 · Qué es deuda</td><td>Situación única, «En revisión» como pendiente, tablero correcto</td><td><span class="marca-ok">Aprobada</span></td></tr>
+          <tr><td>3 · Avisos</td><td>Correo semanal, recordatorios, aviso al entrar y pregunta de pago</td><td><span class="marca-ok">Aprobada</span></td></tr>
+          <tr><td>4 · FFWD</td><td>Rinde y cierra; facturas por correo a Contabilidad</td><td><span class="marca-ok">Aprobada</span></td></tr>
+          <tr><td>5 · Anular y reasignar</td><td>Solo administradores, con motivo y 5 minutos para deshacer</td><td><span class="marca-ok">Aprobada</span></td></tr>
+          <tr><td>6 · Rendido parcial</td><td>Un elemento por parte, saldo con plazo propio, cierre «Aplicado»</td><td><span class="marca-ok">Aprobada</span></td></tr>
+          <tr><td>7 · Histórico</td><td>Anulados y aplicados al histórico, retiro del origen verificado</td><td><span class="marca-ok">Aprobada</span></td></tr>
+        </tbody>
+      </table>
     </div>
   </section>
 
@@ -703,9 +771,15 @@
       <div class="fase-num">F10</div>
       <div class="fase-cuerpo">
         <h2>Suite automatizada con claves de prueba</h2>
-        <p class="quien">Lo hago yo · tú apruebas el alcance</p>
+        <p class="quien">Primera parte hecha · falta la de extremo a extremo</p>
         <div class="bloque">
-          <p>Playwright recorriendo los flujos de F8 con las claves públicas de prueba de Cloudflare:</p>
+          <p>
+            <strong>Hecho el 28 de septiembre:</strong> <code>./mvnw test</code> corre 27 pruebas,
+            entre ellas la regla de deuda contra un Postgres 17 real con las 27 migraciones, y
+            <code>npm test</code> las del frontend. Ya encontraron un fallo real (la copia a Costos
+            de Paita).
+          </p>
+          <p>Falta Playwright recorriendo los flujos de F8 con las claves públicas de prueba de Cloudflare:</p>
           <pre><code>TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA</code></pre>
           <p>El widget devuelve un token ficticio, el backend lo acepta y la suite atraviesa el formulario sin intervención.</p>
@@ -735,6 +809,8 @@ VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA</code></pre>
           <tr><td><strong>Volver a buscar Integral</strong></td><td class="num">cada noche, 4:30</td><td>Busca en los dos cubos los Integrales que faltan, con las referencias ya reconciliadas. Sólo añade.</td></tr>
           <tr><td><strong>Catálogos</strong></td><td class="num">cada 5 min</td><td>Pregunta a SharePoint si LISTA DE CUENTAS BANCARIAS cambió y sólo entonces la relee: beneficiarios, clientes, líneas de budget y ejecutivos. Lo borrado allí deja de ofrecerse. El botón la relee entera en el acto.</td></tr>
           <tr><td><strong>Usuarios de sitio</strong></td><td class="num">cada 10 min</td><td>Guarda los identificadores de persona de ambos sitios, que usan aprobadores y ejecutivos.</td></tr>
+          <tr><td><em>Anticipos directos</em> (sin botón)</td><td class="num">con cada Traer cambios</td><td>Envía a Costos los directos que acaban de recibir el PDF de contabilidad.</td></tr>
+          <tr><td><em>Avisos</em> (Administración → Avisos)</td><td class="num">lunes 8:00 · diario 8:05</td><td>Resumen semanal de pendientes; recordatorios a 3 días y el día que vence la gracia.</td></tr>
         </tbody>
       </table>
     </div>
