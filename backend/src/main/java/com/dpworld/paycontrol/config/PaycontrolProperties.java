@@ -188,7 +188,7 @@ public record PaycontrolProperties(
             Map<String, List<String>> casillas,
             @DefaultValue("") List<String> defecto,
             @DefaultValue("") List<String> paita,
-            @DefaultValue("PAITA") String sedePaita,
+            @DefaultValue("PAI") String sedePaita,
             @DefaultValue("true") boolean incluirAgencia,
             /** Direccion de la aplicacion para los botones de los correos. */
             @DefaultValue("http://localhost:8081") String urlAplicacion,
@@ -205,7 +205,11 @@ public record PaycontrolProperties(
             List<String> base = casillas == null ? null : casillas.get(Correo.normalizar(area));
             List<String> copia = new java.util.ArrayList<>(base == null ? defecto : base);
             boolean esCostos = "COSTOS".equals(Correo.normalizar(area));
-            if (esCostos && sedePaita.equalsIgnoreCase(Correo.normalizar(sede))) {
+            // El formulario guarda la sede como «PAI» (Sedes.OPCIONES). Hasta el 28/09/2026 aqui se
+            // esperaba «PAITA» y la copia a Costos de Paita no salia nunca. Se aceptan las dos.
+            String s = Correo.normalizar(sede);
+            boolean esPaita = s.equals(Correo.normalizar(sedePaita)) || s.equals("PAI") || s.equals("PAITA");
+            if (esCostos && esPaita) {
                 copia.addAll(paita);
             }
             return copia.stream().filter(c -> c != null && !c.isBlank()).distinct().toList();

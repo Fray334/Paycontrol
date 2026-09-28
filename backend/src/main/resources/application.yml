@@ -196,7 +196,7 @@ paycontrol:
       - Jarol.LeonA@dpworld.com
     # Con valor, todo va solo a esa direccion marcado como PRUEBA. Vaciar para salir en real.
     rendicion-ffwd-prueba-a: ${FFWD_CORREO_PRUEBA:}
-    sede-paita: PAITA
+    sede-paita: PAI
     defecto:
       - dpwl.gestiondevb@dpworld.com
       - dpwl.slianalisis@dpworld.com
