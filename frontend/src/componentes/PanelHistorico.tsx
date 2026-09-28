@@ -587,11 +587,11 @@ function RetiroOrigen({
       {cuentas && (
         <dl className="detalle-anticipo">
           <div>
-            <dt>Listos para retirar</dt>
+            <dt>Copiados y listos para revisar al retirar</dt>
             <dd>{cuentas.listos.toLocaleString('es-PE')}</dd>
           </div>
           <div>
-            <dt>Desfasados (cambiaron tras copiarse)</dt>
+            <dt>De ellos, tocados en el origen tras copiarse</dt>
             <dd>{cuentas.desfase.toLocaleString('es-PE')}</dd>
           </div>
           <div>
@@ -606,8 +606,9 @@ function RetiroOrigen({
       )}
       {cuentas && (cuentas.desfase > 0 || cuentas.sinCopiar > 0) && (
         <p className="aviso aviso-info">
-          Los desfasados y los aún sin copiar no se retiran: primero «Migrar todo lo pendiente» los
-          copia o los pone al día.
+          Un flujo diario de Power Automate modifica cada tarde anticipos ya cerrados sin cambiar ningún
+          dato. Esos se retiran igual: al retirar se compara el contenido, y solo se detiene el que de
+          verdad cambió, que «Migrar todo lo pendiente» pone al día. Los aún sin copiar esperan a esa copia.
         </p>
       )}
       <div className="campo confirmar-retiro">

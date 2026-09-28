@@ -210,6 +210,15 @@ de borrar nada.
   documentos se leen del histórico (antes el catálogo los habría desactivado). Si un elemento vuelve
   de la papelera, deja de estar archivado.
 - Se retira la sonda temporal que relanzaba la copia completa en cada arranque.
+- **Versiones vacías (28/09)**: al poner al día las desfasadas, 127 de 140 fallaban por tener el
+  origen 6-7 versiones más que el histórico. Revisadas las 280 afectadas contra SharePoint: en 262
+  las versiones posteriores a la copia **no cambian ningún dato**; 4 tienen cambios reales (VB2073,
+  vuelta a «En revisión», se omite hasta que se cierre). Las vacías las crea cada día desde el 20/09
+  a las 14:34 de Lima un proceso que recorre la lista por ID durante unas 3 horas con la cuenta de
+  Fray Poma; no es PayControl (ninguna tarea suya corre a esa hora): es un flujo de Power Automate
+  con recurrencia diaria. Por eso el desfase se decide por **contenido**, no por fecha: una copia
+  cuyo origen solo tuvo versiones vacías está al día («AL_DIA», sin escribir nada), y al retirar
+  solo se detiene lo que de verdad cambió.
 - Probado sin retirar nada (papelera falsa, transacción revertida, lecturas reales): FFWD-PC0209
   verificado y archivado con sus 3 facturas apuntando al histórico; VB1033-11-25 detectado como
   desfasado contra SharePoint y no retirado.

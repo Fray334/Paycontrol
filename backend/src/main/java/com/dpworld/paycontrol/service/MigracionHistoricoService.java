@@ -669,9 +669,9 @@ public class MigracionHistoricoService {
         return jdbc.sql("""
                         SELECT m.origen_sp_id FROM migracion_item m
                         JOIN anticipo a ON a.sp_id = m.origen_sp_id
-                        WHERE m.estado = 'COMPLETO' AND m.retirado_en IS NULL AND m.historico_sp_id IS NOT NULL
+                        WHERE m.estado IN ('COMPLETO', 'DESFASE') AND m.retirado_en IS NULL
+                          AND m.historico_sp_id IS NOT NULL AND m.completado_en IS NOT NULL
                           AND a.archivado_en IS NULL AND a.estado IN (:estados)
-                          AND a.sp_modified <= m.origen_modificado + INTERVAL '1 second'
                           AND NOT EXISTS (SELECT 1 FROM anulacion n
                                           WHERE n.anticipo_sp_id = a.sp_id AND n.deshecho_en IS NULL
                                             AND n.anulado_en > NOW() - INTERVAL '5 minutes')
@@ -688,7 +688,8 @@ public class MigracionHistoricoService {
         Map<String, Integer> resultados = new LinkedHashMap<>();
         try {
             Contexto ctx = new Contexto(lote, "LOTE-" + lote, props.graph().lists().anticipos(),
-                    props.graph().lists().historico(), ZoneId.of("America/Los_Angeles"), Map.of());
+                    props.graph().lists().historico(), ZoneId.of("America/Los_Angeles"),
+                    tiposReproducibles(props.graph().lists().anticipos()));
             total.set(ids.size());
             fase = "RETIRANDO";
             for (long id : ids) {
@@ -753,11 +754,22 @@ public class MigracionHistoricoService {
             }
             Instant modificado = instanteDe(f.path("Modified"));
             Instant copiado = copia.origenModificado();
-            if (modificado == null || copiado == null || modificado.isAfter(copiado.plusSeconds(1))) {
-                jdbc.sql("UPDATE migracion_item SET estado = 'DESFASE', actualizado_en = NOW() WHERE origen_sp_id = :id")
-                        .param("id", id).update();
-                avisos.add("Cambió en el origen después de copiarlo: se pone al día con «Migrar todo lo pendiente»");
-                return registrar(ctx, id, "DESFASE", detalle, problemas, avisos, inicio, 0, 0);
+            if (modificado == null || copiado == null) {
+                problemas.add("No se sabe cuándo se copió o se modificó por última vez");
+                return registrar(ctx, id, "NO_RETIRADO", detalle, problemas, avisos, inicio, 0, 0);
+            }
+            if (modificado.isAfter(copiado.plusSeconds(1))) {
+                // Tocado despues de copiarlo. Si ninguna version posterior cambio datos (el flujo diario),
+                // la copia sigue valiendo; si alguna si, hay que ponerla al dia antes de retirar.
+                List<String> cambios = cambiosDesde(ctx, id, copiado);
+                if (!cambios.isEmpty()) {
+                    jdbc.sql("UPDATE migracion_item SET estado = 'DESFASE', actualizado_en = NOW() WHERE origen_sp_id = :id")
+                            .param("id", id).update();
+                    avisos.add("Cambió en el origen después de copiarlo (" + String.join(", ", cambios)
+                            + "): se pone al día con «Migrar todo lo pendiente»");
+                    return registrar(ctx, id, "DESFASE", detalle, problemas, avisos, inicio, 0, 0);
+                }
+                avisos.add("Tocado en el origen después de copiarlo, sin cambios de datos");
             }
 
             List<SharePointRestClient.Adjunto> enOrigen = f.path("Attachments").asBoolean(false)
@@ -802,6 +814,46 @@ public class MigracionHistoricoService {
             problemas.add(e.getMessage());
             return registrar(ctx, id, "ERROR", detalle, problemas, avisos, inicio, 0, 0);
         }
+    }
+
+    /** Columnas del origen que la migracion reproduce, y por tanto las que cuentan como «datos». */
+    private Map<String, String> tiposReproducibles(String origen) {
+        Map<String, String> tipos = new LinkedHashMap<>();
+        for (SharePointListClient.ColumnaInfo c : listas.columnasDe(origen)) {
+            if (!c.soloLectura() && !NO_REPRODUCIBLES.contains(c.nombreInterno()) && TIPOS_REPRODUCIBLES.contains(c.tipo())) {
+                tipos.put(c.nombreInterno(), c.tipo());
+            }
+        }
+        return tipos;
+    }
+
+    /**
+     * Cuando se hizo la copia completa: el menor entre el Modified del origen que se copio y la fecha
+     * en que se completo. Un reintento fallido puede haber pisado lo primero con un Modified posterior.
+     */
+    private Instant copiadoEn(long id) {
+        return jdbc.sql("""
+                        SELECT EXTRACT(EPOCH FROM LEAST(origen_modificado, completado_en)) FROM migracion_item
+                        WHERE origen_sp_id = :id AND completado_en IS NOT NULL
+                        """)
+                .param("id", id)
+                .query(Double.class).optional()
+                .map(s -> Instant.ofEpochMilli(Math.round(s * 1000))).orElse(null);
+    }
+
+    /** Columnas que cambiaron en las versiones del origen posteriores a {@code desde}; vacia si ninguna. */
+    private List<String> cambiosDesde(Contexto ctx, long id, Instant desde) {
+        List<Version> versiones = leerVersiones(ctx, id);
+        java.util.LinkedHashSet<String> cambios = new java.util.LinkedHashSet<>();
+        for (int i = 1; i < versiones.size(); i++) {
+            if (!versiones.get(i).modificado().isAfter(desde.plusSeconds(1))) {
+                continue;
+            }
+            cambios.addAll(diferencias(ctx, versiones.get(i - 1), versiones.get(i), new ArrayList<>()).keySet());
+        }
+        cambios.remove("Modified");
+        cambios.remove("Editor");
+        return new ArrayList<>(cambios);
     }
 
     private Progreso iniciar(String tipo, String actor, java.util.function.LongConsumer trabajo) {
@@ -1016,6 +1068,28 @@ public class MigracionHistoricoService {
                 avisos.add("Ya estaba migrado: no se copia dos veces");
                 return registrar(ctx, id, "YA_MIGRADO", detalle, problemas, avisos, inicio, 0, 0);
             }
+            // Ya se copio entera alguna vez y el origen tiene versiones posteriores. Un flujo diario de
+            // Power Automate las crea sin cambiar ningun dato (28/09/2026: 262 de 266). Solo se rehace
+            // la copia si alguna cambio algo; si no, esta al dia y no se escribe nada.
+            boolean puestaAlDia = false;
+            Instant copiadoEn = control == null || control.historicoId() == null ? null : copiadoEn(id);
+            if (copiadoEn != null) {
+                List<String> cambios = cambiosDesde(ctx, id, copiadoEn);
+                if (cambios.isEmpty()) {
+                    jdbc.sql("""
+                                    UPDATE migracion_item
+                                    SET estado = 'COMPLETO', origen_modificado = CAST(:mod AS timestamptz),
+                                        ultimo_error = NULL, actualizado_en = NOW()
+                                    WHERE origen_sp_id = :id
+                                    """)
+                            .param("mod", f.path("Modified").asText(null), java.sql.Types.VARCHAR).param("id", id).update();
+                    detalle.put("historicoId", control.historicoId());
+                    avisos.add("Después de copiarlo solo tuvo versiones sin cambios de datos: la copia está al día");
+                    return registrar(ctx, id, "AL_DIA", detalle, problemas, avisos, inicio, 0, 0);
+                }
+                puestaAlDia = true;
+                detalle.put("cambiosTrasCopia", cambios);
+            }
             anotarCodigo(id, f.path("C_x00f3_digoAnticipo").asText(null));
             destino = control == null ? null : control.historicoId();
             if (destino == null) {
@@ -1114,6 +1188,14 @@ public class MigracionHistoricoService {
             detalle.put("versionesCopiadas", finales);
             detalle.put("adjuntosCopiados", adjCopiados);
             boolean versionesOk = finales >= n && finales <= maximo;
+            if (!versionesOk && puestaAlDia && finales < n
+                    && ultimaVersionCoincide(ctx, dest, versiones.get(n - 1))) {
+                // Faltan versiones en el historico, pero son las vacias del flujo diario: el contenido
+                // de la ultima coincide con el origen, que es lo que importa.
+                versionesOk = true;
+                avisos.add("El origen tiene " + n + " versiones y el histórico " + finales + ": las que faltan no "
+                        + "cambiaron ningún dato; la última versión coincide con el origen");
+            }
             if (!versionesOk) {
                 problemas.add("El histórico tiene " + finales + " versiones y el origen " + n
                         + " (se admitían hasta " + maximo + " contando las que crean los adjuntos)");
