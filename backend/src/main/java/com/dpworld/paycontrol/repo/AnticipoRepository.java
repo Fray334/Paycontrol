@@ -42,8 +42,9 @@ public interface AnticipoRepository extends JpaRepository<Anticipo, Long> {
             WHERE (LOWER(a.email_usuario) = LOWER(:email)
                    OR LOWER(a.solicitante) IN (:nombres))
               AND s.situacion = 'PENDIENTE_FACTURA'
-              AND a.fecha < :limite
-              AND a.fecha >= :corte
+              -- El plazo de un saldo de particion corre desde la particion (V27), no desde la Fecha.
+              AND s.inicio_plazo < :limite
+              AND s.inicio_plazo >= :corte
               AND NOT EXISTS (
                   SELECT 1 FROM justificacion j
                   WHERE j.anticipo_sp_id = a.sp_id AND j.estado = 'ACEPTADA')

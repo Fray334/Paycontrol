@@ -79,7 +79,13 @@ public class HistorialService {
                        /* «Pago por anticipo» o «Anticipo directo»; vacio en los antiguos. */
                        String tipoAnticipo,
                        /* Directo, pendiente y con PDF: se puede enviar a Costos a mano. */
-                       boolean puedeEnviarACostos) {
+                       boolean puedeEnviarACostos,
+                       /* Rendido parcial: «Saldo de X» o «Saldo en Y», con el importe original. */
+                       String infoParticion,
+                       /* Aprobado y con PDF: al rendir se ofrece partir si lo facturado es menor. */
+                       boolean puedePartir,
+                       /* Saldo abierto de una particion: se puede cerrar sin factura (Aplicado). */
+                       boolean puedeCerrarSaldo) {
     }
 
     public record Pagina(List<Fila> filas, long total, int pagina, int tamano, boolean alcanceGlobal) {
@@ -163,7 +169,14 @@ public class HistorialService {
                        (SELECT GREATEST(0, EXTRACT(EPOCH FROM (n.anulado_en + INTERVAL '5 minutes' - NOW())))::bigint
                         FROM anulacion n
                         WHERE n.anticipo_sp_id = anticipo.sp_id AND n.deshecho_en IS NULL
-                        ORDER BY n.anulado_en DESC LIMIT 1) AS segundos_deshacer
+                        ORDER BY n.anulado_en DESC LIMIT 1) AS segundos_deshacer,
+                       (SELECT 'Saldo de ' || p.codigo_original_despues || ' · importe original '
+                               || COALESCE(p.moneda || ' ', '') || p.importe_antes
+                        FROM particion p WHERE p.saldo_sp_id = anticipo.sp_id) AS info_saldo,
+                       (SELECT 'Rendido en parte: saldo en ' || string_agg(p.codigo_saldo, ', ' ORDER BY p.id)
+                               || ' · importe original ' || COALESCE(MIN(p.moneda) || ' ', '') || MAX(p.importe_antes)
+                        FROM particion p WHERE p.original_sp_id = anticipo.sp_id) AS info_partido,
+                       status_aprob = 'Approved' AND pdf_generado AS partible
                 FROM anticipo
                 """ + where + " ORDER BY " + prioridad + columna + " " + direccion + ", sp_id DESC "
                 + " LIMIT :limite OFFSET :desplazamiento";
@@ -237,7 +250,13 @@ public class HistorialService {
                             rs.getLong("segundos_deshacer"),
                             rs.getString("tipo_anticipo"),
                             puedeRendir && "Anticipo directo".equals(rs.getString("tipo_anticipo"))
-                                    && "Pendiente".equals(estado) && rs.getBoolean("pdf_generado"));
+                                    && "Pendiente".equals(estado) && rs.getBoolean("pdf_generado"),
+                            rs.getString("info_saldo") != null ? rs.getString("info_saldo") : rs.getString("info_partido"),
+                            rs.getBoolean("partible"),
+                            rs.getString("info_saldo") != null
+                                    && (SituacionService.PENDIENTE_FACTURA.equals(situacion)
+                                        || SituacionService.PAGO_POR_CONFIRMAR.equals(situacion))
+                                    && (puedeRendir || usuario.tieneRol(com.dpworld.paycontrol.security.AuthenticatedUser.Role.COSTOS)));
                 })
                 .list();
 

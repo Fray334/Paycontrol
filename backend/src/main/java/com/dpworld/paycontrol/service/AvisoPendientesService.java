@@ -271,10 +271,10 @@ public class AvisoPendientesService {
         Cuenta c = jdbc.sql("""
                         SELECT COUNT(*) FILTER (WHERE s.situacion = 'PENDIENTE_FACTURA') AS por_rendir,
                                COUNT(*) FILTER (WHERE s.situacion = 'PENDIENTE_FACTURA'
-                                                AND a.fecha < NOW() - make_interval(days => :gracia)) AS vencidos,
+                                                AND s.inicio_plazo < NOW() - make_interval(days => :gracia)) AS vencidos,
                                COUNT(*) FILTER (WHERE s.situacion = 'PENDIENTE_FACTURA'
-                                                AND a.fecha >= NOW() - make_interval(days => :gracia)
-                                                AND a.fecha < NOW() - make_interval(days => :previo)) AS por_vencer,
+                                                AND s.inicio_plazo >= NOW() - make_interval(days => :gracia)
+                                                AND s.inicio_plazo < NOW() - make_interval(days => :previo)) AS por_vencer,
                                COUNT(*) FILTER (WHERE s.situacion = 'PAGO_POR_CONFIRMAR') AS por_confirmar
                         FROM anticipo a
                         JOIN v_situacion_anticipo s ON s.sp_id = a.sp_id
@@ -332,7 +332,7 @@ public class AvisoPendientesService {
 
         StringBuilder sql = new StringBuilder("""
                 SELECT a.sp_id, a.codigo_anticipo, a.razon_social, a.moneda, a.importe, a.area_general,
-                       (CURRENT_DATE - (a.fecha AT TIME ZONE 'America/Lima')::date) AS dias,
+                       (CURRENT_DATE - (s.inicio_plazo AT TIME ZONE 'America/Lima')::date) AS dias,
                        s.situacion,
                        LOWER(TRIM(a.email_usuario)) AS registrador,
                        LOWER(TRIM(e.email)) AS ejecutivo_email,
@@ -349,7 +349,7 @@ public class AvisoPendientesService {
                            WHERE j.anticipo_sp_id = a.sp_id AND j.estado = 'ACEPTADA'))
                 """);
         if (!soloConDias.isEmpty()) {
-            sql.append(" AND (CURRENT_DATE - (a.fecha AT TIME ZONE 'America/Lima')::date) IN (:dias)");
+            sql.append(" AND (CURRENT_DATE - (s.inicio_plazo AT TIME ZONE 'America/Lima')::date) IN (:dias)");
         }
         sql.append(" ORDER BY a.fecha");
         var consulta = jdbc.sql(sql.toString());

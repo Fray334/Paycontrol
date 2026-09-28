@@ -91,8 +91,8 @@ public class TableroService {
                        COALESCE(a.moneda, '—') AS moneda,
                        COUNT(*) AS anticipos,
                        COALESCE(SUM(a.importe), 0) AS monto,
-                       COUNT(*) FILTER (WHERE a.fecha < :limite) AS vencidos,
-                       MIN(a.fecha) AS mas_antiguo
+                       COUNT(*) FILTER (WHERE s.inicio_plazo < :limite) AS vencidos,
+                       MIN(s.inicio_plazo) AS mas_antiguo
                 FROM anticipo a
                 JOIN v_situacion_anticipo s ON s.sp_id = a.sp_id
                 WHERE s.situacion IN ('PENDIENTE_FACTURA', 'EN_VALIDACION', 'PAGO_POR_CONFIRMAR')

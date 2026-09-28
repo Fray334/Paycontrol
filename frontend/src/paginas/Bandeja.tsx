@@ -1,4 +1,5 @@
 import { RendirFactura } from '../componentes/RendirFactura';
+import { SaldosAbiertos } from '../componentes/SaldosAbiertos';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ErrorApi } from '../api/cliente';
 import type { AccionReciente, DetalleExpediente, FilaBandeja } from '../api/tipos';
@@ -449,6 +450,8 @@ export function Bandeja({ clave }: { clave: ClaveBandeja }) {
           </div>
         </div>
       )}
+
+      {clave === 'costos' && <SaldosAbiertos />}
 
       {filas !== null && filas.length > 0 && visibles.length === 0 && (
         <div className="tarjeta">

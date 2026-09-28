@@ -69,6 +69,13 @@ public class FacturaController {
     }
 
     /** Confirma el envio pese a las diferencias detectadas. */
+    /** Rendir en parte: lo facturado queda en el anticipo y el resto pasa a un saldo nuevo (fase 6). */
+    @PostMapping("/{envioId}/confirmar-parcial")
+    public FacturaService.Analisis confirmarParcial(@PathVariable long anticipoId, @PathVariable long envioId,
+                                                    @AuthenticationPrincipal AuthenticatedUser usuario) {
+        return facturas.confirmarParcial(envioId, usuario);
+    }
+
     @PostMapping("/{envioId}/confirmar")
     public FacturaService.Analisis confirmar(@PathVariable long anticipoId,
                                              @PathVariable long envioId,

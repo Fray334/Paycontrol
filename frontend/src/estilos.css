@@ -1570,3 +1570,13 @@ body {
 }
 .facturas-directo h3 { margin: 0 0 10px; font-size: 15px; }
 .etiqueta-opcional { margin: 14px 0 6px; font-weight: 600; font-size: 13px; }
+
+/* --- Rendido parcial -------------------------------------------------------------------- */
+
+.opcion-casilla { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 4px; font-size: 14px; }
+.opcion-casilla input { margin-top: 3px; }
+.saldos-abiertos { margin-bottom: 16px; }
+.saldos-abiertos li { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 8px 0;
+  border-bottom: 1px solid #eef0f4; }
+.saldos-abiertos li .boton { margin: 0 0 0 auto; }
+.saldos-abiertos ul { list-style: none; padding: 0; margin: 8px 0 0; }

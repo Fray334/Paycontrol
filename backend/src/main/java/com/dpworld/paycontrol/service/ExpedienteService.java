@@ -562,6 +562,19 @@ public class ExpedienteService {
                 "ADMINISTRADOR");
     }
 
+    /**
+     * Cierra el expediente de un saldo que se da por aplicado sin factura (fase 6). Como al anular,
+     * sin publicar: el Estado «Aplicado» lo escribe quien cierra el saldo.
+     */
+    @Transactional
+    public void alAplicarSaldo(long anticipoSpId, String motivo, AuthenticatedUser usuario, String rol) {
+        String anterior = estadoActual(anticipoSpId);
+        if (anterior == null || CERRADO.equals(anterior)) {
+            return;
+        }
+        moverSinPublicar(anticipoSpId, anterior, CERRADO, "CIERRE", "Saldo aplicado sin factura: " + motivo, usuario, rol);
+    }
+
     /** Deja la reasignacion en el historial del expediente, si lo hay; no cambia su estado. */
     public void anotarReasignacion(long anticipoSpId, String detalle, AuthenticatedUser admin) {
         String actual = estadoActual(anticipoSpId);

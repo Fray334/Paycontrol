@@ -75,6 +75,7 @@ public class FacturaService {
     private final ExpedienteService expedientes;
     private final DocumentoService documentos;
     private final CorreoService correos;
+    private final ParticionService particiones;
 
     public FacturaService(AnticipoRepository anticipos,
                           EnvioFacturaRepository envios,
@@ -91,8 +92,10 @@ public class FacturaService {
                           IdentidadService identidad,
                           ExpedienteService expedientes,
                           DocumentoService documentos,
-                          CorreoService correos) {
+                          CorreoService correos,
+                          ParticionService particiones) {
         this.correos = correos;
+        this.particiones = particiones;
         this.identidad = identidad;
         this.expedientes = expedientes;
         this.documentos = documentos;
@@ -251,6 +254,48 @@ public class FacturaService {
         return completar(envioId, usuario, true);
     }
 
+    /**
+     * Rinde en parte (fase 6): lo facturado queda en el anticipo y el resto pasa a un saldo nuevo.
+     * Solo cuando lo facturado es menor que el importe y no es un multiplo suyo; en otro caso no
+     * hay saldo que separar.
+     */
+    @Transactional
+    public Analisis confirmarParcial(long envioId, AuthenticatedUser usuario) {
+        EnvioFactura envio = envios.findByIdAndEmailUsuarioIgnoreCase(envioId, usuario.email())
+                .orElseThrow(() -> new ReglaNegocioException("El envío no existe o no le pertenece"));
+        if (EnvioFactura.COMPLETADO.equals(envio.getEstado()) || EnvioFactura.CANCELADO.equals(envio.getEstado())) {
+            throw new ReglaNegocioException("Este envío ya no se puede confirmar");
+        }
+        Anticipo anticipo = cargarPropio(envio.getAnticipoSpId(), usuario);
+        BigDecimal total = envio.getTotalExtraido();
+        BigDecimal importe = anticipo.getImporte();
+        if (total == null || total.signum() <= 0 || importe == null || total.compareTo(importe) >= 0
+                || vecesElImporte(total, importe) > 0) {
+            throw new ReglaNegocioException(
+                    "Solo se rinde en parte cuando lo facturado es menor que el importe del anticipo");
+        }
+
+        ParticionService.Resultado p = particiones.partir(anticipo, total, usuario);
+
+        // El anticipo ya vale lo facturado: el importe cuadra. Si el BL no coincidia, sigue constando.
+        envio.setImporteAnticipo(total);
+        envio.setMontoCoincide(true);
+        envio.setDiferencia(BigDecimal.ZERO.setScale(2));
+        envio.setRequirioConfirmacion(!Boolean.TRUE.equals(envio.getBlCoincide()));
+        envio.setConfirmadoPorUsuario(true);
+        envios.save(envio);
+
+        Analisis a = completar(envioId, usuario, true);
+        String simbolo = anticipo.getMoneda() == null ? "" : anticipo.getMoneda() + " ";
+        return new Analisis(a.envioId(), a.estado(), a.archivos(), a.importeAnticipo(), a.totalFacturado(),
+                a.diferencia(), a.montoCoincide(), a.blCoincide(), a.veces(), a.numerosFactura(), a.referencias(),
+                a.referenciasAnticipo(), a.facturas(), a.avisos(), a.discrepancias(),
+                "Rendido en parte: " + p.codigoOriginal() + " queda por " + simbolo + total.toPlainString()
+                        + " y el saldo de " + simbolo + p.saldo().toPlainString() + " pasa a " + p.codigoSaldo()
+                        + ", pendiente de factura. " + a.mensaje(),
+                false);
+    }
+
     @Transactional
     public void cancelar(long envioId, AuthenticatedUser usuario) {
         EnvioFactura envio = envios.findByIdAndEmailUsuarioIgnoreCase(envioId, usuario.email())
@@ -330,6 +375,9 @@ public class FacturaService {
             // 6. Abrir el expediente: a partir de aqui el anticipo circula por las bandejas.
             //    Tambien cubre la subsanacion, que es rendir de nuevo algo ya observado.
             expedientes.alRendirFactura(anticipo.getSpId(), usuario, envio.getComentario());
+
+            // 6b. Si era el original de una particion, la particion queda completa.
+            particiones.marcarRendido(anticipo.getSpId());
 
             // 7. Si el usuario ya no tiene pendientes, se levanta el bloqueo.
             bloqueos.levantarBloqueosAutomaticos(usuario.email());

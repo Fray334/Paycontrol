@@ -669,6 +669,15 @@ public class SincronizacionService {
         return String.join(", ", nombres);
     }
 
+    /**
+     * Trae de SharePoint un solo anticipo y lo deja en el espejo. Para lo que PayControl acaba de
+     * crear o cambiar y tiene que verse ya, sin esperar a la siguiente pasada (el saldo de una
+     * particion, por ejemplo).
+     */
+    public void refrescarAnticipo(long spId) {
+        upsert(listClient.obtenerElemento(props.graph().lists().anticipos(), spId));
+    }
+
     private boolean upsert(JsonNode item) {
         JsonNode campos = item.path("fields");
         if (campos.isMissingNode() || !campos.hasNonNull("id")) {

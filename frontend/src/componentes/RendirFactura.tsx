@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { DialogoConfirmacion } from './DialogoConfirmacion';
 import { api, ErrorApi } from '../api/cliente';
 import { ErrorTurnstile, obtenerTokenTurnstile } from '../api/turnstile';
 import type { AnalisisFactura, FilaHistorial } from '../api/tipos';
@@ -23,9 +24,12 @@ export function RendirFactura({
   fila,
   alTerminar,
   alCancelar,
+  puedePartir = false,
 }: {
   /** Solo lo que hace falta: se usa desde Historial y desde la bandeja de Costos. */
   fila: Pick<FilaHistorial, 'id' | 'codigoAnticipo' | 'moneda'>;
+  /** Aprobado y con PDF: si lo facturado es menor que el importe, se ofrece rendir en parte. */
+  puedePartir?: boolean;
   /** Con el mensaje del servidor cuando la rendición se completó: lo enseña quien abrió el panel. */
   alTerminar: (mensaje?: string) => void;
   /** Cierra el panel sin enviar nada. Antes no había salida: una vez abierto, había que rendir. */
@@ -109,6 +113,38 @@ export function RendirFactura({
       alTerminar(r.mensaje);
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : 'No se pudo confirmar.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const [confirmandoParcial, setConfirmandoParcial] = useState(false);
+
+  // Rendir en parte: lo facturado es menor que el importe y no es un múltiplo suyo.
+  const saldoParcial =
+    analisis && analisis.totalFacturado != null && analisis.importeAnticipo != null
+      ? Number(analisis.importeAnticipo) - Number(analisis.totalFacturado)
+      : 0;
+  const ofrecerParcial =
+    puedePartir &&
+    analisis?.requiereConfirmacion === true &&
+    Number(analisis.totalFacturado ?? 0) > 0 &&
+    saldoParcial > 0 &&
+    analisis.veces === 0;
+
+  async function partir() {
+    if (!analisis) return;
+    setConfirmandoParcial(false);
+    setOcupado(true);
+    setError(null);
+    try {
+      const r = await api.post<AnalisisFactura>(
+        `/api/v1/anticipos/${fila.id}/facturas/${analisis.envioId}/confirmar-parcial`,
+      );
+      setAnalisis(r);
+      alTerminar(r.mensaje);
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : 'No se pudo rendir en parte.');
     } finally {
       setOcupado(false);
     }
@@ -251,6 +287,16 @@ export function RendirFactura({
           >
             {ocupado ? 'Confirmando…' : 'Rendir de todos modos'}
           </button>
+          {ofrecerParcial && (
+            <button
+              type="button"
+              className="boton boton-secundario"
+              disabled={ocupado}
+              onClick={() => setConfirmandoParcial(true)}
+            >
+              Rendir como parcial (saldo {fila.moneda ?? ''} {saldoParcial.toFixed(2)})
+            </button>
+          )}
           <button
             type="button"
             className="boton boton-secundario"
@@ -260,6 +306,25 @@ export function RendirFactura({
             Descartar y empezar de nuevo
           </button>
         </div>
+      )}
+
+      {confirmandoParcial && analisis && (
+        <DialogoConfirmacion
+          titulo={`¿Rendir ${fila.codigoAnticipo ?? `#${fila.id}`} en parte?`}
+          advertencia={
+            'El anticipo queda por lo facturado y sigue a Costos con su factura. El resto pasa a un ' +
+            'anticipo nuevo, copia de este, pendiente de factura y con 15 días de plazo desde hoy.'
+          }
+          datos={[
+            ['Importe actual', `${fila.moneda ?? ''} ${Number(analisis.importeAnticipo ?? 0).toFixed(2)}`],
+            ['Se rinde ahora', `${fila.moneda ?? ''} ${Number(analisis.totalFacturado ?? 0).toFixed(2)}`],
+            ['Saldo nuevo', `${fila.moneda ?? ''} ${saldoParcial.toFixed(2)}`],
+          ]}
+          etiquetaConfirmar="Sí, rendir en parte"
+          ocupado={ocupado}
+          alConfirmar={() => void partir()}
+          alCancelar={() => setConfirmandoParcial(false)}
+        />
       )}
 
       {cerrado && (

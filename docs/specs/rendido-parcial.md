@@ -1,6 +1,6 @@
 # Fase 6 — Rendido parcial (punto 11 de las observaciones del 22/09)
 
-Diseño acordado el 27/09/2026. Pendiente de aprobación antes de programarlo.
+Diseño acordado el 27/09/2026 y aprobado el mismo día con los ajustes de abajo.
 
 ## El caso
 
@@ -26,10 +26,15 @@ saldo de 118 se pierde de vista; en los datos hay dos casos resueltos a mano en 
 7. **Cerrar un saldo sin factura**, tres vías, y el Estado queda **«Aplicado»** en SharePoint:
    - con **constancia de devolución** (el proveedor devolvió el dinero);
    - el **administrador** (general o del área) con un motivo;
-   - **quien rinde o Costos** con un comentario obligatorio y un documento opcional.
+   - **quien rinde o Costos** con un comentario obligatorio y un documento opcional. **Solo en
+     los saldos** (anticipos nacidos de una partición): un anticipo original nunca se cierra así;
+     si Costos lo devuelve, se responde con un comentario como hasta ahora.
    El comentario y el documento se quedan **solo en PayControl**: en Observaciones llenarían la
    columna.
-8. **Trazabilidad**: el importe original y cada partición quedan registrados en PayControl, con
+8. **El pago se hereda**: si se rinde, está pagado. Cada saldo lleva `constancia_enviada` como el
+   original y **se le copian las constancias adjuntas** en SharePoint; PayControl lo cuenta como
+   pagado aunque no haya constancia, por ser parte de un anticipo pagado.
+9. **Trazabilidad**: el importe original y cada partición quedan registrados en PayControl, con
    una vista para ver todos los anticipos que se han partido.
 
 ## Códigos
@@ -71,13 +76,25 @@ Administración; nunca se crea un segundo saldo para la misma partición.
   los saldos, «Cerrar saldo sin factura» para quien rinde, Costos y administradores.
 - **Administración → Particiones**: lista de todos los anticipos partidos, con importe original,
   partes, saldos abiertos y cerrados, y reintento de las incompletas.
-- Tablero, avisos y bloqueo no necesitan cambios: cada parte es un anticipo más.
+- Tablero, avisos y bloqueo cuentan cada parte como un anticipo más; su plazo de gracia se mide
+  desde `inicio_plazo` de la vista (la partición para un saldo, la Fecha para el resto).
+- **Bandeja de Costos**: lista de saldos abiertos con «Cerrar sin factura», porque un saldo no es
+  un expediente y el Historial solo enseña a cada uno lo suyo.
+
+**Hecho** (V27, 28/09/2026). Probado sin escribir en SharePoint sobre VB5566-09-26 (307,54 con una
+factura de 118,00): se crea `-2` por 189,54 ya «Approved», con `pdf_generado` y constancia
+copiados y sin aprobadores; después sus aprobadores y la constancia adjunta; el original pasa a
+`-1` por 118,00 y se rinde a Costos. El saldo queda pendiente de factura, pagado, con plazo desde
+la partición. Cerrarlo escribe solo «Aplicado»; cerrar el original o una devolución sin documento
+se rechaza.
 
 ## A tener en cuenta
 
-- Que quien rinde pueda cerrar su propio saldo con solo un comentario le permite salir del bloqueo
-  por su cuenta. Queda registrado y visible en Administración → Particiones; si se prefiere, esa
-  vía puede exigir el documento o dejarse solo a Costos y administradores.
+- Cerrar un saldo con solo un comentario le permite a quien rinde salir del bloqueo por su cuenta.
+  Se acepta porque solo vale para saldos, que son poco comunes, y queda registrado y visible en
+  Administración → Particiones.
+- La columna Fecha del saldo es la del original (es una copia); el plazo nuevo lo lleva PayControl
+  desde la fecha de la partición.
 
 ## Aprobación
 

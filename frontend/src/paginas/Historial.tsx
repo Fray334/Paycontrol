@@ -7,6 +7,7 @@ import { Desplegable } from '../componentes/Desplegable';
 import { RendirFactura } from '../componentes/RendirFactura';
 import { DeshacerAnulacion, GestionAnticipo } from '../componentes/GestionAnticipo';
 import { EnviarACostos } from '../componentes/EnviarACostos';
+import { CerrarSaldo } from '../componentes/CerrarSaldo';
 import { CorregirAnticipo, ResponderObservacion } from '../componentes/CorregirAnticipo';
 import { DocumentosAnticipo } from '../componentes/DocumentosAnticipo';
 import { HistorialExpediente } from '../componentes/HistorialExpediente';
@@ -268,7 +269,7 @@ export function Historial({ alVolver }: { alVolver: () => void }) {
               <option value="EN_VALIDACION">Enviado a costos</option>
               <option value="CERRADO">Cerrado</option>
               <option value="EN_APROBACION">En aprobación</option>
-              <option value="APROBADO">Aprobado</option>
+              <option value="APROBADO">Listo para contabilidad</option>
               <option value="RECHAZADO">Rechazado</option>
               <option value="ANULADO">Anulado</option>
             </select>
@@ -436,7 +437,9 @@ function FilaAnticipo({
   // FFWD, si el correo llegó a Contabilidad— se perdía con él.
   const [resultado, setResultado] = useState<string | null>(null);
   // Un anticipo devuelto por Costos admite tres salidas; solo una puede estar abierta a la vez.
-  const [panel, setPanel] = useState<'corregir' | 'responder' | 'anular' | 'reasignar' | 'enviar' | null>(null);
+  const [panel, setPanel] = useState<'corregir' | 'responder' | 'anular' | 'reasignar' | 'enviar' | 'saldo' | null>(
+    null,
+  );
   // La lista de documentos se carga al montarse. Sin este contador, la factura recien
   // adjuntada no aparecia hasta cerrar el detalle y volver a abrirlo.
   const [refrescoDocs, setRefrescoDocs] = useState(0);
@@ -475,7 +478,7 @@ function FilaAnticipo({
               false porque su factura se gestionó fuera de la aplicación, y aquí salían como «No». */}
           <span
             className={`chip ${CLASE_SITUACION[fila.situacion ?? ''] ?? ''}`}
-            title={fila.situacion === 'APROBADO' ? 'Aprobado; falta que contabilidad genere el PDF' : undefined}
+            title={fila.situacion === 'APROBADO' ? 'Aprobado; falta que un administrador genere el PDF y lo envíe a contabilidad' : undefined}
           >
             {ETIQUETA_SITUACION[fila.situacion ?? ''] ?? '—'}
           </span>
@@ -491,6 +494,7 @@ function FilaAnticipo({
               <Dato etiqueta="RUC" valor={fila.rucBeneficiario} />
               <Dato etiqueta="Concepto" valor={fila.concepto} />
               <Dato etiqueta="Tipo de anticipo" valor={fila.tipoAnticipo ?? 'Pago por anticipo'} />
+              {fila.infoParticion && <Dato etiqueta="Partición" valor={fila.infoParticion} />}
               <Dato etiqueta="Área" valor={juntar(fila.areaGeneral, fila.area)} />
               <Dato etiqueta="Sede" valor={fila.sede} />
               <Dato etiqueta="Tipo de operación" valor={fila.tipoOperacion} />
@@ -641,9 +645,31 @@ function FilaAnticipo({
               />
             )}
 
+            {/* Saldo de una partición: se puede cerrar sin factura. Nunca un original. */}
+            {fila.puedeCerrarSaldo && !rindiendo && panel == null && (
+              <div className="acciones">
+                <button type="button" className="boton boton-secundario" onClick={() => setPanel('saldo')}>
+                  Cerrar saldo sin factura
+                </button>
+              </div>
+            )}
+            {panel === 'saldo' && (
+              <CerrarSaldo
+                anticipoId={fila.id}
+                codigo={fila.codigoAnticipo ?? `#${fila.id}`}
+                alTerminar={(mensaje) => {
+                  setResultado(mensaje ?? null);
+                  setPanel(null);
+                  alRendir();
+                }}
+                alCancelar={() => setPanel(null)}
+              />
+            )}
+
             {rindiendo && (
               <RendirFactura
                 fila={fila}
+                puedePartir={fila.puedePartir}
                 alCancelar={() => setRindiendo(false)}
                 alTerminar={(mensaje) => {
                   setResultado(mensaje ?? null);
@@ -663,8 +689,8 @@ function FilaAnticipo({
 /** Etiquetas de la situación, en el lenguaje de quien rinde. */
 const ETIQUETA_SITUACION: Record<string, string> = {
   EN_APROBACION: 'En aprobación',
-  // Aprobado y a la espera de que contabilidad genere el PDF: el paso siguiente a la aprobación.
-  APROBADO: 'Aprobado',
+  // Aprobado; falta que un administrador genere el PDF y lo envíe a contabilidad para pagarlo.
+  APROBADO: 'Listo para contabilidad',
   RECHAZADO: 'Rechazado',
   PAGO_POR_CONFIRMAR: 'Pago por confirmar',
   PENDIENTE_FACTURA: 'Pendiente de factura',

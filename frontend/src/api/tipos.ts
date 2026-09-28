@@ -161,6 +161,12 @@ export interface FilaHistorial {
   tipoAnticipo: string | null;
   /** Directo, pendiente y con PDF: se puede enviar a Costos a mano. */
   puedeEnviarACostos: boolean;
+  /** Rendido parcial: «Saldo de X…» o «Rendido en parte: saldo en Y…». */
+  infoParticion?: string | null;
+  /** Aprobado y con PDF: al rendir por menos del importe se ofrece partir. */
+  puedePartir: boolean;
+  /** Saldo abierto de una partición: se puede cerrar sin factura. */
+  puedeCerrarSaldo: boolean;
   /** Hora (ms, reloj del navegador) hasta la que se puede deshacer; la calcula la pantalla al cargar. */
   deshacerAnulacionHasta?: number;
 }
@@ -642,4 +648,40 @@ export interface RespuestaDirecto {
   solicitud: SolicitudRespuesta | null;
   analisis: AnalisisFactura;
   avisos: string[];
+}
+
+/** Una partición de un anticipo rendido en parte (Administración → Particiones). */
+export interface ParticionAnticipo {
+  id: number;
+  raizCodigo: string;
+  originalSpId: number;
+  saldoSpId: number | null;
+  importeAntes: number;
+  importeRendido: number;
+  importeSaldo: number;
+  moneda: string | null;
+  codigoOriginalAntes: string | null;
+  codigoOriginalDespues: string;
+  codigoSaldo: string;
+  estado: 'INICIADA' | 'SALDO_CREADO' | 'ORIGINAL_AJUSTADO' | 'COMPLETA';
+  error: string | null;
+  creadoPor: string;
+  creadoEn: string;
+  estadoSaldo: string | null;
+  cierreVia: string | null;
+  cierreMotivo: string | null;
+  cerradoPor: string | null;
+}
+
+/** Saldo de partición aún abierto, para la bandeja de Costos. */
+export interface SaldoAbierto {
+  spId: number;
+  codigo: string | null;
+  codigoOriginal: string;
+  razonSocial: string | null;
+  moneda: string | null;
+  importe: number | null;
+  solicitante: string | null;
+  emailUsuario: string | null;
+  desde: string;
 }
