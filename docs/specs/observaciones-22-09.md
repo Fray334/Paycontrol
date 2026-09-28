@@ -194,3 +194,26 @@ Diseño del 27/09/2026 en [rendido-parcial.md](rendido-parcial.md).
 Ampliar la migración a «Anulado» y «Aplicado», y después retirar de la lista de trabajo todo lo
 migrado. Va al final por ser lo único irreversible del lote, y con confirmación explícita antes
 de borrar nada.
+
+**Hecho** (28/09/2026; diseño en migracion-historico.md, 7.5)
+- Se migran «Rendido a contabilidad», «Anulado» y «Aplicado». Una anulación de menos de 5 minutos
+  —aún se puede deshacer— espera.
+- **Desfases**: 271 copias tenían el origen modificado después de copiarse, fuera de PayControl
+  (ni la migración ni la aplicación escribieron en ellos; casi todos el 27/09 entre las 14:00 y las
+  18:00 de Lima). Se marcan DESFASE y «Migrar todo lo pendiente» las pone al día; no se retiran
+  hasta estarlo.
+- **Retiro del origen**: Administración → Histórico → «Retirar del origen», escribiendo RETIRAR.
+  Uno a uno y contra SharePoint: la copia existe y su ID_Origen es el del anticipo, el origen no
+  cambió desde la copia, y cada adjunto está en el histórico. Solo entonces va a la **papelera de
+  reciclaje** (93 días). Lo que no cuadra no se retira y el lote dice por qué.
+- En PayControl nada desaparece: la baja se ve como **archivado**, con expediente y documentos; los
+  documentos se leen del histórico (antes el catálogo los habría desactivado). Si un elemento vuelve
+  de la papelera, deja de estar archivado.
+- Se retira la sonda temporal que relanzaba la copia completa en cada arranque.
+- Probado sin retirar nada (papelera falsa, transacción revertida, lecturas reales): FFWD-PC0209
+  verificado y archivado con sus 3 facturas apuntando al histórico; VB1033-11-25 detectado como
+  desfasado contra SharePoint y no retirado.
+
+**Aprobación**: 1) «Migrar todo lo pendiente» hasta que «Desfasados» y «Aún sin copiar» queden en 0;
+2) escribir RETIRAR y retirar; 3) en SharePoint los retirados están en la papelera y no en la lista;
+4) en PayControl siguen en Historial con «Ubicación: Histórico» y sus documentos se abren.

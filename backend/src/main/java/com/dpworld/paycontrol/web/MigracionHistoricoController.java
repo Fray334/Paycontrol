@@ -62,6 +62,25 @@ public class MigracionHistoricoController {
         return migracion.reintentarFallidos(admin);
     }
 
+    /** Fase 7: cuantos estan listos para retirar del origen, cuantos desfasados y cuantos retirados. */
+    @GetMapping("/retiro")
+    public MigracionHistoricoService.EstadoRetiro estadoRetiro() {
+        return migracion.estadoRetiro();
+    }
+
+    public record RetiroRequest(String confirmacion) {
+    }
+
+    /**
+     * Retira del origen lo verificado (a la papelera de reciclaje, 93 dias). Hay que escribir
+     * RETIRAR en el cuerpo: un clic suelto no basta para quitar algo de la lista de trabajo.
+     */
+    @PostMapping("/retirar")
+    public MigracionHistoricoService.Progreso retirar(@AuthenticationPrincipal AuthenticatedUser admin,
+                                                      @org.springframework.web.bind.annotation.RequestBody RetiroRequest peticion) {
+        return migracion.retirar(admin, peticion == null ? null : peticion.confirmacion());
+    }
+
     @PostMapping("/detener")
     public MigracionHistoricoService.Progreso detener() {
         return migracion.detener();

@@ -167,6 +167,8 @@ export interface FilaHistorial {
   puedePartir: boolean;
   /** Saldo abierto de una partición: se puede cerrar sin factura. */
   puedeCerrarSaldo: boolean;
+  /** Retirado de la lista de trabajo: vive en el histórico. */
+  enHistorico?: boolean;
   /** Hora (ms, reloj del navegador) hasta la que se puede deshacer; la calcula la pantalla al cargar. */
   deshacerAnulacionHasta?: number;
 }

@@ -71,8 +71,9 @@ export function PanelHistorico() {
         <h3>Migración al histórico</h3>
         <p className="texto-ayuda">
           Mueve a <strong>Historico_Anticipos</strong> los anticipos en «Rendido a contabilidad»,
-          con sus adjuntos y su historial de versiones. Primero se simula, después un lote piloto
-          y, cuando esté aprobado, todo lo pendiente.
+          «Anulado» y «Aplicado», con sus adjuntos y su historial de versiones. Primero se simula,
+          después un lote piloto y, cuando esté aprobado, todo lo pendiente. «Migrar todo» también
+          pone al día las copias cuyo origen cambió después de copiarlas.
         </p>
 
         {prep && (
@@ -131,7 +132,8 @@ export function PanelHistorico() {
             onClick={() => {
               if (
                 !confirm(
-                  'Se copiarán a Historico_Anticipos todos los anticipos rendidos que queden pendientes, ' +
+                  'Se copiarán a Historico_Anticipos todos los anticipos rendidos, anulados y aplicados que ' +
+                    'queden pendientes, y se pondrán al día las copias desfasadas, ' +
                     'con sus versiones y adjuntos. Tarda unas 11 horas y se puede detener en cualquier ' +
                     'momento: al relanzarla retoma sin duplicar. La lista de trabajo no se toca. ¿Continuar?',
                 )
@@ -167,7 +169,7 @@ export function PanelHistorico() {
                     ? 'Preparando la lista histórica…'
                     : progreso.fase === 'ESPERANDO_CONEXION'
                       ? `Sin conexión con Microsoft: esperando para reintentar (${progreso.procesados.toLocaleString('es-PE')} de ${progreso.total.toLocaleString('es-PE')})`
-                      : `${progreso.fase === 'MIGRANDO' ? 'Migrando' : 'Revisando'} ${progreso.procesados.toLocaleString('es-PE')} de ${progreso.total.toLocaleString('es-PE')}`}
+                      : `${progreso.fase === 'MIGRANDO' ? 'Migrando' : progreso.fase === 'RETIRANDO' ? 'Retirando del origen' : 'Revisando'} ${progreso.procesados.toLocaleString('es-PE')} de ${progreso.total.toLocaleString('es-PE')}`}
               </strong>
               {progreso.inicio ? ` · desde ${hora(progreso.inicio)}` : ''}
             </p>
@@ -177,6 +179,13 @@ export function PanelHistorico() {
           </div>
         )}
       </div>
+
+      <RetiroOrigen
+        ocupado={pidiendo || enCurso || estado == null}
+        ultimoRetiro={estado?.lotes.find((l) => l.tipo === 'RETIRO')}
+        alLanzar={consultar}
+        enCurso={enCurso}
+      />
 
       {ultimaCopia?.contadores && (
         <ResumenCopia
@@ -505,4 +514,131 @@ function hora(iso: string | null | undefined): string {
   const f = new Date(iso);
   if (Number.isNaN(f.getTime())) return '—';
   return f.toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Lima' });
+}
+
+/**
+ * Retiro del origen (fase 7): lo verificado pasa a la papelera de reciclaje del sitio, recuperable
+ * 93 días. Es lo único de toda la migración que quita algo de la lista de trabajo, así que pide
+ * escribir RETIRAR. En PayControl nada desaparece: el anticipo queda archivado, con su expediente
+ * y sus documentos, que pasan a leerse del histórico.
+ */
+function RetiroOrigen({
+  ocupado,
+  ultimoRetiro,
+  alLanzar,
+  enCurso,
+}: {
+  ocupado: boolean;
+  ultimoRetiro?: LoteMigracion;
+  alLanzar: () => Promise<void>;
+  enCurso: boolean;
+}) {
+  const [cuentas, setCuentas] = useState<{ listos: number; desfase: number; retirados: number; sinCopiar: number } | null>(
+    null,
+  );
+  const [texto, setTexto] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [pidiendo, setPidiendo] = useState(false);
+
+  const cargar = useCallback(async () => {
+    try {
+      setCuentas(await api.get('/api/v1/admin/historico/retiro'));
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : 'No se pudo consultar el retiro.');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!enCurso) void cargar();
+  }, [enCurso, cargar]);
+
+  async function retirar() {
+    setPidiendo(true);
+    setError(null);
+    try {
+      await api.post('/api/v1/admin/historico/retirar', { confirmacion: texto.trim() });
+      setTexto('');
+      await alLanzar();
+    } catch (e) {
+      setError(e instanceof ErrorApi ? e.message : 'No se pudo iniciar el retiro.');
+    } finally {
+      setPidiendo(false);
+    }
+  }
+
+  const c = (ultimoRetiro?.contadores ?? null) as unknown as Record<string, unknown> | null;
+  const n = (clave: string) => Number((c as Record<string, unknown> | null)?.[clave] ?? 0);
+
+  return (
+    <div className="tarjeta">
+      <h3>Retirar del origen</h3>
+      <p className="texto-ayuda">
+        Envía a la <strong>papelera de reciclaje</strong> del sitio (recuperable durante 93 días) lo
+        que ya está copiado y verificado. Antes de retirar cada uno se comprueba contra SharePoint que
+        la copia es suya, que el origen no cambió desde que se copió y que todos sus adjuntos están en
+        el histórico. En PayControl nada desaparece: queda archivado, con su expediente y sus
+        documentos.
+      </p>
+      {error && (
+        <div className="aviso aviso-error" role="alert">
+          {error}
+        </div>
+      )}
+      {cuentas && (
+        <dl className="detalle-anticipo">
+          <div>
+            <dt>Listos para retirar</dt>
+            <dd>{cuentas.listos.toLocaleString('es-PE')}</dd>
+          </div>
+          <div>
+            <dt>Desfasados (cambiaron tras copiarse)</dt>
+            <dd>{cuentas.desfase.toLocaleString('es-PE')}</dd>
+          </div>
+          <div>
+            <dt>Aún sin copiar</dt>
+            <dd>{cuentas.sinCopiar.toLocaleString('es-PE')}</dd>
+          </div>
+          <div>
+            <dt>Ya retirados</dt>
+            <dd>{cuentas.retirados.toLocaleString('es-PE')}</dd>
+          </div>
+        </dl>
+      )}
+      {cuentas && (cuentas.desfase > 0 || cuentas.sinCopiar > 0) && (
+        <p className="aviso aviso-info">
+          Los desfasados y los aún sin copiar no se retiran: primero «Migrar todo lo pendiente» los
+          copia o los pone al día.
+        </p>
+      )}
+      <div className="campo confirmar-retiro">
+        <label htmlFor="confirmar-retiro">
+          Para retirar {cuentas ? cuentas.listos.toLocaleString('es-PE') : ''} anticipos del origen, escriba RETIRAR
+        </label>
+        <input
+          id="confirmar-retiro"
+          value={texto}
+          autoComplete="off"
+          disabled={ocupado || pidiendo}
+          onChange={(e) => setTexto(e.target.value)}
+        />
+      </div>
+      <div className="acciones-migracion">
+        <button
+          type="button"
+          className="boton boton-peligro-solido"
+          disabled={ocupado || pidiendo || texto.trim() !== 'RETIRAR' || !cuentas || cuentas.listos === 0}
+          onClick={() => void retirar()}
+        >
+          {pidiendo ? 'Iniciando…' : 'Retirar del origen lo verificado'}
+        </button>
+      </div>
+      {c && (
+        <p className="texto-ayuda">
+          Último retiro (lote #{ultimoRetiro?.id}, {ultimoRetiro?.estado.toLowerCase()}): {n('RETIRADO')} retirados,{' '}
+          {n('DESFASE')} desfasados, {n('NO_RETIRADO')} no retirados por alguna diferencia y {n('ERROR')} con error.
+          El detalle de cada uno está en la lista de lotes.
+        </p>
+      )}
+    </div>
+  );
 }

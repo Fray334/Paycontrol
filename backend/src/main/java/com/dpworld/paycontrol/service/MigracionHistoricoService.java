@@ -51,6 +51,11 @@ public class MigracionHistoricoService {
     private static final Logger log = LoggerFactory.getLogger(MigracionHistoricoService.class);
 
     static final String ESTADO_RENDIDO = "Rendido a contabilidad";
+    /**
+     * Lo que se mueve al historico: lo rendido y, desde la fase 7 de las observaciones del 22/09,
+     * tambien lo anulado y lo aplicado. Los tres son estados terminales.
+     */
+    static final Set<String> ESTADOS_MIGRABLES = Set.of(ESTADO_RENDIDO, "Anulado", "Aplicado");
 
     private static final List<String> CAMPOS_ORIGEN = List.of(
             "Estado", "C_x00f3_digoAnticipo", "Attachments", "Tipodeoperaci_x00f3_n", "Status_aprob", "Sede");
@@ -104,9 +109,12 @@ public class MigracionHistoricoService {
     private volatile Instant inicioActual;
     private volatile PreparacionCache preparacionCache;
 
+    private final DocumentoService documentos;
+
     public MigracionHistoricoService(SharePointListClient listas, SharePointRestClient rest,
                                      PreparacionHistorico preparacion, JdbcClient jdbc, AuditService audit,
-                                     ObjectMapper json, PaycontrolProperties props) {
+                                     ObjectMapper json, PaycontrolProperties props, DocumentoService documentos) {
+        this.documentos = documentos;
         this.listas = listas;
         this.rest = rest;
         this.preparacion = preparacion;
@@ -292,7 +300,7 @@ public class MigracionHistoricoService {
             do {
                 SharePointListClient.Pagina p = listas.listarElementosConCampos(origen, CAMPOS_ORIGEN, siguiente);
                 for (JsonNode item : p.elementos()) {
-                    if (ESTADO_RENDIDO.equalsIgnoreCase(item.path("fields").path("Estado").asText(""))) {
+                    if (ESTADOS_MIGRABLES.contains(item.path("fields").path("Estado").asText(""))) {
                         rendidos.add(item);
                     }
                 }
@@ -508,6 +516,7 @@ public class MigracionHistoricoService {
     }
 
     public Progreso migrarTodo(String actor) {
+        marcarDesfases();
         List<Long> seleccion = seleccionarPendientes();
         return iniciar("COMPLETA", actor, lote -> ejecutarLote(lote, actor, seleccion));
     }
@@ -561,7 +570,12 @@ public class MigracionHistoricoService {
                         SELECT m.origen_sp_id FROM migracion_item m WHERE m.estado NOT IN ('COMPLETO', 'OMITIDO')
                         UNION
                         SELECT a.sp_id FROM anticipo a
-                        WHERE a.estado = :rendido
+                        WHERE a.estado IN (:estados)
+                          AND a.archivado_en IS NULL
+                          -- Una anulacion recien hecha aun se puede deshacer: no se mueve todavia.
+                          AND NOT EXISTS (SELECT 1 FROM anulacion n
+                                          WHERE n.anticipo_sp_id = a.sp_id AND n.deshecho_en IS NULL
+                                            AND n.anulado_en > NOW() - INTERVAL '5 minutes')
                           AND NOT EXISTS (SELECT 1 FROM migracion_evento e
                                           WHERE e.lote_id = :sim AND e.origen_sp_id = a.sp_id)
                           AND NOT EXISTS (SELECT 1 FROM migracion_item m
@@ -569,7 +583,7 @@ public class MigracionHistoricoService {
                         ORDER BY 1
                         """)
                 .param("sim", simulacion)
-                .param("rendido", ESTADO_RENDIDO)
+                .param("estados", ESTADOS_MIGRABLES)
                 .query(Long.class).list();
         if (ids.isEmpty()) {
             throw new ReglaNegocioException("No queda nada pendiente de migrar: todo lo rendido a contabilidad ya "
@@ -582,6 +596,212 @@ public class MigracionHistoricoService {
     public Progreso piloto(String actor) {
         List<Long> seleccion = seleccionarPiloto();
         return iniciar("PILOTO", actor, lote -> ejecutarLote(lote, actor, seleccion));
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Fase 7: desfases y retiro del origen (docs/specs/migracion-historico.md, 7.5)
+    // ---------------------------------------------------------------------------------
+
+    /** Cuantos hay en cada punto del camino hacia el retiro. */
+    public record EstadoRetiro(int listos, int desfase, int retirados, int sinCopiar) {
+    }
+
+    /**
+     * Marca como DESFASE las copias cuyo origen cambio despues de copiarlas. No se retiran hasta
+     * ponerse al dia: «Migrar todo lo pendiente» las retoma y el historico recibe los cambios
+     * (RF-13). El 28/09/2026 habia 271, modificadas fuera de PayControl despues de copiarlas.
+     */
+    public int marcarDesfases() {
+        int n = jdbc.sql("""
+                        UPDATE migracion_item m SET estado = 'DESFASE', actualizado_en = NOW()
+                        FROM anticipo a
+                        WHERE a.sp_id = m.origen_sp_id AND m.estado = 'COMPLETO' AND m.retirado_en IS NULL
+                          AND a.archivado_en IS NULL
+                          AND a.sp_modified > m.origen_modificado + INTERVAL '1 second'
+                        """)
+                .update();
+        if (n > 0) {
+            log.info("Copias en el historico desfasadas respecto del origen: {}", n);
+        }
+        return n;
+    }
+
+    public EstadoRetiro estadoRetiro() {
+        marcarDesfases();
+        int listos = seleccionarRetirables().size();
+        int desfase = jdbc.sql("SELECT COUNT(*) FROM migracion_item WHERE estado = 'DESFASE' AND retirado_en IS NULL")
+                .query(Integer.class).single();
+        int retirados = jdbc.sql("SELECT COUNT(*) FROM migracion_item WHERE retirado_en IS NOT NULL")
+                .query(Integer.class).single();
+        int sinCopiar = jdbc.sql("""
+                        SELECT COUNT(*) FROM anticipo a
+                        WHERE a.estado IN (:estados) AND a.archivado_en IS NULL
+                          AND NOT EXISTS (SELECT 1 FROM migracion_item m
+                                          WHERE m.origen_sp_id = a.sp_id AND m.estado IN ('COMPLETO', 'DESFASE'))
+                        """)
+                .param("estados", ESTADOS_MIGRABLES)
+                .query(Integer.class).single();
+        return new EstadoRetiro(listos, desfase, retirados, sinCopiar);
+    }
+
+    /**
+     * Retira del origen lo verificado: lo envia a la papelera de reciclaje del sitio (recuperable
+     * 93 dias). Pide escribir RETIRAR: es la unica operacion de toda la migracion que quita algo
+     * de la lista de trabajo.
+     */
+    public Progreso retirar(AuthenticatedUser admin, String confirmacion) {
+        if (confirmacion == null || !"RETIRAR".equals(confirmacion.trim())) {
+            throw new ReglaNegocioException("Para retirar del origen escriba RETIRAR");
+        }
+        marcarDesfases();
+        List<Long> seleccion = seleccionarRetirables();
+        if (seleccion.isEmpty()) {
+            throw new ReglaNegocioException("No hay nada verificado que retirar del origen");
+        }
+        return iniciar("RETIRO", admin.email(), lote -> retirarLote(lote, admin.email(), seleccion));
+    }
+
+    /**
+     * Copiados, al dia con el origen, terminados y fuera del plazo para deshacer una anulacion.
+     * La comprobacion definitiva se repite contra SharePoint uno a uno al retirar.
+     */
+    List<Long> seleccionarRetirables() {
+        return jdbc.sql("""
+                        SELECT m.origen_sp_id FROM migracion_item m
+                        JOIN anticipo a ON a.sp_id = m.origen_sp_id
+                        WHERE m.estado = 'COMPLETO' AND m.retirado_en IS NULL AND m.historico_sp_id IS NOT NULL
+                          AND a.archivado_en IS NULL AND a.estado IN (:estados)
+                          AND a.sp_modified <= m.origen_modificado + INTERVAL '1 second'
+                          AND NOT EXISTS (SELECT 1 FROM anulacion n
+                                          WHERE n.anticipo_sp_id = a.sp_id AND n.deshecho_en IS NULL
+                                            AND n.anulado_en > NOW() - INTERVAL '5 minutes')
+                        ORDER BY m.origen_sp_id
+                        """)
+                .param("estados", ESTADOS_MIGRABLES)
+                .query(Long.class).list();
+    }
+
+    private void retirarLote(long lote, String actor, List<Long> ids) {
+        long inicio = System.nanoTime();
+        String estadoFinal = "TERMINADO";
+        String mensaje = null;
+        Map<String, Integer> resultados = new LinkedHashMap<>();
+        try {
+            Contexto ctx = new Contexto(lote, "LOTE-" + lote, props.graph().lists().anticipos(),
+                    props.graph().lists().historico(), ZoneId.of("America/Los_Angeles"), Map.of());
+            total.set(ids.size());
+            fase = "RETIRANDO";
+            for (long id : ids) {
+                if (cancelar.get()) {
+                    estadoFinal = "DETENIDO";
+                    break;
+                }
+                Resultado r = retirarUno(ctx, id);
+                resultados.merge(r.resultado(), 1, Integer::sum);
+                procesados.incrementAndGet();
+                guardarContadores(lote, contadoresLote(resultados, 0, 0, inicio));
+            }
+        } catch (Exception e) {
+            estadoFinal = "FALLIDO";
+            mensaje = "El retiro se interrumpió: " + e.getMessage();
+            log.warn("Lote de retiro {} interrumpido: {}", lote, e.getMessage());
+        } finally {
+            Map<String, Object> c = contadoresLote(resultados, 0, 0, inicio);
+            cerrarLote(lote, estadoFinal, c, mensaje);
+            log.info("Lote de retiro {} {}: {}", lote, estadoFinal, c);
+            audit.ok(actor, "HISTORICO_LOTE_TERMINADO", "historico/lote/" + lote, Map.of("estado", estadoFinal));
+            fase = null;
+            enCurso.set(false);
+        }
+    }
+
+    /**
+     * Retira un elemento. Antes, contra SharePoint y no contra el espejo: la copia existe y es la
+     * suya, el origen no cambio desde que se copio y cada adjunto del origen esta en el historico.
+     * Si algo no cuadra no se retira y queda dicho por que. Nunca lanza.
+     */
+    private Resultado retirarUno(Contexto ctx, long id) {
+        long inicio = System.nanoTime();
+        Map<String, Object> detalle = new LinkedHashMap<>();
+        List<String> problemas = new ArrayList<>();
+        List<String> avisos = new ArrayList<>();
+        try {
+            record Copia(long historicoId, Instant origenModificado) {
+            }
+            Copia copia = jdbc.sql("""
+                            SELECT historico_sp_id, EXTRACT(EPOCH FROM origen_modificado) AS modificado
+                            FROM migracion_item WHERE origen_sp_id = :id
+                            """)
+                    .param("id", id)
+                    .query((rs, n) -> new Copia(rs.getLong("historico_sp_id"),
+                            rs.getObject("modificado") == null ? null
+                                    : Instant.ofEpochMilli(Math.round(rs.getDouble("modificado") * 1000))))
+                    .single();
+            detalle.put("historicoId", copia.historicoId());
+
+            JsonNode h = llamada(() -> listas.obtenerElemento(ctx.historico(), copia.historicoId())).path("fields");
+            if (h.path("ID_Origen").asLong(-1) != id) {
+                problemas.add("La copia del histórico no es de este anticipo (ID_Origen " + h.path("ID_Origen").asText("vacío") + ")");
+                return registrar(ctx, id, "NO_RETIRADO", detalle, problemas, avisos, inicio, 0, 0);
+            }
+
+            JsonNode f = llamada(() -> listas.obtenerElemento(ctx.origen(), id)).path("fields");
+            detalle.put("codigo", f.path("C_x00f3_digoAnticipo").asText(null));
+            if (!ESTADOS_MIGRABLES.contains(f.path("Estado").asText(""))) {
+                problemas.add("Su estado es «" + f.path("Estado").asText("") + "»: ya no es de los que se retiran");
+                return registrar(ctx, id, "NO_RETIRADO", detalle, problemas, avisos, inicio, 0, 0);
+            }
+            Instant modificado = instanteDe(f.path("Modified"));
+            Instant copiado = copia.origenModificado();
+            if (modificado == null || copiado == null || modificado.isAfter(copiado.plusSeconds(1))) {
+                jdbc.sql("UPDATE migracion_item SET estado = 'DESFASE', actualizado_en = NOW() WHERE origen_sp_id = :id")
+                        .param("id", id).update();
+                avisos.add("Cambió en el origen después de copiarlo: se pone al día con «Migrar todo lo pendiente»");
+                return registrar(ctx, id, "DESFASE", detalle, problemas, avisos, inicio, 0, 0);
+            }
+
+            List<SharePointRestClient.Adjunto> enOrigen = f.path("Attachments").asBoolean(false)
+                    ? llamada(() -> rest.listarAdjuntosDe(ctx.origen(), id)) : List.of();
+            if (!enOrigen.isEmpty()) {
+                Set<String> enHistorico = new HashSet<>();
+                llamada(() -> rest.listarAdjuntosDe(ctx.historico(), copia.historicoId()))
+                        .forEach(a -> enHistorico.add(a.nombre()));
+                List<String> faltan = enOrigen.stream().map(SharePointRestClient.Adjunto::nombre)
+                        .filter(nombre -> !enHistorico.contains(nombre)).toList();
+                if (!faltan.isEmpty()) {
+                    problemas.add("Adjuntos que no están en el histórico: " + String.join(", ", faltan));
+                    return registrar(ctx, id, "NO_RETIRADO", detalle, problemas, avisos, inicio, 0, 0);
+                }
+            }
+            detalle.put("adjuntos", enOrigen.size());
+
+            // Archivado antes de reciclar: la sincronizacion vera la baja y, al estar archivado, no
+            // borrara el anticipo del espejo ni su expediente.
+            jdbc.sql("UPDATE anticipo SET historico_sp_id = :h, archivado_en = NOW() WHERE sp_id = :id")
+                    .param("h", copia.historicoId()).param("id", id).update();
+            try {
+                llamada(() -> {
+                    rest.reciclar(ctx.origen(), id);
+                    return null;
+                });
+            } catch (RuntimeException e) {
+                jdbc.sql("UPDATE anticipo SET archivado_en = NULL WHERE sp_id = :id").param("id", id).update();
+                throw e;
+            }
+            jdbc.sql("UPDATE migracion_item SET retirado_en = NOW(), actualizado_en = NOW() WHERE origen_sp_id = :id")
+                    .param("id", id).update();
+
+            // Los documentos pasan a leerse del historico (DocumentoService mira ahi si esta archivado).
+            try {
+                documentos.repasarCatalogo(id);
+            } catch (Exception e) {
+                avisos.add("Los documentos se reapuntarán al histórico la próxima vez que se abra: " + e.getMessage());
+            }
+            return registrar(ctx, id, "RETIRADO", detalle, problemas, avisos, inicio, 0, enOrigen.size());
+        } catch (Exception e) {
+            problemas.add(e.getMessage());
+            return registrar(ctx, id, "ERROR", detalle, problemas, avisos, inicio, 0, 0);
+        }
     }
 
     private Progreso iniciar(String tipo, String actor, java.util.function.LongConsumer trabajo) {
@@ -785,8 +1005,8 @@ public class MigracionHistoricoService {
             iniciarControl(id, ctx.lote(), null);
             JsonNode f = llamada(() -> listas.obtenerElemento(ctx.origen(), id)).path("fields");
             detalle.put("codigo", f.path("C_x00f3_digoAnticipo").asText(null));
-            if (!ESTADO_RENDIDO.equalsIgnoreCase(f.path("Estado").asText(""))) {
-                avisos.add("Su estado ya no es «Rendido a contabilidad» sino «" + f.path("Estado").asText("") + "»");
+            if (!ESTADOS_MIGRABLES.contains(f.path("Estado").asText(""))) {
+                avisos.add("Su estado ya no es de los que se migran sino «" + f.path("Estado").asText("") + "»");
                 guardarControl(id, "OMITIDO", null, null, null, null, null, problemas, avisos, null, null, false);
                 return registrar(ctx, id, "OMITIDO", detalle, problemas, avisos, inicio, 0, 0);
             }

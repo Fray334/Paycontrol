@@ -85,7 +85,9 @@ public class HistorialService {
                        /* Aprobado y con PDF: al rendir se ofrece partir si lo facturado es menor. */
                        boolean puedePartir,
                        /* Saldo abierto de una particion: se puede cerrar sin factura (Aplicado). */
-                       boolean puedeCerrarSaldo) {
+                       boolean puedeCerrarSaldo,
+                       /* Retirado de la lista de trabajo: vive en el historico (fase 7). */
+                       boolean enHistorico) {
     }
 
     public record Pagina(List<Fila> filas, long total, int pagina, int tamano, boolean alcanceGlobal) {
@@ -176,7 +178,8 @@ public class HistorialService {
                        (SELECT 'Rendido en parte: saldo en ' || string_agg(p.codigo_saldo, ', ' ORDER BY p.id)
                                || ' · importe original ' || COALESCE(MIN(p.moneda) || ' ', '') || MAX(p.importe_antes)
                         FROM particion p WHERE p.original_sp_id = anticipo.sp_id) AS info_partido,
-                       status_aprob = 'Approved' AND pdf_generado AS partible
+                       status_aprob = 'Approved' AND pdf_generado AS partible,
+                       archivado_en IS NOT NULL AS en_historico
                 FROM anticipo
                 """ + where + " ORDER BY " + prioridad + columna + " " + direccion + ", sp_id DESC "
                 + " LIMIT :limite OFFSET :desplazamiento";
@@ -256,7 +259,8 @@ public class HistorialService {
                             rs.getString("info_saldo") != null
                                     && (SituacionService.PENDIENTE_FACTURA.equals(situacion)
                                         || SituacionService.PAGO_POR_CONFIRMAR.equals(situacion))
-                                    && (puedeRendir || usuario.tieneRol(com.dpworld.paycontrol.security.AuthenticatedUser.Role.COSTOS)));
+                                    && (puedeRendir || usuario.tieneRol(com.dpworld.paycontrol.security.AuthenticatedUser.Role.COSTOS)),
+                            rs.getBoolean("en_historico"));
                 })
                 .list();
 

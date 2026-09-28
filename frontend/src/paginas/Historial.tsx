@@ -495,6 +495,9 @@ function FilaAnticipo({
               <Dato etiqueta="Concepto" valor={fila.concepto} />
               <Dato etiqueta="Tipo de anticipo" valor={fila.tipoAnticipo ?? 'Pago por anticipo'} />
               {fila.infoParticion && <Dato etiqueta="Partición" valor={fila.infoParticion} />}
+              {fila.enHistorico && (
+                <Dato etiqueta="Ubicación" valor="Histórico (retirado de la lista de trabajo)" />
+              )}
               <Dato etiqueta="Área" valor={juntar(fila.areaGeneral, fila.area)} />
               <Dato etiqueta="Sede" valor={fila.sede} />
               <Dato etiqueta="Tipo de operación" valor={fila.tipoOperacion} />

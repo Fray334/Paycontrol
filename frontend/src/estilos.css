@@ -1580,3 +1580,6 @@ body {
   border-bottom: 1px solid #eef0f4; }
 .saldos-abiertos li .boton { margin: 0 0 0 auto; }
 .saldos-abiertos ul { list-style: none; padding: 0; margin: 8px 0 0; }
+
+/* --- Retiro del origen (fase 7) ----------------------------------------------------------- */
+.confirmar-retiro { max-width: 420px; margin: 12px 0; }

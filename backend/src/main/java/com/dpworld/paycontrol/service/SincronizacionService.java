@@ -576,8 +576,26 @@ public class SincronizacionService {
         }
 
         String ids = vistos.stream().map(String::valueOf).collect(Collectors.joining(","));
-        int retirados = jdbc.sql(
-                        "DELETE FROM anticipo WHERE sp_id <> ALL (string_to_array(:ids, ',')::bigint[])")
+        // Los ausentes que estan en el historico se archivan; solo se borran los que no.
+        int archivados = jdbc.sql("""
+                        UPDATE anticipo a
+                        SET archivado_en = COALESCE(a.archivado_en, NOW()),
+                            historico_sp_id = COALESCE(a.historico_sp_id, m.historico_sp_id)
+                        FROM migracion_item m
+                        WHERE m.origen_sp_id = a.sp_id AND m.estado IN ('COMPLETO', 'DESFASE')
+                          AND m.historico_sp_id IS NOT NULL
+                          AND a.sp_id <> ALL (string_to_array(:ids, ',')::bigint[])
+                          AND a.archivado_en IS NULL
+                        """)
+                .param("ids", ids)
+                .update();
+        if (archivados > 0) {
+            log.info("Archivados {} anticipos que ya solo estan en el historico", archivados);
+        }
+        int retirados = jdbc.sql("""
+                        DELETE FROM anticipo
+                        WHERE sp_id <> ALL (string_to_array(:ids, ',')::bigint[]) AND archivado_en IS NULL
+                        """)
                 .param("ids", ids)
                 .update();
 
@@ -689,6 +707,25 @@ public class SincronizacionService {
             // SharePoint las rechazaba con "Item does not exist".
             if ((item.has("@removed") || item.has("deleted")) && item.hasNonNull("id")) {
                 long id = Long.parseLong(item.get("id").asText());
+                // Lo que ya esta copiado en el historico no se borra del espejo: se archiva, y sigue
+                // visible en PayControl con su expediente y sus documentos (fase 7).
+                int archivados = jdbc.sql("""
+                                UPDATE anticipo
+                                SET archivado_en = COALESCE(archivado_en, NOW()),
+                                    historico_sp_id = COALESCE(historico_sp_id,
+                                        (SELECT m.historico_sp_id FROM migracion_item m
+                                         WHERE m.origen_sp_id = :id AND m.estado IN ('COMPLETO', 'DESFASE')))
+                                WHERE sp_id = :id
+                                  AND (historico_sp_id IS NOT NULL OR EXISTS (
+                                       SELECT 1 FROM migracion_item m
+                                       WHERE m.origen_sp_id = :id AND m.estado IN ('COMPLETO', 'DESFASE')
+                                         AND m.historico_sp_id IS NOT NULL))
+                                """)
+                        .param("id", id).update();
+                if (archivados > 0) {
+                    log.info("Anticipo {} ya no esta en la lista de trabajo; queda archivado (esta en el historico)", id);
+                    return true;
+                }
                 jdbc.sql("DELETE FROM anticipo WHERE sp_id = :id").param("id", id).update();
                 jdbc.sql("DELETE FROM expediente WHERE anticipo_sp_id = :id").param("id", id).update();
                 log.info("Anticipo {} eliminado en SharePoint; se retira del espejo", id);
@@ -753,6 +790,8 @@ public class SincronizacionService {
                             sp_modified = EXCLUDED.sp_modified,
                             sp_etag = EXCLUDED.sp_etag,
                             sincronizado_en = NOW(),
+                            -- Si vuelve a estar en la lista (restaurado de la papelera), deja de estar archivado.
+                            archivado_en = NULL,
                             actualizado_en = NOW()
                         """)
                 .param("spId", spId)

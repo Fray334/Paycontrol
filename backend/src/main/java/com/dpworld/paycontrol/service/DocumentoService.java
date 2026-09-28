@@ -68,11 +68,15 @@ public class DocumentoService {
     private final IdentidadService identidad;
     private final AuditService audit;
 
+    private final com.dpworld.paycontrol.config.PaycontrolProperties props;
+
     public DocumentoService(JdbcClient jdbc,
                             SharePointRestClient sharePoint,
                             AnticipoRepository anticipos,
                             IdentidadService identidad,
-                            AuditService audit) {
+                            AuditService audit,
+                            com.dpworld.paycontrol.config.PaycontrolProperties props) {
+        this.props = props;
         this.jdbc = jdbc;
         this.sharePoint = sharePoint;
         this.anticipos = anticipos;
@@ -246,7 +250,16 @@ public class DocumentoService {
     /** Sincroniza la ficha de los adjuntos de SharePoint. No descarga contenido. */
     @Transactional
     public int repasarCatalogo(long anticipoSpId) {
-        List<SharePointRestClient.Adjunto> enOrigen = sharePoint.listarAdjuntos(anticipoSpId);
+        // Retirado del origen (fase 7): sus adjuntos viven en el historico. Leerlos de la lista de
+        // trabajo los daria todos por desaparecidos y se desactivarian.
+        Long enHistorico = jdbc.sql("""
+                        SELECT historico_sp_id FROM anticipo
+                        WHERE sp_id = :id AND archivado_en IS NOT NULL AND historico_sp_id IS NOT NULL
+                        """)
+                .param("id", anticipoSpId).query(Long.class).optional().orElse(null);
+        List<SharePointRestClient.Adjunto> enOrigen = enHistorico != null
+                ? sharePoint.listarAdjuntosDe(props.graph().lists().historico(), enHistorico)
+                : sharePoint.listarAdjuntos(anticipoSpId);
 
         for (SharePointRestClient.Adjunto a : enOrigen) {
             jdbc.sql("""
