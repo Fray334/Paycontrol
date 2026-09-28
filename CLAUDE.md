@@ -72,7 +72,7 @@ Browser (React)
    │  Authorization: Bearer <Firebase ID token>, X-Turnstile-Token
    ▼
 Backend (Spring Boot)              ← the only thing that holds Microsoft credentials
-   ├── verifies identity, domain, MFA
+   ├── verifies identity, access list, MFA
    ├── validates input against a whitelist
    ├── applies business rules
    ├── audits
@@ -103,7 +103,8 @@ identifiers, tokens, or endpoints leak into anything sent to the client.
   (`MicrosoftTokenProvider`, `RefreshTokenProvider`, `MsCredentialStore`,
   `ClientCredentialsProvider`). This package is the sole owner of Microsoft credentials
   and endpoints.
-- `security/` — `AuthTokenFilter` (verifies Firebase/Entra ID token → domain → MFA →
+- `security/` — `AuthTokenFilter` (verifies Firebase/Entra ID token → access list (`acceso_autorizado`, not
+  email domain: customs agencies use any provider; see `AccesoService`) → MFA →
   verified email, in that order), `RateLimitFilter`, `TurnstileVerifier`, `AuditService`.
   Filter order is deliberate: trace → rate-limit → authenticate (see `SecurityConfig`).
 - `domain/` — JPA entities (Postgres mirror + PayControl-only state: `Bloqueo`,

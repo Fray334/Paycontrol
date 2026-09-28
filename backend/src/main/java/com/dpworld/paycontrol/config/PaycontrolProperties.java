@@ -36,7 +36,6 @@ public record PaycontrolProperties(
     /** Autenticacion del usuario final. Intercambiable entre Firebase y Entra ID. */
     public record Auth(
             @DefaultValue("firebase") Provider provider,
-            @DefaultValue("pe.dpworld.com,dpworld.com") List<String> allowedDomains,
             @DefaultValue("true") boolean requireMfa,
             @DefaultValue("true") boolean requireVerifiedEmail,
             Firebase firebase,

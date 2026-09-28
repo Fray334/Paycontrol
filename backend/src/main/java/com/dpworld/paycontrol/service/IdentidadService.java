@@ -231,6 +231,7 @@ public class IdentidadService {
         if (email == null || !email.contains("@")) {
             throw new ReglaNegocioException("Indique un correo valido");
         }
+        prepararAccesoParaRol(email);
         jdbc.sql("""
                     INSERT INTO admin_general (email, creado_por, nota)
                     VALUES (:email, :por, :nota)
@@ -275,6 +276,30 @@ public class IdentidadService {
         }
         invalidarCacheAdmins();
         log.warn("{} revoco el rol de administrador general a {}", solicitante, objetivo);
+    }
+
+    /**
+     * Antes de conceder un rol. Una agencia de aduana es solo solicitante (F6): se lee la tabla
+     * directamente, activa o no, porque una agencia desactivada tampoco debe quedar con roles
+     * para cuando se reactive.
+     */
+    private void prepararAccesoParaRol(String email) {
+        boolean agencia = jdbc.sql("SELECT EXISTS (SELECT 1 FROM acceso_autorizado WHERE email = :e AND tipo = 'AGENCIA')")
+                .param("e", email.trim().toLowerCase(Locale.ROOT))
+                .query(Boolean.class).single();
+        if (agencia) {
+            throw new ReglaNegocioException("Ese correo es de una agencia de aduana: solo puede registrar y rendir sus "
+                    + "anticipos, no recibir roles.");
+        }
+        // Quien recibe un rol entra: se anade a la lista como interno si aun no estaba. Si estaba
+        // desactivado se respeta; el rol no reactiva el acceso.
+        jdbc.sql("""
+                    INSERT INTO acceso_autorizado (email, tipo, origen, creado_por, nota)
+                    VALUES (:e, 'INTERNO', 'AUTOMATICO', 'sincronizacion', 'Recibió un rol')
+                    ON CONFLICT (email) DO NOTHING
+                    """)
+                .param("e", email.trim().toLowerCase(Locale.ROOT))
+                .update();
     }
 
     private void exigirAdminGeneral(String email) {
@@ -393,6 +418,7 @@ public class IdentidadService {
             || valido == AuthenticatedUser.Role.SOLICITANTE) {
             throw new ReglaNegocioException("Ese rol no se concede desde el panel");
         }
+        prepararAccesoParaRol(email);
         jdbc.sql("""
                     INSERT INTO usuario_rol (email, rol, creado_por)
                     VALUES (:email, :rol, :por)
@@ -662,6 +688,7 @@ public class IdentidadService {
         if (areaClave == null || areaClave.isBlank()) {
             throw new ReglaNegocioException("Indique el area");
         }
+        prepararAccesoParaRol(email);
         jdbc.sql("""
                     INSERT INTO admin_area (email, area_clave, creado_por)
                     VALUES (:email, :area, :por)

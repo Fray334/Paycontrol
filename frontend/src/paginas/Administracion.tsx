@@ -17,6 +17,7 @@ import { PanelIntegrales } from '../componentes/PanelIntegrales';
 import { PanelHistorico } from '../componentes/PanelHistorico';
 import { PanelAvisos } from '../componentes/PanelAvisos';
 import { PanelParticiones } from '../componentes/PanelParticiones';
+import { PanelAccesos } from '../componentes/PanelAccesos';
 
 /**
  * Panel de administracion.
@@ -30,7 +31,7 @@ import { PanelParticiones } from '../componentes/PanelParticiones';
  * cadena cuando llega una solicitud. Aqui se ve antes de que pase.
  */
 
-type Pestana = 'aprobadores' | 'identidad' | 'sincronizacion' | 'historico' | 'avisos' | 'particiones';
+type Pestana = 'aprobadores' | 'accesos' | 'identidad' | 'sincronizacion' | 'historico' | 'avisos' | 'particiones';
 
 export function Administracion({ alVolver }: { alVolver: () => void }) {
   const [pestana, setPestana] = useState<Pestana>('aprobadores');
@@ -56,6 +57,15 @@ export function Administracion({ alVolver }: { alVolver: () => void }) {
           onClick={() => setPestana('aprobadores')}
         >
           Aprobadores
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pestana === 'accesos'}
+          className={`pestana${pestana === 'accesos' ? ' activa' : ''}`}
+          onClick={() => setPestana('accesos')}
+        >
+          Accesos
         </button>
         <button
           type="button"
@@ -105,6 +115,7 @@ export function Administracion({ alVolver }: { alVolver: () => void }) {
       </nav>
 
       {pestana === 'aprobadores' && <PanelAprobadores />}
+      {pestana === 'accesos' && <PanelAccesos />}
       {pestana === 'identidad' && <PanelIdentidad />}
       {pestana === 'sincronizacion' && <PanelSincronizacion />}
       {pestana === 'historico' && <PanelHistorico />}

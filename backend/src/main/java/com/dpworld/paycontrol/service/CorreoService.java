@@ -138,6 +138,41 @@ public class CorreoService {
     }
 
     // ---------------------------------------------------------------------------------
+    // Acceso (F6): enlace para definir la contrasena
+    // ---------------------------------------------------------------------------------
+
+    /**
+     * Enlace para crear la contrasena (cuenta nueva) o cambiarla (cuenta existente).
+     *
+     * <p>El enlace lleva a la propia aplicacion, no a la pagina de Firebase: la persona ve la misma
+     * marca que en el acceso, y desde ahi sigue al segundo factor sin cambiar de sitio. A las
+     * agencias les llega desde el buzon corporativo, que es lo que les dice que no es un engano.
+     */
+    public void enlaceAcceso(String destino, String codigo, boolean cuentaNueva) {
+        String url = props.correo().urlAplicacion().replaceAll("/+$", "") + "/definir-contrasena?oobCode="
+                + java.net.URLEncoder.encode(codigo, java.nio.charset.StandardCharsets.UTF_8);
+        String titulo = cuentaNueva ? "Cree su contraseña de PayControl" : "Cambie su contraseña de PayControl";
+        StringBuilder cuerpo = new StringBuilder();
+        cuerpo.append(parrafo(cuentaNueva
+                ? "Su correo <strong>" + escapar(destino) + "</strong> está autorizado para registrar solicitudes "
+                  + "de anticipo en PayControl. Para entrar por primera vez, cree su contraseña con el botón de abajo."
+                : "Se pidió cambiar la contraseña de <strong>" + escapar(destino) + "</strong> en PayControl. "
+                  + "Si no lo pidió usted, ignore este correo: su contraseña actual sigue valiendo."));
+        cuerpo.append(parrafo("Después le pediremos configurar la verificación en dos pasos con una aplicación de "
+                + "autenticación en su teléfono (Google Authenticator, Microsoft Authenticator o similar)."
+                + (cuentaNueva ? "" : " Si ya la tiene configurada, se mantiene.")));
+        cuerpo.append(parrafo("<span style=\"color:" + SUAVE + ";font-size:12px;\">El enlace sirve una sola vez y "
+                + "caduca en una hora. Si caduca, pida otro en la pantalla de acceso con «¿Primera vez u olvidó su "
+                + "contraseña?».</span>"));
+        List<GraphMailClient.Adjunto> incrustados = logo == null ? List.of()
+                : List.of(new GraphMailClient.Adjunto("dpworld-logo.png", "image/png", logo, CID_LOGO));
+        mail.enviar(List.of(destino), List.of(), titulo,
+                marcoConBanda(titulo, "Acceso", titulo, "", cuerpo.toString(),
+                        cuentaNueva ? "Crear mi contraseña" : "Cambiar mi contraseña", url),
+                incrustados);
+    }
+
+    // ---------------------------------------------------------------------------------
     // Avisos de pendientes (fase 3)
     // ---------------------------------------------------------------------------------
 
@@ -496,7 +531,11 @@ public class CorreoService {
 
     private String marcoConBanda(String preheader, String etiqueta, String titulo, String prueba, String cuerpo,
                                  String textoBoton) {
-        String url = props.correo().urlAplicacion();
+        return marcoConBanda(preheader, etiqueta, titulo, prueba, cuerpo, textoBoton, props.correo().urlAplicacion());
+    }
+
+    private String marcoConBanda(String preheader, String etiqueta, String titulo, String prueba, String cuerpo,
+                                 String textoBoton, String url) {
         return """
                 <!DOCTYPE html>
                 <html lang="es"><head><meta charset="utf-8">

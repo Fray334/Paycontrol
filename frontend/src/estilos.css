@@ -1583,3 +1583,47 @@ body {
 
 /* --- Retiro del origen (fase 7) ----------------------------------------------------------- */
 .confirmar-retiro { max-width: 420px; margin: 12px 0; }
+
+/* ---------------------------------------------------------------------------------------
+ * Acceso (F6): pedir el enlace, definir la contraseña y Administración → Accesos
+ * ------------------------------------------------------------------------------------- */
+.titulo-acceso { font-size: 17px; font-weight: 600; margin: 0 0 4px; color: var(--texto); }
+.texto-aviso { color: var(--aviso); }
+
+.chip-neutro { background: #eef1f5; color: var(--texto-suave); }
+.chip-error { background: var(--error-fondo); color: var(--error); }
+.chip-agencia { background: #f3eefc; color: #5b3a9b; }
+
+.panel-accesos { display: flex; flex-direction: column; gap: 16px; }
+.panel-accesos > .tarjeta, .panel-accesos > .aviso { margin: 0; }
+
+.barra-filtros {
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+  margin: 12px 0;
+}
+.segmentado { display: flex; flex-wrap: wrap; gap: 6px; }
+.segmento {
+  border: 1px solid var(--borde); border-radius: 999px; background: var(--superficie); color: var(--texto);
+  padding: 6px 12px; font-size: 13px; cursor: pointer;
+}
+.segmento.activo { background: var(--azul-oscuro); border-color: var(--azul-oscuro); color: #fff; }
+.segmento-n { font-variant-numeric: tabular-nums; opacity: 0.75; margin-left: 4px; }
+.buscador-accesos, .confirmar-desactivar input {
+  min-width: 0; padding: 8px 10px; font: inherit; font-size: 14px; color: var(--texto);
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: 8px;
+}
+.buscador-accesos { flex: 0 1 260px; }
+.buscador-accesos:focus, .confirmar-desactivar input:focus { outline: 2px solid var(--azul-claro); outline-offset: 1px; }
+@media (max-width: 640px) { .buscador-accesos { flex-basis: 100%; } }
+.tabla-accesos td { vertical-align: top; }
+.correo-acceso { overflow-wrap: anywhere; }
+.tabla-historial tr.fila-apagada td { color: var(--texto-suave); }
+.tabla-historial th.num, .tabla-historial td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.columna-acciones { text-align: right; white-space: nowrap; }
+.acciones-acceso { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.acciones-acceso .boton, .columna-acciones > .boton { margin: 0; }
+.confirmar-desactivar { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.confirmar-desactivar input { width: 180px; }
+.confirmar-desactivar .boton { margin: 0; }
+.confirmar-desactivar div { display: flex; gap: 8px; }
+.panel-accesos .formulario-aprobador .casilla { margin: 12px 0 14px; }

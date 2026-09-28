@@ -1,7 +1,7 @@
 # Configuración de Firebase Authentication para PayControl
 
 Guía completa desde cero. Al terminar tendrás login con segundo factor obligatorio,
-restringido a los dominios de DP World, y las credenciales listas para el `.env`.
+restringido a la lista de correos autorizados, y las credenciales listas para el `.env`.
 
 Tiempo estimado: 30–40 minutos.
 
@@ -18,13 +18,13 @@ código TOTP        ────────▶ valida
                    ◀──────── ID token (JWT firmado)
 ID token           ─────────────────────────────────────▶ verifica firma con
   (Authorization: Bearer)                                 claves públicas de Google
-                                                          comprueba dominio, MFA
+                                                          comprueba lista, MFA
                                                           y correo verificado
 ```
 
 Punto importante: **Firebase autentica, el backend autoriza**. Firebase confirma quién
 es la persona; quién puede hacer qué lo decide el backend con
-`paycontrol.auth.allowed-domains` y `paycontrol.rules.admin-emails`. Nunca confíes en un
+la lista de acceso (`acceso_autorizado`) y `paycontrol.rules.admin-emails`. Nunca confíes en un
 claim del cliente para dar permisos.
 
 ---
@@ -49,7 +49,7 @@ claim del cliente para dar permisos.
      exigir MFA de forma coherente.
 
 > **¿Y Google como proveedor?** Si lo habilitas, alguien con un Gmail personal podría
-> autenticarse. El backend lo rechazaría por dominio, pero es ruido innecesario en los
+> autenticarse. El backend lo rechazaría por no estar en la lista, pero es ruido innecesario en los
 > logs. Con correo y contraseña más MFA es suficiente y el control es más simple.
 
 ---
@@ -115,20 +115,22 @@ Mientras tanto el backend ya rechaza a quien no tenga segundo factor, porque
 `AUTH_REQUIRE_MFA=true` comprueba el claim `sign_in_second_factor` del token. Durante el
 despliegue inicial conviene dejarlo en `false` y activarlo cuando todos estén inscritos.
 
-## Paso 4 — Restringir dominios
+## Paso 4 — Restringir quién entra
 
-Dos capas, ambas necesarias:
+Desde el 28/09/2026 no se filtra por dominio sino por **lista de correos** (F6, ver
+[`specs/acceso-lista-blanca.md`](specs/acceso-lista-blanca.md)): las agencias de aduana entran
+con correos de cualquier proveedor. Tres capas:
 
-**En Firebase** (evita que se registren cuentas ajenas):
-1. **Authentication → Settings → Authorized domains**.
-2. Deja solo `localhost` (desarrollo) y el dominio donde publicarás la aplicación.
-   Elimina los que no uses.
+**En Firebase**:
+1. **Authentication → Settings → Authorized domains**: deja solo `localhost` (desarrollo) y el
+   dominio donde publicarás la aplicación.
+2. **Authentication → Settings → User actions**: desmarca **Enable create (sign-up)**. Las
+   cuentas las crea el backend al enviar el enlace «cree su contraseña»; nadie debe poder
+   crearlas desde el navegador.
 
-**En el backend** (la que realmente manda):
-```properties
-AUTH_ALLOWED_DOMAINS=pe.dpworld.com,dpworld.com
-```
-Un token de un correo fuera de esos dominios se rechaza aunque Firebase lo haya emitido.
+**En el backend** (la que realmente manda): la tabla `acceso_autorizado`, que se gestiona en
+**Administración → Accesos**. Un token de un correo que no está en la lista, o está desactivado,
+se rechaza en cada petición aunque Firebase lo haya emitido. `ADMIN_EMAILS` entra siempre.
 
 ---
 
@@ -259,7 +261,6 @@ en una puerta abierta.
 **Backend** (`.env`):
 ```
 AUTH_PROVIDER=firebase
-AUTH_ALLOWED_DOMAINS=pe.dpworld.com,dpworld.com
 AUTH_REQUIRE_MFA=true
 AUTH_REQUIRE_VERIFIED_EMAIL=true
 FIREBASE_PROJECT_ID=paycontrol-dpworld
@@ -305,7 +306,7 @@ Qué debe pasar en cada caso:
 |---|---|
 | Sin cabecera `Authorization` | `401 no_autenticado` |
 | Token caducado o manipulado | `401 no_autenticado` |
-| Correo fuera del dominio permitido | `401` + registro `dominio_no_permitido` en `audit_log` |
+| Correo fuera de la lista de acceso | `401` + registro `no_autorizado` en `audit_log` |
 | Usuario sin segundo factor inscrito | `401` + registro `mfa_requerido` |
 | Usuario válido | `200` con el catálogo |
 

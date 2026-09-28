@@ -121,8 +121,8 @@ public class SecurityConfig {
                     "Su sesion fue cerrada por seguridad. Vuelva a iniciar sesion.";
             case AuthTokenFilter.MOTIVO_EMAIL_NO_VERIFICADO ->
                     "Su correo no esta verificado. Contacte al administrador.";
-            case AuthTokenFilter.MOTIVO_DOMINIO, AuthTokenFilter.MOTIVO_SIN_EMAIL ->
-                    "Su cuenta no pertenece a un dominio autorizado.";
+            case AuthTokenFilter.MOTIVO_NO_AUTORIZADO, AuthTokenFilter.MOTIVO_SIN_EMAIL ->
+                    "Su correo no tiene acceso a PayControl. Si deberia tenerlo, contacte al administrador.";
             default -> "Sesion invalida o expirada.";
         };
     }

@@ -155,6 +155,38 @@ class ReglasTest {
     }
 
     @Nested
+    @DisplayName("Acceso (F6)")
+    class Acceso {
+
+        @Test
+        @DisplayName("Se acepta cualquier proveedor; no listas ni textos que no son un correo")
+        void formato() {
+            assertThat(AccesoService.formatoValido("tramites@gmail.com")).isTrue();
+            assertThat(AccesoService.formatoValido(" Agencia@Aduanas-Sur.com.pe ")).isTrue();
+            assertThat(AccesoService.formatoValido("a@x.com;b@y.com")).isFalse();
+            assertThat(AccesoService.formatoValido("sin arroba")).isFalse();
+            assertThat(AccesoService.formatoValido("a@b")).isFalse();
+        }
+
+        @Test
+        @DisplayName("El estado de la cuenta sigue el orden del alta: cuenta, contraseña, segundo factor")
+        void estadoCuenta() {
+            java.time.Instant t = java.time.Instant.parse("2026-09-28T10:00:00Z");
+            assertThat(AccesoService.estadoCuenta(null)).isEqualTo("SIN_CUENTA");
+            assertThat(AccesoService.estadoCuenta(cuenta(false, false, null, t))).isEqualTo("SIN_CONTRASENA");
+            assertThat(AccesoService.estadoCuenta(cuenta(true, false, t, t))).isEqualTo("SIN_SEGUNDO_FACTOR");
+            assertThat(AccesoService.estadoCuenta(cuenta(true, true, t, t))).isEqualTo("ACTIVA");
+        }
+
+        private static com.dpworld.paycontrol.security.CuentasFirebase.Cuenta cuenta(boolean contrasena, boolean mfa,
+                                                                                    java.time.Instant acceso,
+                                                                                    java.time.Instant creada) {
+            return new com.dpworld.paycontrol.security.CuentasFirebase.Cuenta("uid", "a@b.com", true, false, mfa,
+                    contrasena, creada, acceso);
+        }
+    }
+
+    @Nested
     @DisplayName("Migracion al historico")
     class Migracion {
 

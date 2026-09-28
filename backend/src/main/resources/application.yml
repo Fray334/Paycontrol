@@ -75,7 +75,6 @@ paycontrol:
   # -----------------------------------------------------------------------------------
   auth:
     provider: ${AUTH_PROVIDER:firebase}       # firebase | entra
-    allowed-domains: ${AUTH_ALLOWED_DOMAINS:pe.dpworld.com,dpworld.com}
     require-mfa: ${AUTH_REQUIRE_MFA:true}
     require-verified-email: ${AUTH_REQUIRE_VERIFIED_EMAIL:true}
     firebase:

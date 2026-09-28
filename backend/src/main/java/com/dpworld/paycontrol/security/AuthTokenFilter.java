@@ -1,6 +1,7 @@
 package com.dpworld.paycontrol.security;
 
 import com.dpworld.paycontrol.config.PaycontrolProperties;
+import com.dpworld.paycontrol.service.AccesoService;
 import com.dpworld.paycontrol.service.IdentidadService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -9,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,7 +26,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * Traduce el token del proveedor de identidad en una autenticacion de Spring Security.
  *
  * <p>Aplica tres controles antes de admitir al usuario, en este orden:
- * dominio de correo permitido, correo verificado y segundo factor satisfecho.
+ * correo en la lista de acceso, correo verificado y segundo factor satisfecho.
  * Un fallo en cualquiera de ellos deja la peticion sin autenticar y la cadena responde 401.
  */
 @Component
@@ -44,7 +46,8 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     public static final String MOTIVO_TOKEN_INVALIDO = "token_invalido";
     public static final String MOTIVO_TOKEN_REVOCADO = "token_revocado";
     public static final String MOTIVO_SIN_EMAIL = "sin_email";
-    public static final String MOTIVO_DOMINIO = "dominio_no_permitido";
+    /** El correo no esta en la lista de acceso, o se desactivo. */
+    public static final String MOTIVO_NO_AUTORIZADO = "no_autorizado";
     public static final String MOTIVO_EMAIL_NO_VERIFICADO = "email_no_verificado";
     public static final String MOTIVO_MFA_REQUERIDO = "mfa_requerido";
 
@@ -52,18 +55,20 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     private final PaycontrolProperties props;
     private final AuditService audit;
     private final ObjectProvider<IdentidadService> identidad;
+    private final ObjectProvider<AccesoService> acceso;
 
     /**
      * @param identidad se inyecta de forma diferida porque este filtro se construye muy pronto
      *                  en el arranque; pedirlo como dependencia directa forzaria a crear media
-     *                  capa de servicios antes de tiempo.
+     *                  capa de servicios antes de tiempo. Lo mismo {@code acceso}.
      */
     public AuthTokenFilter(TokenVerifier tokenVerifier, PaycontrolProperties props, AuditService audit,
-                           ObjectProvider<IdentidadService> identidad) {
+                           ObjectProvider<IdentidadService> identidad, ObjectProvider<AccesoService> acceso) {
         this.tokenVerifier = tokenVerifier;
         this.props = props;
         this.audit = audit;
         this.identidad = identidad;
+        this.acceso = acceso;
     }
 
     @Override
@@ -110,14 +115,19 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         }
 
         String email = identity.email().toLowerCase(Locale.ROOT);
-        String domain = email.contains("@") ? email.substring(email.indexOf('@') + 1) : "";
-        List<String> allowed = props.auth().allowedDomains();
-        if (allowed != null && !allowed.isEmpty()
-                && allowed.stream().noneMatch(d -> d.trim().equalsIgnoreCase(domain))) {
-            request.setAttribute(ATRIBUTO_MOTIVO, MOTIVO_DOMINIO);
-            audit.authFailure(ip, MOTIVO_DOMINIO, email);
+        // Lista blanca por correo (F6): las agencias entran con correos de cualquier proveedor.
+        // Sin el servicio (arranque a medias) solo entra el administrador de arranque.
+        AccesoService lista = acceso.getIfAvailable();
+        Optional<AccesoService.Autorizacion> autorizacion = lista != null
+                ? lista.autorizacion(email)
+                : (esAdminDeArranque(email) ? Optional.of(new AccesoService.Autorizacion(email, AccesoService.Tipo.INTERNO))
+                                            : Optional.empty());
+        if (autorizacion.isEmpty()) {
+            request.setAttribute(ATRIBUTO_MOTIVO, MOTIVO_NO_AUTORIZADO);
+            audit.authFailure(ip, MOTIVO_NO_AUTORIZADO, email);
             return null;
         }
+        boolean agencia = autorizacion.get().esAgencia();
 
         if (props.auth().requireVerifiedEmail() && !identity.emailVerified()) {
             request.setAttribute(ATRIBUTO_MOTIVO, MOTIVO_EMAIL_NO_VERIFICADO);
@@ -135,13 +145,15 @@ public class AuthTokenFilter extends OncePerRequestFilter {
 
         Set<AuthenticatedUser.Role> roles = new java.util.LinkedHashSet<>();
         roles.add(AuthenticatedUser.Role.SOLICITANTE);
-        if (isAdmin(email)) {
+        // Una agencia es solo solicitante, tenga lo que tenga en las tablas de roles: el panel ya
+        // impide concederselos, y esto cubre lo que se hubiera colado antes.
+        if (!agencia && isAdmin(email)) {
             roles.add(AuthenticatedUser.Role.ADMIN);
         }
         // Roles del flujo documental. Se consultan aparte porque los concede un administrador
         // desde el panel, no la configuracion del servidor.
         IdentidadService servicio = identidad.getIfAvailable();
-        if (servicio != null) {
+        if (servicio != null && !agencia) {
             roles.addAll(servicio.rolesDeFlujo(email));
         }
 
@@ -164,6 +176,10 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             return servicio.esAdminGeneral(email);
         }
         // Antes de que el contexto este completo solo se puede responder con la configuracion.
+        return esAdminDeArranque(email);
+    }
+
+    private boolean esAdminDeArranque(String email) {
         List<String> admins = props.rules().adminEmails();
         return admins != null && admins.stream().anyMatch(a -> a.trim().equalsIgnoreCase(email));
     }

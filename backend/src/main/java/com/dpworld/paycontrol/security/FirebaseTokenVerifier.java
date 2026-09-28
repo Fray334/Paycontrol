@@ -79,6 +79,18 @@ public class FirebaseTokenVerifier implements TokenVerifier {
     }
 
     private static FirebaseOptions buildOptions(PaycontrolProperties.Auth.Firebase cfg) throws IOException {
+        FirebaseOptions.Builder builder = FirebaseOptions.builder().setCredentials(credenciales(cfg));
+        if (StringUtils.hasText(cfg.projectId())) {
+            builder.setProjectId(cfg.projectId());
+        }
+        return builder.build();
+    }
+
+    /**
+     * Credenciales de la cuenta de servicio. Tambien las usa {@link CuentasFirebase} para las
+     * operaciones que el SDK de Java no ofrece (el segundo factor).
+     */
+    static GoogleCredentials credenciales(PaycontrolProperties.Auth.Firebase cfg) throws IOException {
         GoogleCredentials credentials;
         if (StringUtils.hasText(cfg.credentialsJson())) {
             try (InputStream in = new ByteArrayInputStream(cfg.credentialsJson().getBytes(StandardCharsets.UTF_8))) {
@@ -92,12 +104,7 @@ public class FirebaseTokenVerifier implements TokenVerifier {
             // Application Default Credentials: util en entornos gestionados.
             credentials = GoogleCredentials.getApplicationDefault();
         }
-
-        FirebaseOptions.Builder builder = FirebaseOptions.builder().setCredentials(credentials);
-        if (StringUtils.hasText(cfg.projectId())) {
-            builder.setProjectId(cfg.projectId());
-        }
-        return builder.build();
+        return credentials;
     }
 
     @Override

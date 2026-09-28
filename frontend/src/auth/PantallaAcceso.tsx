@@ -1,9 +1,18 @@
 import { useState } from 'react';
 import type { MultiFactorResolver } from 'firebase/auth';
 import { acceder, detalleTecnico, mensajeDeError, resolverSegundoFactor } from '../firebase';
+import { api, ErrorApi } from '../api/cliente';
+import { ErrorTurnstile, obtenerTokenTurnstile } from '../api/turnstile';
 import { AvisoError } from '../componentes/AvisoError';
 import { ContadorCodigo } from '../componentes/ContadorCodigo';
 import { codigoYaUsado, registrarCodigo } from './codigosUsados';
+
+interface Props {
+  /** Correo ya conocido, por ejemplo al volver de definir la contraseña. */
+  correoInicial?: string;
+  /** Aviso de exito que se muestra encima del formulario. */
+  avisoInicial?: string;
+}
 
 /**
  * Acceso en dos etapas: credenciales y, si la cuenta ya tiene segundo factor inscrito,
@@ -11,15 +20,49 @@ import { codigoYaUsado, registrarCodigo } from './codigosUsados';
  *
  * El caso de cuenta sin segundo factor no se resuelve aqui: Firebase completa el acceso y
  * es el enrutador quien deriva a la pantalla de inscripcion.
+ *
+ * Desde aqui tambien se pide el enlace para crear o cambiar la contraseña (F6). La respuesta
+ * es la misma este o no el correo en la lista: no se revela quien tiene acceso.
  */
-export function PantallaAcceso() {
-  const [correo, setCorreo] = useState('');
+export function PantallaAcceso({ correoInicial = '', avisoInicial }: Props = {}) {
+  const [modo, setModo] = useState<'credenciales' | 'enlace'>('credenciales');
+  const [correo, setCorreo] = useState(correoInicial);
   const [contrasena, setContrasena] = useState('');
   const [codigo, setCodigo] = useState('');
   const [resolver, setResolver] = useState<MultiFactorResolver | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [detalle, setDetalle] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(avisoInicial ?? null);
   const [enviando, setEnviando] = useState(false);
+
+  async function pedirEnlace(evento: React.FormEvent) {
+    evento.preventDefault();
+    setError(null);
+    setDetalle(null);
+    setAviso(null);
+    setEnviando(true);
+    try {
+      const token = await obtenerTokenTurnstile();
+      const r = await api.post<{ mensaje: string }>('/api/v1/publico/acceso/enlace', { email: correo.trim() }, token);
+      setAviso(r.mensaje);
+      setModo('credenciales');
+    } catch (e) {
+      setError(
+        e instanceof ErrorApi || e instanceof ErrorTurnstile
+          ? e.message
+          : 'No se pudo enviar la solicitud. Inténtelo de nuevo.',
+      );
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  function cambiarModo(nuevo: 'credenciales' | 'enlace') {
+    setModo(nuevo);
+    setError(null);
+    setDetalle(null);
+    setAviso(null);
+  }
 
   function registrarFallo(e: unknown) {
     setError(mensajeDeError(e));
@@ -94,10 +137,41 @@ export function PantallaAcceso() {
         </header>
 
         {error && <AvisoError mensaje={error} detalle={detalle} />}
+        {aviso && (
+          <div className="aviso aviso-ok" role="status">
+            {aviso}
+          </div>
+        )}
 
-        {!resolver ? (
+        {modo === 'enlace' && !resolver ? (
+          <form onSubmit={pedirEnlace} className="formulario">
+            <h2 className="titulo-acceso">Crear o cambiar la contraseña</h2>
+            <p className="texto-ayuda">
+              Escriba el correo con el que le dieron acceso. Si está autorizado, le enviaremos un enlace
+              para crear su contraseña (la primera vez) o cambiarla (si la olvidó).
+            </p>
+            <label htmlFor="correo-enlace">Correo</label>
+            <input
+              id="correo-enlace"
+              type="email"
+              autoComplete="username"
+              required
+              autoFocus
+              value={correo}
+              onChange={(e) => setCorreo(e.target.value)}
+              placeholder="nombre@empresa.com"
+              disabled={enviando}
+            />
+            <button type="submit" className="boton boton-primario" disabled={enviando || !correo.trim()}>
+              {enviando ? 'Enviando…' : 'Enviarme el enlace'}
+            </button>
+            <button type="button" className="boton boton-texto" onClick={() => cambiarModo('credenciales')}>
+              Volver
+            </button>
+          </form>
+        ) : !resolver ? (
           <form onSubmit={enviarCredenciales} className="formulario">
-            <label htmlFor="correo">Correo corporativo</label>
+            <label htmlFor="correo">Correo</label>
             <input
               id="correo"
               type="email"
@@ -105,7 +179,7 @@ export function PantallaAcceso() {
               required
               value={correo}
               onChange={(e) => setCorreo(e.target.value)}
-              placeholder="nombre@pe.dpworld.com"
+              placeholder="nombre@empresa.com"
               disabled={enviando}
             />
 
@@ -122,6 +196,9 @@ export function PantallaAcceso() {
 
             <button type="submit" className="boton boton-primario" disabled={enviando}>
               {enviando ? 'Verificando…' : 'Ingresar'}
+            </button>
+            <button type="button" className="boton boton-texto" onClick={() => cambiarModo('enlace')}>
+              ¿Primera vez u olvidó su contraseña?
             </button>
           </form>
         ) : (
@@ -173,7 +250,7 @@ export function PantallaAcceso() {
         )}
 
         <footer className="pie-tarjeta">
-          Acceso restringido al personal autorizado de DP World Logistics.
+          Acceso restringido al personal y a las agencias autorizadas por DP World Logistics.
         </footer>
       </div>
     </div>

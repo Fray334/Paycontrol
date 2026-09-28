@@ -652,6 +652,36 @@ export interface RespuestaDirecto {
   avisos: string[];
 }
 
+/** Estado de la cuenta de acceso de un correo; nulo si no se pudo leer. */
+export type EstadoCuenta = 'SIN_CUENTA' | 'SIN_CONTRASENA' | 'SIN_SEGUNDO_FACTOR' | 'ACTIVA' | 'DESHABILITADA';
+
+/** Un correo de la lista de acceso (Administración → Accesos). */
+export interface FilaAcceso {
+  email: string;
+  tipo: 'INTERNO' | 'AGENCIA';
+  organizacion: string | null;
+  origen: 'AUTOMATICO' | 'MANUAL';
+  activo: boolean;
+  nota: string | null;
+  creadoPor: string;
+  creadoEn: string;
+  cambiadoPor: string | null;
+  cambiadoEn: string | null;
+  motivoCambio: string | null;
+  cuenta: EstadoCuenta | null;
+  ultimoAcceso: string | null;
+  ultimoEnlace: string | null;
+  ultimoEnlaceResultado: 'PENDIENTE' | 'ENVIADO' | 'NO_AUTORIZADO' | 'LIMITE' | 'FALLO' | null;
+}
+
+export interface PanelAccesos {
+  filas: FilaAcceso[];
+  intentos: { email: string; veces: number; ultimo: string }[];
+  cuentasSinAutorizar: { email: string; cuenta: EstadoCuenta; ultimoAcceso: string | null }[];
+  cuentasDisponibles: boolean;
+  errorCuentas: string | null;
+}
+
 /** Una partición de un anticipo rendido en parte (Administración → Particiones). */
 export interface ParticionAnticipo {
   id: number;

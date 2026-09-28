@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { esObservado, etiquetaEstado } from '../api/expediente';
 import { unirReferencias } from '../componentes/ListaReferencias';
+import { problemasDeContrasena } from '../auth/contrasena';
 
 describe('recorrido del expediente', () => {
   it('nombra cada estado igual en el historial y en las bandejas', () => {
@@ -17,6 +18,15 @@ describe('recorrido del expediente', () => {
     expect(esObservado('OBSERVADO_POR_CONTABILIDAD')).toBe(true);
     expect(esObservado('EN_COSTOS')).toBe(false);
     expect(esObservado(null)).toBe(false);
+  });
+});
+
+describe('contraseña nueva (F6)', () => {
+  it('pide al menos 10 caracteres con letras y números', () => {
+    expect(problemasDeContrasena('Aduanas2026')).toEqual([]);
+    expect(problemasDeContrasena('corta1')).toContain('al menos 10 caracteres');
+    expect(problemasDeContrasena('solamenteletras')).toEqual(['algún número']);
+    expect(problemasDeContrasena('1234567890')).toEqual(['alguna letra']);
   });
 });
 

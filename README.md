@@ -18,7 +18,7 @@ Navegador (React)
    │  X-Turnstile-Token
    ▼
 Backend (Spring Boot)                      ← único que conoce las credenciales de Microsoft
-   ├── verifica identidad, dominio y MFA
+   ├── verifica identidad, lista de acceso y MFA
    ├── valida entradas con lista blanca
    ├── aplica reglas de negocio
    ├── audita
@@ -39,7 +39,7 @@ Esto responde de forma directa a los hallazgos 2, 4 y 5 del informe de seguridad
 | Hallazgo | Cómo se resuelve | Dónde |
 |---|---|---|
 | 1. Formulario expuesto al público | Toda ruta exige autenticación salvo `/actuator/health` | `SecurityConfig` |
-| 2. Sin autenticación al enviar | ID token verificado criptográficamente + dominio + MFA + correo verificado | `AuthTokenFilter`, `FirebaseTokenVerifier` |
+| 2. Sin autenticación al enviar | ID token verificado criptográficamente + lista de acceso + MFA + correo verificado | `AuthTokenFilter`, `FirebaseTokenVerifier` |
 | 3. Inyección de código | Validación con lista blanca por campo, valores de catálogo contrastados en BD, escape de HTML en correos, saneado del nombre de archivo, consultas parametrizadas | `SolicitudAnticipoRequest`, `SolicitudService`, `CorreoService`, `SharePointRestClient` |
 | 4. Endpoint y firma en el HTML | El cliente solo conoce el backend propio; las credenciales viven en `.env` | Toda la capa `graph/` |
 | 5. Sin controles antifraude | Turnstile en operaciones sensibles, límite por IP y por usuario, idempotencia | `TurnstileVerifier`, `RateLimitFilter` |
@@ -216,6 +216,8 @@ Disponible en `http://localhost:8080`.
 | `GET`/`POST` | `/api/v1/admin/avisos` · `/prueba` · `/modo` | Avisos: estado, prueba y modo (ADMIN) |
 | `GET`/`POST` | `/api/v1/admin/historico` · `/simular` · `/migrar` · `/retiro` · `/retirar` | Migración al histórico y retiro del origen (ADMIN) |
 | `GET`/`POST` | `/api/v1/admin/particiones` · `/{id}/reintentar` | Trazabilidad del rendido parcial (ADMIN) |
+| `POST` | `/api/v1/publico/acceso/enlace` | Pide el enlace «cree o cambie su contraseña»; responde siempre lo mismo (sin sesión) |
+| `GET`/`POST` | `/api/v1/admin/accesos` · `/desactivar` · `/reactivar` · `/enlace` · `/segundo-factor` | Lista de acceso (ADMIN) |
 
 ### Credenciales de Microsoft
 
@@ -380,6 +382,14 @@ por devolución, por un administrador o por quien rinde o Costos con un comentar
 SharePoint y cierra el expediente, con 5 minutos para deshacer; reasignar cambia el Solicitante y,
 con él, quién rinde, el bloqueo y el tablero. Ambas piden motivo.
 
+**Acceso** — entra quien está en la **lista de acceso**, no quien tiene un dominio: las agencias de
+aduana registran con correos de cualquier proveedor. El personal de DP World que ya registró
+anticipos, los ejecutivos activos y quien tiene un rol se añaden solos; las agencias y el resto,
+desde **Administración → Accesos**. Cada persona crea su cuenta con «¿Primera vez u olvidó su
+contraseña?»: si está autorizada, recibe desde el buzón corporativo un enlace para definir la
+contraseña, y después inscribe su TOTP. La pantalla responde lo mismo esté o no en la lista. Una
+agencia es solo solicitante: nunca recibe roles. Se comprueba en cada petición.
+
 **Tablero de pendientes** — cuánto y quién debe factura, por persona, con lo que ya está en Costos.
 Lo ven el rol TABLERO, los administradores generales y los de área (lo suyo).
 
@@ -404,22 +414,22 @@ detalle de cada decisión está en [`docs/specs/`](docs/specs):
 | [anticipo-directo.md](docs/specs/anticipo-directo.md) | Tipo de anticipo y envío a Costos |
 | [rendido-parcial.md](docs/specs/rendido-parcial.md) | Particiones, saldos y cierre sin factura |
 | [migracion-historico.md](docs/specs/migracion-historico.md) | Copia al histórico y retiro del origen |
+| [acceso-lista-blanca.md](docs/specs/acceso-lista-blanca.md) | F6: lista de acceso, agencias y autorregistro |
 
 | Módulo | Estado |
 |---|---|
-| Acceso con MFA (TOTP) | listo |
+| Acceso con MFA (TOTP), lista de acceso y autorregistro (F6) | desplegado, falta la prueba de aprobación |
 | Solicitud (pago por anticipo y directo) con correo de registro | listo |
 | Historial y rendición con lectura de facturas (Gemini) | listo |
 | Bandejas de Costos, Mesa de Partes y Contabilidad | listo |
 | Avisos por correo y en la aplicación | listo |
 | Tablero de pendientes | listo |
-| Administración: aprobadores, identidad, sincronización, histórico, avisos, particiones | listo |
+| Administración: aprobadores, accesos, identidad, sincronización, histórico, avisos, particiones | listo |
 
 **Antes de producción**:
 - Reactivar Turnstile (`TURNSTILE_ENABLED=true` y `VITE_TURNSTILE_SITE_KEY`, y reconstruir).
-- Revisar el flujo de Power Automate que cada tarde (14:34, desde el 20/09) crea versiones vacías
-  en anticipos cerrados con la cuenta del administrador.
-- Los cambios de acceso previstos.
+- En Firebase, desmarcar **Enable create (sign-up)** (ver `docs/firebase-setup.md`, paso 4).
+- Cuentas de prueba y matriz de roles (F7).
 
 ## Pruebas
 

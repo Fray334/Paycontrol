@@ -10,6 +10,7 @@
 import { initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
+  confirmPasswordReset,
   getAuth,
   getMultiFactorResolver,
   multiFactor,
@@ -18,6 +19,7 @@ import {
   signInWithEmailAndPassword,
   signOut,
   TotpMultiFactorGenerator,
+  verifyPasswordResetCode,
   type MultiFactorError,
   type MultiFactorResolver,
   type TotpSecret,
@@ -125,6 +127,19 @@ export async function inscribirTotp(
   await multiFactor(usuario).enroll(asercion, nombreDispositivo);
 }
 
+/**
+ * Correo al que pertenece el codigo del enlace «defina su contraseña» (F6). Falla si el codigo
+ * ya se uso o caduco, antes de que la persona escriba nada.
+ */
+export function correoDelEnlace(codigo: string): Promise<string> {
+  return verifyPasswordResetCode(auth, codigo);
+}
+
+/** Fija la contraseña con el codigo del enlace. El codigo sirve una sola vez. */
+export function definirContrasena(codigo: string, contrasena: string): Promise<void> {
+  return confirmPasswordReset(auth, codigo, contrasena);
+}
+
 export function cerrarSesion(): Promise<void> {
   return signOut(auth);
 }
@@ -210,6 +225,12 @@ export function mensajeDeError(error: unknown): string {
       return 'Esta cuenta ya tiene un segundo factor configurado. Cierre sesión y entre de nuevo.';
     case 'auth/unverified-email':
       return 'Su correo no está verificado. Contacte al administrador.';
+    case 'auth/expired-action-code':
+    case 'auth/invalid-action-code':
+      return 'El enlace ya se usó o caducó. Pida uno nuevo en la pantalla de acceso.';
+    case 'auth/weak-password':
+    case 'auth/password-does-not-meet-requirements':
+      return 'La contraseña no cumple los requisitos. Use al menos 10 caracteres, con letras y números.';
     case 'auth/network-request-failed':
       return 'No hay conexión con el servicio de autenticación.';
     default:
