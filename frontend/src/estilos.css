@@ -1094,10 +1094,12 @@ body {
 /* --- Verificacion antibot (Turnstile) ------------------------------------------------ */
 
 /*
- * El widget corre en modo `interaction-only`: el contenedor queda vacio —y por tanto sin
- * tamano ni sombra— salvo que Cloudflare decida pedir interaccion. Solo entonces aparece
- * centrado, porque un reto que el usuario no ve es un envio que se queda colgado sin motivo
- * aparente.
+ * El widget corre en modo `interaction-only`: invisible salvo que Cloudflare decida pedir
+ * interaccion. Solo entonces aparece centrado y con marco, porque un reto que el usuario no ve es
+ * un envio que se queda colgado sin motivo aparente. El marco lo activa la clase `interactivo`,
+ * que pone y quita turnstile.ts con los avisos del propio widget: antes se usaba `:not(:empty)`,
+ * pero Cloudflare siempre deja dentro un div y un campo oculto, y se veia un recuadro blanco
+ * vacio (30/09/2026).
  */
 .turnstile-contenedor {
   position: fixed;
@@ -1107,7 +1109,7 @@ body {
   z-index: 100;
 }
 
-.turnstile-contenedor:not(:empty) {
+.turnstile-contenedor.interactivo {
   padding: 16px;
   background: var(--superficie);
   border: 1px solid var(--borde);

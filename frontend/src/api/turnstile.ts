@@ -36,6 +36,10 @@ interface OpcionesWidget {
   'error-callback': (codigo?: string) => void;
   'timeout-callback': () => void;
   'expired-callback': () => void;
+  /** Cloudflare va a pedir interaccion (la casilla): se enseña el marco. */
+  'before-interactive-callback': () => void;
+  /** La interaccion termino: se quita el marco. */
+  'after-interactive-callback': () => void;
   execution: 'execute';
   appearance: 'interaction-only';
   retry: 'never';
@@ -94,8 +98,11 @@ function crearWidget(api: ApiTurnstile): string {
   const contenedor = document.createElement('div');
   contenedor.className = 'turnstile-contenedor';
   document.body.appendChild(contenedor);
+  const marco = (visible: boolean) => contenedor.classList.toggle('interactivo', visible);
 
   return api.render(contenedor, {
+    'before-interactive-callback': () => marco(true),
+    'after-interactive-callback': () => marco(false),
     sitekey: SITE_KEY!,
     execution: 'execute',
     appearance: 'interaction-only',
