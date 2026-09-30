@@ -25,8 +25,13 @@ npx playwright install chromium
 
 1. Administración → Accesos → autoriza `e2e.paycontrol@<un buzón tuyo>` como personal de DP World,
    con la nota «Cuenta de la prueba de extremo a extremo».
-2. Abre el enlace, crea la contraseña y, al configurar el segundo factor, pulsa **«No puedo
-   escanear el código»**: copia la clave que aparece **antes** de escribirla en tu aplicación.
+2. Abre el enlace, crea la contraseña y, en «Configure su segundo factor», pulsa **«No puedo
+   escanear el código»**. Aparece una **clave larga** (32 letras y números, no el código de 6
+   dígitos): cópiala para el paso 3 y añádela también a tu aplicación de autenticación. Luego
+   escribe el código de 6 dígitos que muestra la aplicación y pulsa **«Activar segundo factor»**.
+   Hasta ese botón el factor no existe: si se corre la prueba antes, se queda en esa pantalla.
+   Cada vez que se abre esa pantalla se genera una clave nueva: copia la de la misma pantalla en la
+   que lo activas.
 3. Crea `e2e/.env` (no se versiona):
 
    ```properties

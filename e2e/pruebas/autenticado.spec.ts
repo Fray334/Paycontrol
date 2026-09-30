@@ -26,6 +26,20 @@ async function entrar(page: Page) {
   await page.getByLabel('Correo').fill(EMAIL!);
   await page.getByLabel('Contraseña').fill(CONTRASENA!);
   await page.getByRole('button', { name: 'Ingresar' }).click();
+  // Sin segundo factor inscrito, Firebase deja pasar y la app pide inscribirlo: la prueba no puede
+  // hacerlo por la cuenta (el secreto nuevo solo lo ve quien esta delante). Se dice claro y no se
+  // espera a que venza el tiempo (30/09/2026: la cuenta se probo antes de activar el factor).
+  const pantalla = await Promise.race([
+    page.getByRole('button', { name: 'Confirmar' }).waitFor().then(() => 'codigo' as const),
+    page.getByRole('button', { name: 'Activar segundo factor' }).waitFor().then(() => 'inscripcion' as const),
+  ]);
+  if (pantalla === 'inscripcion') {
+    throw new Error(
+      'La cuenta de prueba no tiene segundo factor. Entra con ella en el navegador, pulsa «No puedo escanear el ' +
+        'código», copia la clave a E2E_TOTP_SECRET y a tu aplicación, escribe el código de 6 dígitos y pulsa ' +
+        '«Activar segundo factor». Después, vuelve a correr la prueba.',
+    );
+  }
   await page.getByLabel('Código de verificación').fill(await codigoFresco());
   await page.getByRole('button', { name: 'Confirmar' }).click();
   await expect(page.getByRole('button', { name: 'Salir' })).toBeVisible({ timeout: 30_000 });
@@ -62,11 +76,11 @@ test('recorrido de solo lectura con la cuenta de prueba', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Solicitud de anticipo' })).toBeVisible();
 
     await page.getByPlaceholder('Escriba el nombre o el RUC…').fill('SAC');
-    await expect(page.getByRole('option').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('listbox').getByRole('option').first()).toBeVisible({ timeout: 15_000 });
     await page.keyboard.press('Escape');
 
     await page.getByPlaceholder('Escriba para buscar entre los clientes…').fill('SA');
-    await expect(page.getByRole('option').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('listbox').getByRole('option').first()).toBeVisible({ timeout: 15_000 });
     await page.keyboard.press('Escape');
   });
 
