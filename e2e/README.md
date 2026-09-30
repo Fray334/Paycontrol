@@ -7,7 +7,8 @@ anticipos ni toca SharePoint, así que puede correr contra producción después 
 - `pruebas/publico.spec.ts` — sin sesión: acceso, pedir enlace (respuesta neutra), enlace caducado,
   estado del servidor, la API cerrada sin sesión y las cabeceras de seguridad. En escritorio y móvil.
 - `pruebas/autenticado.spec.ts` — con una cuenta de prueba: entra con contraseña y TOTP, abre el
-  historial y el formulario, busca en beneficiarios y clientes, y sale.
+  historial y el formulario, busca en beneficiarios y clientes, y sale. Comprueba además que una
+  sesión que no pasó el captcha no recibe datos de la API (`humano_no_verificado`).
 
 Los flujos que escriben (registrar, rendir, devolver…) no están aquí: necesitarían una lista de
 SharePoint de pruebas, porque la de trabajo dispara la aprobación real. Los cubren las pruebas del
@@ -43,12 +44,27 @@ npx playwright install chromium
 
 ## Correr
 
+Con el captcha encendido, un navegador automatizado es justo lo que Cloudflare frena: pone la
+casilla y la prueba no puede marcarla. No se abre ninguna excepción; hay dos modos.
+
+**En local, con las claves de prueba de Cloudflare** (siempre pasan):
+
 ```powershell
-cd e2e
-npm test                                   # contra E2E_URL
-$env:E2E_URL="https://app.<dominio>"; npm test   # contra producción
-npm run informe                            # informe con capturas de lo que falló
+cd C:\Apps\Paycontrol
+docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.e2e.yml up -d --build backend frontend
+cd e2e; npm test                           # 15 pruebas
+cd ..
+docker compose -f docker-compose.yml -f docker-compose.override.yml up -d --build backend frontend   # vuelve a las claves reales
 ```
+
+**Contra producción, asistido** (Chrome se ve en pantalla; si aparece la casilla, márcala tú):
+
+```powershell
+cd C:\Apps\Paycontrol\e2e
+$env:E2E_URL="https://paycontrol.pro"; $env:E2E_ASISTIDO="1"; npm test
+```
+
+`npm run informe` abre el informe con capturas de lo que falló.
 
 Sin la cuenta de prueba, la parte con sesión se salta y avisa. Entre dos pasadas seguidas hay que
 dejar pasar 30 s: cada código TOTP sirve una sola vez.

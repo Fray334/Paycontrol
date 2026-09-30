@@ -1,6 +1,7 @@
 # Despliegue en la nube
 
-Preparado el 28/09/2026. PayControl pasa del equipo local a un servidor en la nube, con un dominio
+Preparado el 28/09/2026; el 30/09 se decidió **Azure** y el dominio **paycontrol.pro** (comprado en
+Hostinger). PayControl pasa del equipo local a un servidor en la nube, con un dominio
 propio y HTTPS, sin cambiar nada de cómo funciona.
 
 ## Qué se monta y por qué
@@ -27,7 +28,7 @@ Tamaño medido el 28/09: la aplicación usa ~520 MB de memoria y la base pesa 50
 respaldo comprimido). Con **2 vCPU, 4 GB de RAM y 40 GB de disco** sobra, con margen para compilar
 en el propio servidor.
 
-## Dónde alojarlo: comparación de costo
+## Dónde alojarlo: comparación de costo (referencia; se eligió Azure)
 
 Precios de referencia para 2 vCPU / 4 GB en septiembre de 2026. **Confírmalos en la página de cada
 proveedor al contratar**: cambian.
@@ -47,14 +48,28 @@ certificado: 0.
 Latencia: Lima–Ashburn ronda 110 ms y Lima–Alemania 220 ms. Para formularios no se nota; si el
 precio es igual, elige Ashburn.
 
+## Decisiones del 30/09/2026
+
+- **Servidor**: una máquina virtual de **Azure** (prueba gratuita de 200 USD por 30 días).
+- **Dominio**: `paycontrol.pro`, comprado en Hostinger. La aplicación vivirá en
+  **`https://paycontrol.pro`**. Hostinger sigue siendo el registrador (ahí se renueva cada año);
+  solo el DNS pasa a Cloudflare, que es lo que permite el túnel.
+
+**Sobre la prueba gratuita de Azure**: a los 30 días (o al gastar los 200 USD) la suscripción se
+**deshabilita y las máquinas se detienen**. Para que PayControl siga en marcha hay que pasarla a
+**pago por uso** antes del día 30: se hace desde el portal, se conserva la misma máquina y el
+crédito que quede, y después se paga lo que se use (la B2s, unos 30–40 USD al mes). Los 30 días
+dan para desplegar y validar con calma. Pon una **alerta de presupuesto** (paso 3) para que nada
+te sorprenda.
+
 ## Lo que hace falta de tu parte
 
 | Qué | Para qué |
 |---|---|
-| Visto bueno de DP World (TI o tu jefatura) para alojar los datos en esa nube | Son datos financieros y personales de la empresa |
-| Una **tarjeta** con compras internacionales por Internet habilitadas | Dominio y servidor |
-| Cuenta de **Cloudflare** y un **dominio** (pasos 1 y 2) | Dirección, HTTPS y túnel |
-| Cuenta en **Hetzner Cloud** (paso 3) | El servidor |
+| Visto bueno de DP World para alojar los datos en Azure | Son datos financieros y personales de la empresa |
+| Acceso a **Hostinger** (hPanel) | Cambiar los nameservers de `paycontrol.pro` a Cloudflare |
+| Cuenta de **Cloudflare** | DNS, HTTPS y túnel |
+| Acceso al **portal de Azure** | La máquina virtual |
 | 30 minutos sin uso de PayControl para el corte | Pasar la base del equipo al servidor |
 
 Los secretos (`.env` y `secrets/`) ya están en tu equipo y se copian al servidor por SSH, nunca por
@@ -77,6 +92,8 @@ git.
 
 ### 1. Cuenta de Cloudflare
 
+Ya la tienes (es la del captcha). Comprueba solo los puntos 2 y 3.
+
 1. Entra a <https://dash.cloudflare.com/sign-up>, escribe tu correo y una contraseña y pulsa
    **Sign up**. Abre el correo de verificación y confirma.
 2. Activa la verificación en dos pasos: arriba a la derecha, el icono de persona → **My Profile →
@@ -86,53 +103,52 @@ git.
    con los datos de la tarjeta. Si el banco la rechaza, activa en su aplicación las compras
    internacionales por Internet y repite.
 
-### 2. Comprar el dominio
+### 2. Llevar `paycontrol.pro` de Hostinger a Cloudflare
 
-Cloudflare vende los dominios a precio de costo (un `.com` ronda 10,50 USD al año) y los deja
-configurados solos. No vende `.pe`; un `.com` sirve igual.
+El dominio sigue en Hostinger; lo que cambia es quién responde por su DNS.
 
-1. Menú lateral **Domain Registration → Register Domains**.
-2. Escribe el nombre que quieres (por ejemplo `paycontrol-dpw`) y pulsa **Search**. Elige un `.com`
-   disponible y pulsa **Purchase**.
-3. **Registration term**: 1 año. **Auto renew**: activado, para que no caduque.
-4. **Contact information**: tu nombre, dirección, teléfono (formato `+51.9XXXXXXXX`) y correo.
-   Cloudflare los oculta en el WHOIS sin costo.
-5. Revisa el importe, marca la aceptación de condiciones y pulsa **Complete purchase**.
-6. Llega un correo de verificación de ICANN a la dirección de contacto: ábrelo y confirma **en los
-   próximos 15 días**, o el dominio se suspende.
-7. El dominio aparece en **Websites** como *Active*. La aplicación vivirá en
-   `https://app.<tu-dominio>`.
+1. Cloudflare → **Websites → Add a domain** → escribe `paycontrol.pro` → **Continue** → plan
+   **Free** → Continue. Deja que importe los registros DNS que encuentre y pulsa **Continue**.
+2. Cloudflare te muestra **dos nameservers** (del tipo `xxx.ns.cloudflare.com`). Cópialos.
+3. En <https://hpanel.hostinger.com> → **Dominios** → `paycontrol.pro`:
+   - Si **DNSSEC** está activado, desactívalo primero; si no, el cambio deja el dominio sin
+     resolver.
+   - **DNS / Nameservers → Cambiar nameservers → Usar nameservers personalizados**: pega los dos
+     de Cloudflare, borra los demás y guarda.
+4. Vuelve a Cloudflare y pulsa **Check nameservers**. Suele tardar menos de una hora (hasta 24 h).
+   Te llega un correo cuando el sitio queda **Active**.
+5. Con el sitio activo: **SSL/TLS → Edge Certificates → Always Use HTTPS**: activado.
 
-Si prefieres un subdominio de DP World (`paycontrol.pe.dpworld.com`), eso lo decide TI: el túnel
-exige que la zona esté en una cuenta de Cloudflare. Con dominio propio no dependes de nadie.
-
-### 3. Cuenta de Hetzner y servidor
+### 3. Máquina virtual en Azure
 
 1. **Clave SSH** en tu equipo (PowerShell): `ssh-keygen -t ed25519 -C paycontrol`. Pulsa Enter para
-   la ruta y pon una frase de paso. La parte pública queda en `C:\Users\<tú>\.ssh\id_ed25519.pub`;
-   ábrela con el Bloc de notas cuando la pida el paso 5.
-2. **Cuenta**: <https://accounts.hetzner.com/signUp>. Escribe tu correo y confírmalo; completa
-   nombre y dirección reales. Hetzner puede pedir una foto del documento de identidad para activar
-   cuentas nuevas: es normal. Medio de pago: tarjeta o PayPal. La activación puede tardar desde
-   minutos hasta un día.
-3. **Verificación en dos pasos**: <https://accounts.hetzner.com> → **Security → Two-factor
-   authentication**.
-4. <https://console.hetzner.cloud> → **New project** → nombre `PayControl` → ábrelo.
-5. **Security → SSH keys → Add SSH key**: pega el contenido del `.pub` y ponle nombre.
-6. **Firewalls → Create Firewall**: nombre `paycontrol`. Deja en *Inbound* solo **TCP 22** (SSH) e
-   ICMP; borra cualquier otra regla. *Outbound* queda abierto (el túnel sale por ahí).
-7. **Servers → Add Server**:
-   - **Location**: Ashburn (o Nuremberg/Falkenstein si ahí es más barato).
-   - **Image**: Ubuntu 24.04.
-   - **Type**: Shared vCPU, x86, **2 vCPU / 4 GB** (CX22 o CPX21, según la ubicación).
-   - **Networking**: IPv4 e IPv6 públicas.
-   - **SSH keys**: marca la tuya.
-   - **Firewalls**: marca `paycontrol`.
-   - **Backups**: activado (copia diaria del disco entero, +20 %).
-   - **Name**: `paycontrol`. Revisa el precio mensual abajo a la derecha y pulsa **Create & Buy
-     now**.
-8. Copia la **IPv4** del servidor y entra desde PowerShell: `ssh root@<IP>` (la primera vez escribe
-   `yes`).
+   la ruta y pon una frase de paso. La parte pública queda en
+   `C:\Users\<tú>\.ssh\id_ed25519.pub`; ábrela con el Bloc de notas cuando la pida el paso 2.
+2. <https://portal.azure.com> → **Virtual machines → Create → Azure virtual machine**.
+   - **Basics**:
+     - *Subscription*: la de la prueba gratuita. *Resource group*: **Create new** → `paycontrol`.
+     - *Virtual machine name*: `paycontrol`. *Region*: **(US) East US 2** (barata y con buena
+       latencia desde Lima; Brazil South es más cercana pero más cara).
+     - *Availability options*: No infrastructure redundancy required. *Security type*: Standard.
+     - *Image*: **Ubuntu Server 24.04 LTS - x64 Gen2**.
+     - *Size*: **See all sizes → Standard_B2s** (2 vCPU, 4 GiB).
+     - *Authentication type*: **SSH public key**. *Username*: `azureuser`. *SSH public key source*:
+       **Use existing public key**, y pega el contenido del `.pub`.
+     - *Public inbound ports*: **Allow selected ports → SSH (22)** y nada más.
+   - **Disks**: *OS disk size* **64 GiB**, tipo **Standard SSD**; marca *Delete with VM*.
+   - **Networking**: deja lo que propone (red nueva, IP pública). Marca *Delete public IP and NIC
+     when VM is deleted*.
+   - **Management**: **Auto-shutdown desactivado**. En algunas suscripciones viene activado y
+     apagaría PayControl cada noche.
+   - **Review + create → Create**. Tarda 1–2 minutos.
+3. En la máquina → **Networking → Network settings** → la regla de entrada de SSH → *Source*:
+   **My IP address** → Save. Así, solo tu conexión puede intentar entrar por SSH. Si cambia tu IP,
+   se actualiza aquí.
+4. **Alerta de presupuesto**: busca **Cost Management → Budgets → Add** → importe 40 USD
+   mensuales, con aviso a tu correo al 80 %.
+5. Copia la **Public IP address** y entra desde PowerShell: `ssh azureuser@<IP>` (la primera vez
+   escribe `yes`). En el servidor, `sudo -i` para trabajar como administrador. Los pasos siguientes
+   se ejecutan así.
 
 ### 4. Preparar el servidor
 
@@ -170,7 +186,7 @@ El repositorio es privado: el servidor entra con una clave de solo lectura.
 2. **Networks → Tunnels → Create a tunnel → Cloudflared**. Nombre: `paycontrol` → **Save tunnel**.
 3. En «Install and run a connector» copia **solo el token** (la cadena larga tras `--token`). No
    instales nada: el túnel corre en un contenedor.
-4. **Next → Public hostname**: *Subdomain* `app`, *Domain* el tuyo, *Service* **HTTP** y
+4. **Next → Public hostname**: *Subdomain* vacío, *Domain* `paycontrol.pro`, *Service* **HTTP** y
    `frontend:8080` → **Save**.
 5. En **Security → Bots**, deja **Bot Fight Mode desactivado**: puede frenar las llamadas de la
    propia aplicación.
@@ -180,23 +196,28 @@ El repositorio es privado: el servidor entra con una clave de solo lectura.
 Desde tu equipo (PowerShell, en `C:\Apps\Paycontrol`):
 
 ```powershell
-scp .env root@<IP>:/opt/paycontrol/.env
-scp -r secrets root@<IP>:/opt/paycontrol/
+scp .env azureuser@<IP>:/tmp/.env
+scp -r secrets azureuser@<IP>:/tmp/
 ```
+
+En el servidor (como `sudo -i`): `mv /tmp/.env /opt/paycontrol/.env && mv /tmp/secrets /opt/paycontrol/`.
 
 En el servidor, edita `/opt/paycontrol/.env` (`nano /opt/paycontrol/.env`; guardar con Ctrl+O,
 salir con Ctrl+X):
 
 ```properties
-APP_URL=https://app.<tu-dominio>
-CORS_ALLOWED_ORIGINS=https://app.<tu-dominio>
+APP_URL=https://paycontrol.pro
+CORS_ALLOWED_ORIGINS=https://paycontrol.pro
 CLOUDFLARE_TUNNEL_TOKEN=<el token del paso 6>
 ```
 
 y protégelo: `chmod 600 /opt/paycontrol/.env && chmod -R go-rwx /opt/paycontrol/secrets`.
 
 En **Firebase → Authentication → Settings → Authorized domains → Add domain**:
-`app.<tu-dominio>`.
+`paycontrol.pro`.
+
+En **Cloudflare → Turnstile →** el widget `0x4AAAAAAD_Xf…` **→ Settings → Hostname Management →
+Add hostname**: `paycontrol.pro`. Sin esto el captcha falla en producción con el error `110200`.
 
 ### 8. Prueba en seco (sin datos, sin Microsoft)
 
@@ -208,7 +229,7 @@ cd /opt/paycontrol
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build db frontend cloudflared
 ```
 
-Abre `https://app.<tu-dominio>`: la pantalla de acceso con candado HTTPS. Entrar todavía no
+Abre `https://paycontrol.pro`: la pantalla de acceso con candado HTTPS. Entrar todavía no
 funciona, porque el backend está parado.
 
 ### 9. El corte
@@ -223,14 +244,14 @@ Microsoft anula la familia entera. Por eso el orden es estricto.
    docker compose stop backend
    docker compose exec -T db pg_dump -U paycontrol -d paycontrol -Fc -f /tmp/corte.dump
    docker compose cp db:/tmp/corte.dump C:\Apps\paycontrol-corte.dump
-   scp C:\Apps\paycontrol-corte.dump root@<IP>:/root/
+   scp C:\Apps\paycontrol-corte.dump azureuser@<IP>:/tmp/
    ```
 
 3. **En el servidor**, carga la base y arranca todo:
 
    ```bash
    cd /opt/paycontrol
-   docker compose cp /root/paycontrol-corte.dump db:/tmp/corte.dump
+   docker compose cp /tmp/paycontrol-corte.dump db:/tmp/corte.dump
    docker compose exec -T db pg_restore -U paycontrol -d paycontrol --clean --if-exists /tmp/corte.dump
    docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
    docker compose logs -f backend      # esperar "Started PaycontrolApplication"; Ctrl+C
@@ -238,7 +259,7 @@ Microsoft anula la familia entera. Por eso el orden es estricto.
 
 4. **En tu equipo**, apaga el resto para que nada vuelva a arrancar el backend local:
    `docker compose stop`. **No** borres el volumen (`down -v`): es la vuelta atrás.
-5. Borra las copias del volcado (`C:\Apps\paycontrol-corte.dump` y `/root/paycontrol-corte.dump`):
+5. Borra las copias del volcado (`C:\Apps\paycontrol-corte.dump` y `/tmp/paycontrol-corte.dump`):
    llevan los tokens y datos personales.
 
 **Vuelta atrás**: si el servidor no consigue hablar con Microsoft (log con `invalid_grant` o
@@ -254,11 +275,13 @@ chmod +x /opt/paycontrol/scripts/respaldo.sh
 crontab -e    # añade:  30 7 * * * /opt/paycontrol/scripts/respaldo.sh >> /var/log/paycontrol-respaldo.log 2>&1
 ```
 
-(07:30 UTC son las 02:30 de Lima.) Guarda 14 días en `/var/backups/paycontrol`, además de la copia
-diaria del disco de Hetzner.
+(07:30 UTC son las 02:30 de Lima.) Guarda 14 días en `/var/backups/paycontrol`. Esos respaldos
+viven en el mismo disco: si la máquina se pierde, se pierden con ella. Para tener una copia fuera,
+activa en la máquina de Azure **Backup** (unos 5–10 USD al mes), o descarga a tu equipo de vez en
+cuando el último respaldo con `scp`.
 
 **Aviso si se cae** (gratis): crea una cuenta en <https://uptimerobot.com> → **New monitor →
-Keyword**, URL `https://app.<tu-dominio>/api/v1/publico/estado`, palabra clave
+Keyword**, URL `https://paycontrol.pro/api/v1/publico/estado`, palabra clave
 `"autenticacionOperativa":true`, cada 5 minutos, aviso a tu correo. Avisa si el servidor cae o si
 el proveedor de identidad deja de funcionar.
 
@@ -272,12 +295,12 @@ docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 Después, desde tu equipo, la prueba de humo contra producción (ver `e2e/README.md`):
 
 ```powershell
-cd C:\Apps\Paycontrol\e2e; $env:E2E_URL="https://app.<tu-dominio>"; npm test
+cd C:\Apps\Paycontrol\e2e; $env:E2E_URL="https://paycontrol.pro"; npm test
 ```
 
 ## Aprobación
 
-1. `https://app.<tu-dominio>` abre con candado; el certificado es de Cloudflare.
+1. `https://paycontrol.pro` abre con candado; el certificado es de Cloudflare.
 2. **La prueba de humo pasa entera contra producción** (`e2e/`, con la cuenta de prueba).
 3. Entras con tu cuenta y tu TOTP; el contador del código coincide con el del teléfono.
 4. Historial, bandejas y tablero muestran lo mismo que tenías en local.

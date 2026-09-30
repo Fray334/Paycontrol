@@ -727,43 +727,37 @@
       </div>
     </div>
 
-    <div class="fase fase-espera">
+    <div class="fase fase-verificar">
       <div class="fase-num">F9</div>
       <div class="fase-cuerpo">
-        <h2>Turnstile en el dominio real · pendiente</h2>
-        <p class="quien">Pendiente · se despliega sin captcha y se retoma después · lo haces tú</p>
-        <p class="si-falla">
-          <strong>Decidido el 28/09:</strong> la primera versión en la nube sale con el captcha
-          apagado, como está hoy. No se olvida: es lo primero que se retoma después del despliegue,
-          ya con el dominio definitivo.
-        </p>
+        <h2>Captcha activado y acceso protegido</h2>
+        <p class="quien">Desplegada el 30 de septiembre en el 8081 · falta tu prueba · spec en <code>docs/specs/captcha-acceso.md</code></p>
         <div class="bloque">
-          <ol>
-            <li>Entra a <a href="https://dash.cloudflare.com">dash.cloudflare.com</a> con la cuenta donde se creó el widget.</li>
-            <li>En el menú lateral, abre <strong>Turnstile</strong>.</li>
-            <li>Busca el widget cuya site key empieza por <code>0x4AAAAAAD_Xf</code> y pulsa <strong>Settings</strong>.</li>
-            <li>Baja hasta <strong>Hostname Management</strong>, la lista de dominios autorizados.</li>
-            <li>Pulsa <strong>Add hostname</strong>, agrega el dominio de producción y guarda con <strong>Save</strong>. El cambio es inmediato.</li>
-            <li>En el <code>.env</code> <strong>de la raíz</strong>: <code>TURNSTILE_ENABLED=true</code> y descomenta <code>VITE_TURNSTILE_SITE_KEY=0x4AAAAAAD_Xf--UxN8mteza</code>. En <code>frontend/.env</code>, pon la misma site key.</li>
-            <li><strong>Reconstruye la imagen</strong> del frontend. La site key se incrusta al compilar: reiniciar el contenedor no basta.</li>
-          </ol>
+          <p>
+            Turnstile en modo <strong>automático</strong> (Managed): invisible para las personas, con
+            casilla solo si Cloudflare sospecha. Marcar una casilla no añade seguridad; Cloudflare
+            decide por las señales del navegador.
+          </p>
+          <ul>
+            <li><strong>Formularios</strong>: vuelve a exigirse al registrar, subir facturas, cerrar saldos, enviar a Costos y pedir el enlace.</li>
+            <li><strong>Acceso</strong>: se ejecuta al pulsar Ingresar, antes de enviar la contraseña.</li>
+            <li><strong>Sesión verificada</strong>: la contraseña va directa a Firebase, así que un captcha solo en pantalla se saltaría llamando a Firebase por fuera. Por eso la API no entrega datos a una sesión que no pasó el captcha (401 <code>humano_no_verificado</code>). Se verifica una vez por inicio de sesión.</li>
+          </ul>
+          <p>
+            Comprobado: ante Chromium automatizado Cloudflare puso la casilla; con las claves de prueba
+            pasan las 15 pruebas de extremo a extremo, incluida la de la sesión sin verificar.
+          </p>
         </div>
         <div class="criterio">
           <b>Criterio de aprobación</b>
           <p>
-            Envías un anticipo desde el dominio de producción y <strong>no ves nada</strong>: ni
-            casilla ni error. El envío se completa y el panel de Turnstile muestra el intento como
-            resuelto.
+            Entras y no ves el captcha; registrar y subir facturas funcionan sin casilla; el enlace de
+            contraseña llega; en el panel de Turnstile los intentos figuran resueltos. Al desplegar:
+            <code>paycontrol.pro</code> añadido a los hostnames del widget.
           </p>
         </div>
-        <p class="si-falla">
-          <strong>Si algo falla:</strong> <code>110200</code> en la consola → el dominio no quedó
-          guardado o no coincide exactamente. «Falta la verificación antibot» del backend → la
-          imagen se construyó sin site key: faltó el <code>.env</code> de la raíz o reconstruir.
-        </p>
       </div>
     </div>
-
     <div class="fase fase-hecha">
       <div class="fase-num">F10</div>
       <div class="fase-cuerpo">
@@ -801,7 +795,7 @@
     <div class="fase">
       <div class="fase-num">F11</div>
       <div class="fase-cuerpo">
-        <h2>Despliegue en la nube</h2>
+        <h2>Despliegue en Azure · paycontrol.pro</h2>
         <p class="quien">Preparado · necesita tus cuentas · guía en <code>docs/despliegue.md</code></p>
         <div class="bloque">
           <p>

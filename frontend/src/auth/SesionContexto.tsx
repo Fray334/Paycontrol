@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { User } from 'firebase/auth';
 import { cerrarSesion, observarSesion } from '../firebase';
 import { api, ErrorApi } from '../api/cliente';
+import { ErrorTurnstile } from '../api/turnstile';
 import type { Perfil } from '../api/tipos';
 
 /**
@@ -53,6 +54,11 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     } catch (e) {
       setPerfil(null);
 
+      if (e instanceof ErrorTurnstile) {
+        // La verificacion antibot de la sesion no se completo (docs/specs/captcha-acceso.md).
+        setRechazadoPorBackend(`${e.message} Recargue la página para intentarlo de nuevo.`);
+        return;
+      }
       if (!(e instanceof ErrorApi)) {
         setRechazadoPorBackend('No se pudo contactar con el servidor.');
         return;

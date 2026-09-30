@@ -3,6 +3,7 @@ import type { MultiFactorResolver } from 'firebase/auth';
 import { acceder, detalleTecnico, mensajeDeError, resolverSegundoFactor } from '../firebase';
 import { api, ErrorApi } from '../api/cliente';
 import { ErrorTurnstile, obtenerTokenTurnstile } from '../api/turnstile';
+import { guardarTokenDeAcceso } from '../api/sesionVerificada';
 import { AvisoError } from '../componentes/AvisoError';
 import { ContadorCodigo } from '../componentes/ContadorCodigo';
 import { codigoYaUsado, registrarCodigo } from './codigosUsados';
@@ -76,13 +77,20 @@ export function PantallaAcceso({ correoInicial = '', avisoInicial }: Props = {})
     setDetalle(null);
     setEnviando(true);
     try {
+      // El captcha va antes de enviar la contraseña: sin el, no se intenta. El token se entrega al
+      // backend al terminar de entrar, para verificar la sesion (docs/specs/captcha-acceso.md).
+      guardarTokenDeAcceso(await obtenerTokenTurnstile());
       const resultado = await acceder(correo.trim(), contrasena);
       if (resultado.estado === 'requiere_segundo_factor') {
         setResolver(resultado.resolver);
       }
       // En los otros dos casos el observador de sesion se encarga de la navegacion.
     } catch (e) {
-      registrarFallo(e);
+      if (e instanceof ErrorTurnstile) {
+        setError(e.message);
+      } else {
+        registrarFallo(e);
+      }
     } finally {
       setEnviando(false);
     }

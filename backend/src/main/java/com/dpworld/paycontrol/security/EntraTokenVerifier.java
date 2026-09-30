@@ -68,7 +68,8 @@ public class EntraTokenVerifier implements TokenVerifier {
                     email == null ? null : email.trim().toLowerCase(java.util.Locale.ROOT),
                     name,
                     true, // Entra no emite tokens para cuentas sin verificar.
-                    multiFactorSatisfied(jwt));
+                    multiFactorSatisfied(jwt),
+                    jwt.getClaim("auth_time") instanceof Number n ? n.longValue() : null);
         } catch (JwtException e) {
             throw new InvalidTokenException("Token de Entra ID invalido", e);
         }

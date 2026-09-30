@@ -16,13 +16,19 @@ public interface TokenVerifier {
 
     String providerName();
 
-    /** Datos crudos extraidos del token, antes de aplicar reglas de autorizacion locales. */
+    /**
+     * Datos crudos extraidos del token, antes de aplicar reglas de autorizacion locales.
+     *
+     * @param authTime segundos UNIX del inicio de sesion ({@code auth_time}). No cambia al renovar
+     *                 el token cada hora, asi que identifica la sesion; nulo si el proveedor no lo da.
+     */
     record VerifiedIdentity(
             String subject,
             String email,
             String displayName,
             boolean emailVerified,
-            boolean mfaSatisfied) {
+            boolean mfaSatisfied,
+            Long authTime) {
     }
 
     class InvalidTokenException extends Exception {

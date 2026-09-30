@@ -121,7 +121,8 @@ public class FirebaseTokenVerifier implements TokenVerifier {
                     normalizeEmail(token.getEmail()),
                     StringUtils.hasText(token.getName()) ? token.getName() : normalizeEmail(token.getEmail()),
                     token.isEmailVerified(),
-                    secondFactorPresent(token));
+                    secondFactorPresent(token),
+                    token.getClaims().get("auth_time") instanceof Number n ? n.longValue() : null);
         } catch (FirebaseAuthException e) {
             throw new InvalidTokenException("Token de Firebase invalido: " + e.getAuthErrorCode(), e);
         } catch (IllegalArgumentException e) {

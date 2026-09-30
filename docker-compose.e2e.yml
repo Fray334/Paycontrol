@@ -1,0 +1,18 @@
+# Solo para la prueba de extremo a extremo EN LOCAL (e2e/README.md). Nunca en produccion.
+#
+# Un navegador automatizado es justo lo que Turnstile frena, asi que la suite corre contra un
+# frontend y un backend con las claves de prueba publicas de Cloudflare, que siempre pasan. Asi se
+# recorre todo, captcha incluido, sin abrir ninguna excepcion en el codigo.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.e2e.yml up -d --build backend frontend
+#   (probar)
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml up -d --build backend frontend   # claves reales
+services:
+  backend:
+    environment:
+      TURNSTILE_SECRET_KEY: 1x0000000000000000000000000000000AA
+
+  frontend:
+    build:
+      args:
+        VITE_TURNSTILE_SITE_KEY: 1x00000000000000000000AA

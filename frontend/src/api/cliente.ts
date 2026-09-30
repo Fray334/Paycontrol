@@ -8,6 +8,7 @@
  */
 
 import { auth } from '../firebase';
+import { verificarSesion } from './sesionVerificada';
 
 const BASE = import.meta.env.VITE_API_URL || '';
 
@@ -62,7 +63,23 @@ async function cabeceraAutorizacion(): Promise<Record<string, string>> {
   return { Authorization: `Bearer ${token}` };
 }
 
+/**
+ * Peticion al backend. Si la sesion aun no paso Turnstile (motivo `humano_no_verificado`, ver
+ * docs/specs/captcha-acceso.md), la verifica sin molestar y repite la peticion una sola vez.
+ */
 export async function peticion<T>(ruta: string, opciones: Opciones = {}): Promise<T> {
+  try {
+    return await peticionUnaVez<T>(ruta, opciones);
+  } catch (e) {
+    if (!(e instanceof ErrorApi) || e.estado !== 401 || e.motivo !== 'humano_no_verificado') throw e;
+    await verificarSesion((token) =>
+      peticionUnaVez<void>('/api/v1/sesion/verificar', { metodo: 'POST', turnstile: token }),
+    );
+    return peticionUnaVez<T>(ruta, opciones);
+  }
+}
+
+async function peticionUnaVez<T>(ruta: string, opciones: Opciones = {}): Promise<T> {
   const { metodo = 'GET', cuerpo, turnstile, idempotencia, formulario, senal } = opciones;
 
   const cabeceras: Record<string, string> = {

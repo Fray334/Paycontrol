@@ -117,6 +117,8 @@ public class SecurityConfig {
         return switch (motivo) {
             case AuthTokenFilter.MOTIVO_MFA_REQUERIDO ->
                     "Debe configurar y usar su segundo factor de autenticacion.";
+            case AuthTokenFilter.MOTIVO_HUMANO_NO_VERIFICADO ->
+                    "Falta la verificacion antibot de esta sesion.";
             case AuthTokenFilter.MOTIVO_TOKEN_REVOCADO ->
                     "Su sesion fue cerrada por seguridad. Vuelva a iniciar sesion.";
             case AuthTokenFilter.MOTIVO_EMAIL_NO_VERIFICADO ->

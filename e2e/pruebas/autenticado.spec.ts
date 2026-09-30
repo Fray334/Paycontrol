@@ -13,11 +13,19 @@ const SECRETO = process.env.E2E_TOTP_SECRET;
 
 test.skip(!EMAIL || !CONTRASENA || !SECRETO, 'Falta la cuenta de prueba en e2e/.env (ver e2e/README.md)');
 
-/** Codigo TOTP con margen: si al actual le quedan menos de 5 s, se espera al siguiente. */
+let ultimoPeriodo = -1;
+
+/**
+ * Codigo TOTP con margen: si al actual le quedan menos de 5 s, o ya se uso en esta pasada (cada
+ * codigo sirve una vez), se espera al siguiente.
+ */
 async function codigoFresco(): Promise<string> {
   const totp = new TOTP({ secret: SECRETO!, digits: 6, period: 30 });
-  const restante = 30 - (Math.floor(Date.now() / 1000) % 30);
-  if (restante < 5) await new Promise((r) => setTimeout(r, (restante + 1) * 1000));
+  const ahora = () => Math.floor(Date.now() / 1000);
+  while (30 - (ahora() % 30) < 5 || Math.floor(ahora() / 30) === ultimoPeriodo) {
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  ultimoPeriodo = Math.floor(ahora() / 30);
   return totp.generate();
 }
 
@@ -90,6 +98,30 @@ test('recorrido de solo lectura con la cuenta de prueba', async ({ page }) => {
   });
 
   expect(errores).toEqual([]);
+});
+
+test('una sesión que no pasó el captcha no recibe datos', async ({ page, request }) => {
+  // Se impide que la aplicacion verifique la sesion, como le pasaria a quien entra a Firebase por
+  // fuera de la pantalla, y se usa su token de Firebase directamente contra la API.
+  await page.route('**/api/v1/sesion/verificar', (r) => r.abort());
+  let autorizacion: string | undefined;
+  page.on('request', (r) => {
+    const h = r.headers()['authorization'];
+    if (h && r.url().includes('/api/')) autorizacion = h;
+  });
+  await page.goto('/');
+  await page.getByLabel('Correo').fill(EMAIL!);
+  await page.getByLabel('Contraseña').fill(CONTRASENA!);
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.getByLabel('Código de verificación').fill(await codigoFresco());
+  await page.getByRole('button', { name: 'Confirmar' }).click();
+  await expect.poll(() => autorizacion, { timeout: 30_000 }).toBeTruthy();
+
+  const r = await request.get('/api/v1/historial/perfil', { headers: { Authorization: autorizacion! } });
+  expect(r.status()).toBe(401);
+  expect((await r.json()).motivo).toBe('humano_no_verificado');
+  // Y la aplicacion no deja pasar: no llega al menu.
+  await expect(page.getByRole('button', { name: 'Salir' })).toHaveCount(0);
 });
 
 test('una cuenta sin rol de administrador no entra a la administración', async ({ request }) => {

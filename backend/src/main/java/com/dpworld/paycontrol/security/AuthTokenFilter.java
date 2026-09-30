@@ -46,6 +46,15 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     public static final String MOTIVO_TOKEN_INVALIDO = "token_invalido";
     public static final String MOTIVO_TOKEN_REVOCADO = "token_revocado";
     public static final String MOTIVO_SIN_EMAIL = "sin_email";
+    /** La sesion no paso Turnstile al entrar. El cliente lo verifica sin molestar y reintenta. */
+    public static final String MOTIVO_HUMANO_NO_VERIFICADO = "humano_no_verificado";
+
+    /** Unica ruta que se sirve con la sesion sin verificar: la que la verifica. */
+    public static final String RUTA_VERIFICAR = "/api/v1/sesion/verificar";
+
+    /** Instante del inicio de sesion del token, para que el controlador sepa que sesion verifica. */
+    public static final String ATRIBUTO_AUTH_TIME = "paycontrol.authTime";
+
     /** El correo no esta en la lista de acceso, o se desactivo. */
     public static final String MOTIVO_NO_AUTORIZADO = "no_autorizado";
     public static final String MOTIVO_EMAIL_NO_VERIFICADO = "email_no_verificado";
@@ -56,6 +65,7 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     private final AuditService audit;
     private final ObjectProvider<IdentidadService> identidad;
     private final ObjectProvider<AccesoService> acceso;
+    private final ObjectProvider<SesionVerificadaService> sesiones;
 
     /**
      * @param identidad se inyecta de forma diferida porque este filtro se construye muy pronto
@@ -63,12 +73,14 @@ public class AuthTokenFilter extends OncePerRequestFilter {
      *                  capa de servicios antes de tiempo. Lo mismo {@code acceso}.
      */
     public AuthTokenFilter(TokenVerifier tokenVerifier, PaycontrolProperties props, AuditService audit,
-                           ObjectProvider<IdentidadService> identidad, ObjectProvider<AccesoService> acceso) {
+                           ObjectProvider<IdentidadService> identidad, ObjectProvider<AccesoService> acceso,
+                           ObjectProvider<SesionVerificadaService> sesiones) {
         this.tokenVerifier = tokenVerifier;
         this.props = props;
         this.audit = audit;
         this.identidad = identidad;
         this.acceso = acceso;
+        this.sesiones = sesiones;
     }
 
     @Override
@@ -85,6 +97,15 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         try {
             TokenVerifier.VerifiedIdentity identity = tokenVerifier.verify(rawToken);
             AuthenticatedUser user = authorize(identity, request);
+            // Sesion que no paso Turnstile al entrar: se le niegan los datos, salvo la ruta que la
+            // verifica. Asi, entrar a Firebase por fuera de la pantalla no sirve de nada.
+            SesionVerificadaService sesiones = this.sesiones.getIfAvailable();
+            if (user != null && sesiones != null && !RUTA_VERIFICAR.equals(request.getRequestURI())
+                    && !sesiones.verificada(identity.subject(), identity.authTime())) {
+                request.setAttribute(ATRIBUTO_MOTIVO, MOTIVO_HUMANO_NO_VERIFICADO);
+                user = null;
+            }
+            request.setAttribute(ATRIBUTO_AUTH_TIME, identity.authTime());
             if (user != null) {
                 var authentication = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
