@@ -16,6 +16,10 @@ import org.springframework.web.util.UriComponentsBuilder;
 /**
  * Envio de correo por Microsoft Graph ({@code sendMail}).
  *
+ * <p>Es la unica puerta de salida del correo de PayControl. Con {@code MAIL_PROVIDER=SMTP} (desde
+ * 03/10/2026) no usa Graph: envia por SMTP desde notificaciones@paycontrol.pro con Amazon SES
+ * (docs/correo-ses.md); el nombre de la clase se conserva para no tocar a quien la usa.
+ *
  * <p>Sustituye a la accion "Send an email (V2)" de los flujos. El destinatario nunca se
  * toma de la peticion HTTP: procede del token del usuario o de configuracion, de modo que
  * la aplicacion no puede convertirse en un relay de correo para terceros.
@@ -28,9 +32,28 @@ public class GraphMailClient {
     private final GraphHttp http;
     private final PaycontrolProperties props;
 
+    /** Se crea al primer envio por SMTP: con GRAPH no hace falta configurarlo. */
+    private volatile SmtpMailSender smtp;
+
     public GraphMailClient(GraphHttp http, PaycontrolProperties props) {
         this.http = http;
         this.props = props;
+    }
+
+    private boolean porSmtp() {
+        PaycontrolProperties.Graph.Mail cfg = props.graph().mail();
+        return cfg != null && cfg.proveedor() == PaycontrolProperties.Graph.Mail.Proveedor.SMTP;
+    }
+
+    private SmtpMailSender smtp() {
+        if (smtp == null) {
+            synchronized (this) {
+                if (smtp == null) {
+                    smtp = new SmtpMailSender(props.graph().mail().smtp());
+                }
+            }
+        }
+        return smtp;
     }
 
     /**
@@ -86,6 +109,22 @@ public class GraphMailClient {
             cc.addAll(cfg.copiaFija());
         }
 
+        if (porSmtp()) {
+            List<String> paraLimpios = destinatarios.stream()
+                    .map(d -> String.valueOf(((Map<?, ?>) d.get("emailAddress")).get("address"))).toList();
+            List<String> ccLimpios = direcciones(new ArrayList<>(cc)).stream()
+                    .map(d -> String.valueOf(((Map<?, ?>) d.get("emailAddress")).get("address"))).toList();
+            try {
+                smtp().enviar(paraLimpios, ccLimpios, asunto, cuerpoHtml, adjuntos);
+            } catch (RuntimeException e) {
+                throw e;
+            } catch (Exception e) {
+                throw new IllegalStateException("No se pudo enviar por SMTP: " + e.getMessage(), e);
+            }
+            log.info("Correo enviado por SMTP a {} destinatario(s). Asunto: {}", paraLimpios.size(), asunto);
+            return;
+        }
+
         Map<String, Object> mensaje = new LinkedHashMap<>();
         mensaje.put("subject", asunto);
         mensaje.put("body", Map.of("contentType", "HTML", "content", cuerpoHtml));
@@ -127,6 +166,13 @@ public class GraphMailClient {
      */
     public String buzonQueEnvia() {
         PaycontrolProperties.Graph.Mail cfg = props.graph().mail();
+        if (cfg != null && cfg.buzonPrueba() != null && !cfg.buzonPrueba().isBlank()) {
+            return cfg.buzonPrueba().trim().toLowerCase(java.util.Locale.ROOT);
+        }
+        if (porSmtp()) {
+            // notificaciones@paycontrol.pro solo envia: una prueba mandada ahi no la leeria nadie.
+            throw new IllegalStateException("Con MAIL_PROVIDER=SMTP hay que definir MAIL_BUZON_PRUEBA");
+        }
         if (cfg != null && cfg.remitente() != null && !cfg.remitente().isBlank()) {
             return cfg.remitente().trim().toLowerCase(java.util.Locale.ROOT);
         }

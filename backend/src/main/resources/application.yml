@@ -113,9 +113,21 @@ paycontrol:
 
     mail:
       habilitado: ${MAIL_ENABLED:true}
+      # GRAPH: buzon de Microsoft 365 con el token de correo. SMTP: Amazon SES (docs/correo-ses.md).
+      proveedor: ${MAIL_PROVIDER:GRAPH}
       remitente: ${MAIL_SENDER:}
       copia-fija: ${MAIL_CC_FIJO:}
       guardar-en-enviados: true
+      # Modo prueba y «Enviar ejemplo». Con SMTP es obligatorio: notificaciones@ no tiene buzon.
+      buzon-prueba: ${MAIL_BUZON_PRUEBA:}
+      smtp:
+        host: ${MAIL_SMTP_HOST:}
+        puerto: ${MAIL_SMTP_PORT:587}
+        usuario: ${MAIL_SMTP_USUARIO:}
+        clave: ${MAIL_SMTP_CLAVE:}
+        remitente: ${MAIL_REMITENTE:}
+        remitente-nombre: ${MAIL_REMITENTE_NOMBRE:PayControl}
+        tls: ${MAIL_SMTP_TLS:true}
 
     # Busqueda de personas en Entra ID para elegir aprobadores.
     directorio:

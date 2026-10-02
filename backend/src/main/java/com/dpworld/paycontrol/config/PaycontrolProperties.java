@@ -99,11 +99,40 @@ public record PaycontrolProperties(
          * Buzon emisor. Vacio significa /me, valido solo en modo REFRESH_TOKEN. En modo
          * CLIENT_CREDENTIALS hay que indicar un buzon concreto porque no existe "usuario actual".
          */
+        /**
+         * Correo saliente.
+         *
+         * @param proveedor   GRAPH (buzon de Microsoft 365 con el token de correo) o SMTP (desde
+         *                    03/10/2026, Amazon SES con notificaciones@paycontrol.pro; ver
+         *                    docs/correo-ses.md)
+         * @param remitente   solo GRAPH: buzon desde el que enviar; vacio, el dueno del token
+         * @param buzonPrueba a donde van el modo prueba y «Enviar ejemplo». Vacio: en GRAPH, el
+         *                    buzon que envia; en SMTP hace falta, porque el remitente no tiene buzon
+         */
         public record Mail(
+                @DefaultValue("GRAPH") Proveedor proveedor,
                 String remitente,
                 @DefaultValue("") List<String> copiaFija,
                 @DefaultValue("true") boolean guardarEnEnviados,
-                @DefaultValue("true") boolean habilitado) {
+                @DefaultValue("true") boolean habilitado,
+                String buzonPrueba,
+                Smtp smtp) {
+
+            public enum Proveedor { GRAPH, SMTP }
+
+            /**
+             * @param tls STARTTLS obligatorio. Siempre en produccion; solo las pruebas contra un
+             *            servidor local lo desactivan.
+             */
+            public record Smtp(
+                    String host,
+                    @DefaultValue("587") int puerto,
+                    String usuario,
+                    String clave,
+                    String remitente,
+                    @DefaultValue("PayControl") String remitenteNombre,
+                    @DefaultValue("true") boolean tls) {
+            }
         }
 
         /**
