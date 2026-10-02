@@ -115,7 +115,14 @@ encendidos**; **apágalos todos** antes de pulsar **Siguiente**:
 - **Entrega compartida optimizada**: parte del mismo servicio de pago; no hace falta con este
   volumen. Lo que hace que el correo llegue es DKIM, SPF y DMARC (paso 4 de esta guía).
 
-En el paso 7 (Revisar), la capacidad de entrega debe salir **desactivada**.
+En el mismo paso, más abajo, **Configuración de validación automática**: **desmarca «Activado»**.
+Se cobra por dirección validada y, si SES cree que una dirección no es válida, cancela el envío sin
+avisar: un aviso a una agencia con un correo poco común podría no salir nunca. Los destinatarios de
+PayControl salen del directorio, de la lista de acceso o del anticipo; la protección que sí importa
+es la **supresión a nivel de cuenta** (no reintentar lo que ya rebotó), que viene activada, es
+gratis y se deja así.
+
+En el paso 7 (Revisar), la capacidad de entrega y la validación deben salir **desactivadas**.
 
 **Paso 5 — Cree su grupo de IP dedicadas** (*opcional*): **no**. Una IP dedicada cuesta unos 25 USD
 al mes y solo tiene sentido con cientos de miles de correos. Siguiente / Omitir.
