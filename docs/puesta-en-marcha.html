@@ -255,7 +255,7 @@
 <div class="envoltura">
 
   <header class="cabecera">
-    <p class="eyebrow">PayControl · actualizado el 28 de septiembre de 2026</p>
+    <p class="eyebrow">PayControl · actualizado el 3 de octubre de 2026</p>
     <h1>Puesta en Marcha PayControl</h1>
     <p class="entradilla">
       Qué está cerrado, qué quedó resuelto de las observaciones del 22 de septiembre, cómo se busca
@@ -263,6 +263,29 @@
       llegar a producción sin sorpresas.
     </p>
   </header>
+
+  <section>
+    <h2>La ruta de estos días</h2>
+    <p class="seccion-intro">
+      Decidido el 3 de octubre. El correo por Amazon SES espera la verificación de Amazon (hasta 72 horas
+      el dominio y hasta 24 la salida del <i>sandbox</i>); no se espera por él. El primer despliegue sale
+      con el correo como está hoy, por Microsoft, y el paso a <code>notificaciones@paycontrol.pro</code> es
+      después un cambio de configuración de un minuto, sin volver a desplegar código.
+    </p>
+    <div class="tabla-marco">
+      <table>
+        <thead><tr><th class="num">#</th><th>Qué</th><th>Estado</th><th>Depende de</th></tr></thead>
+        <tbody>
+          <tr><td class="num">1</td><td><strong>Correo por Amazon SES</strong> · <code>docs/correo-ses.md</code>. Cuenta, dominio y registros DNS hechos; los seis registros responden bien.</td><td>Esperando a Amazon: verificación del dominio y acceso de producción</td><td>Amazon</td></tr>
+          <tr><td class="num">2</td><td><strong>Remodelación del diseño</strong> de la aplicación.</td><td>Siguiente</td><td>Tus indicaciones de qué cambiar</td></tr>
+          <tr><td class="num">3</td><td><strong>Primer despliegue en Azure</strong> en <code>https://paycontrol.pro</code> · <code>docs/despliegue.md</code>. El correo sigue saliendo por Microsoft.</td><td>Máquina creada; faltan el túnel, la copia de los secretos y el corte</td><td>2 (para salir ya con el diseño nuevo)</td></tr>
+          <tr><td class="num">4</td><td><strong>Pasar el correo a SES</strong>: <code>MAIL_PROVIDER=SMTP</code> y las credenciales en el <code>.env</code> del servidor; recrear el backend.</td><td>Código listo y probado</td><td>1 y 3</td></tr>
+          <tr><td class="num">5</td><td><strong>Presentación del proyecto PayControl</strong> (PPT): problema, solución, arquitectura, seguridad y resultados.</td><td>Pendiente</td><td>3, para enseñarlo desplegado</td></tr>
+          <tr><td class="num">6</td><td><strong>Ruta de automatizaciones web y RPA para DP World Logistics</strong> (PPT), como propuesta formal de consultoría.</td><td>Pendiente</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
 
   <section>
     <h2>Dónde estamos</h2>
