@@ -55,8 +55,8 @@ class SmtpCorreoTest {
                 List.of(new GraphMailClient.Adjunto("dpworld-logo.png", "image/png", png, "logo-dpworld"),
                         new GraphMailClient.Adjunto("factura F001-1.pdf", "application/pdf", "%PDF-1.4".getBytes())));
 
-        JsonNode lista = get("/api/v1/messages");
-        assertThat(lista.path("total").asInt()).isEqualTo(1);
+        JsonNode lista = get("/api/v1/search?query=" + java.net.URLEncoder.encode("subject:\"VB1-10-26\"", "UTF-8"));
+        assertThat(lista.path("messages").size()).isEqualTo(1);
         JsonNode m = get("/api/v1/message/" + lista.path("messages").get(0).path("ID").asText());
         assertThat(m.path("From").path("Address").asText()).isEqualTo("notificaciones@paycontrol.pro");
         assertThat(m.path("From").path("Name").asText()).isEqualTo("PayControl · DP World Logistics");
@@ -67,6 +67,21 @@ class SmtpCorreoTest {
         assertThat(m.path("Inline")).extracting(a -> a.path("ContentID").asText()).containsExactly("logo-dpworld");
         assertThat(m.path("Attachments")).extracting(a -> a.path("FileName").asText())
                 .containsExactly("factura F001-1.pdf");
+    }
+
+    @Test
+    @DisplayName("Cada correo lleva tambien su version en texto plano, con los enlaces legibles")
+    void textoPlano() throws Exception {
+        cliente("fraypomarx@gmail.com").enviar(List.of("texto@pe.dpworld.com"), List.of(), "Texto plano",
+                "<html><head><style>p{}</style></head><body><div style=\"display:none\">oculto</div>"
+                        + "<h1>Registrado</h1><p>C&oacute;digo&nbsp;VB1</p><a href=\"https://paycontrol.pro\">Ir a "
+                        + "PayControl</a></body></html>", List.of());
+        JsonNode lista = get("/api/v1/search?query=" + java.net.URLEncoder.encode("subject:\"Texto plano\"", "UTF-8"));
+        JsonNode m = get("/api/v1/message/" + lista.path("messages").get(0).path("ID").asText());
+        String texto = m.path("Text").asText();
+        assertThat(texto).contains("Registrado").contains("Código VB1").contains("Ir a PayControl (https://paycontrol.pro)")
+                .doesNotContain("oculto").doesNotContain("<");
+        assertThat(m.path("HTML").asText()).contains("<h1>Registrado</h1>");
     }
 
     @Test

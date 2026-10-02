@@ -126,7 +126,7 @@ paycontrol:
         usuario: ${MAIL_SMTP_USUARIO:}
         clave: ${MAIL_SMTP_CLAVE:}
         remitente: ${MAIL_REMITENTE:}
-        remitente-nombre: ${MAIL_REMITENTE_NOMBRE:PayControl}
+        remitente-nombre: ${MAIL_REMITENTE_NOMBRE:PayControl - DP WORLD Logistics}
         tls: ${MAIL_SMTP_TLS:true}
 
     # Busqueda de personas en Entra ID para elegir aprobadores.

@@ -223,7 +223,7 @@ MAIL_SMTP_PORT=587
 MAIL_SMTP_USUARIO=AKIA...el usuario del .csv...
 MAIL_SMTP_CLAVE=...la contraseña del .csv...
 MAIL_REMITENTE=notificaciones@paycontrol.pro
-MAIL_REMITENTE_NOMBRE=PayControl · DP World Logistics
+MAIL_REMITENTE_NOMBRE=PayControl - DP WORLD Logistics
 # A dónde van los correos en modo prueba y «Enviar ejemplo» (el remitente no tiene buzón)
 MAIL_BUZON_PRUEBA=fraypomarx@gmail.com
 ```
@@ -240,7 +240,7 @@ Para volver a Microsoft en cualquier momento basta `MAIL_PROVIDER=GRAPH` y recre
 ## Paso 8 — Probar y aprobar
 
 1. **Sistema → Correos de registro → Enviar ejemplo**: llega a `fraypomarx@gmail.com` desde
-   «PayControl · DP World Logistics <notificaciones@paycontrol.pro>», con el logo y la franja de
+   «PayControl - DP WORLD Logistics <notificaciones@paycontrol.pro>», con el logo y la franja de
    prueba. En Gmail, **⋮ → Mostrar original**: `SPF: PASS`, `DKIM: PASS` con dominio
    `paycontrol.pro`, `DMARC: PASS`.
 2. **Sigue en sandbox?** Solo llega a direcciones verificadas; es normal.

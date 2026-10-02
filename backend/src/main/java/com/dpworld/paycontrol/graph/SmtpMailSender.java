@@ -58,15 +58,17 @@ class SmtpMailSender {
                 List<GraphMailClient.Adjunto> adjuntos) throws Exception {
         MimeMessage mensaje = sender.createMimeMessage();
         boolean multiparte = adjuntos != null && !adjuntos.isEmpty();
-        MimeMessageHelper h = new MimeMessageHelper(mensaje, multiparte ? MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED
-                : MimeMessageHelper.MULTIPART_MODE_NO, StandardCharsets.UTF_8.name());
+        // Siempre multiparte: el cuerpo va en HTML y en texto plano. Un correo solo-HTML puntua peor
+        // en los filtros de spam, y las primeras pruebas desde el dominio nuevo ya caian ahi.
+        MimeMessageHelper h = new MimeMessageHelper(mensaje, MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED,
+                StandardCharsets.UTF_8.name());
         h.setFrom(cfg.remitente(), cfg.remitenteNombre());
         h.setTo(para.toArray(String[]::new));
         if (copia != null && !copia.isEmpty()) {
             h.setCc(copia.toArray(String[]::new));
         }
         h.setSubject(asunto);
-        h.setText(html, true);
+        h.setText(textoPlano(html), html);
         if (multiparte) {
             for (GraphMailClient.Adjunto a : adjuntos) {
                 String tipo = a.contentType() == null ? "application/octet-stream" : a.contentType();
@@ -85,5 +87,29 @@ class SmtpMailSender {
             }
         }
         sender.send(mensaje);
+    }
+
+    /**
+     * Version en texto del cuerpo HTML: los bloques pasan a lineas, los enlaces conservan su
+     * direccion y se quita lo que no se lee (estilos, el preheader oculto, las imagenes).
+     */
+    static String textoPlano(String html) {
+        if (html == null) {
+            return "";
+        }
+        String t = html.replaceAll("(?is)<(head|style|script)[^>]*>.*?</\\1>", " ")
+                .replaceAll("(?is)<div[^>]*display:\\s*none[^>]*>.*?</div>", " ")
+                .replaceAll("(?is)<a\\s[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", "$2 ($1)")
+                .replaceAll("(?i)<br\\s*/?>", "\n")
+                .replaceAll("(?i)</(p|div|tr|h[1-6]|li|table)>", "\n")
+                .replaceAll("(?i)</t[dh]>", "  ")
+                .replaceAll("(?s)<[^>]+>", "");
+        t = org.springframework.web.util.HtmlUtils.htmlUnescape(t)
+                .replace(' ', ' ')
+                .replace('‑', '-');
+        return t.replaceAll("[ \\t]+", " ")
+                .replaceAll(" *\\n *", "\n")
+                .replaceAll("\\n{3,}", "\n\n")
+                .trim();
     }
 }
