@@ -77,7 +77,7 @@ Valores de Ohio que aparecen más abajo:
 | Qué | Valor en Ohio |
 |---|---|
 | Servidor SMTP | `email-smtp.us-east-2.amazonaws.com`, puerto 587 |
-| MX del dominio MAIL FROM | `feedback-smtp.us-east-2.amazonaws.com` |
+| MX del dominio MAIL FROM | `feedback-smtp.us-east-2.amazonses.com` |
 
 > Si alguna vez usas otra región, cambia `us-east-2` por la suya en los dos. Copia siempre lo que
 > muestre SES: manda sobre esta tabla.
@@ -139,7 +139,7 @@ pestaña **Autenticación** (o en **Publicar registros DNS**) están los registr
 
 - **3 registros CNAME** (DKIM): nombre del tipo `abc123._domainkey.paycontrol.pro`, valor
   `abc123.dkim.amazonses.com`;
-- **1 MX** para `correo.paycontrol.pro`: valor `feedback-smtp.us-east-2.amazonaws.com`, prioridad 10;
+- **1 MX** para `correo.paycontrol.pro`: valor `feedback-smtp.us-east-2.amazonses.com`, prioridad 10;
 - **1 TXT** para `correo.paycontrol.pro`: `"v=spf1 include:amazonses.com ~all"`.
 
 Deja esa pestaña abierta o pulsa **Descargar conjunto de registros .csv**.
@@ -159,7 +159,7 @@ Por cada registro de SES:
 | CNAME | `abc123._domainkey` (lo que va antes de `.paycontrol.pro`) | `abc123.dkim.amazonses.com` | **DNS only** (nube gris) |
 | CNAME | el segundo | su valor | **DNS only** |
 | CNAME | el tercero | su valor | **DNS only** |
-| MX | `correo` | `feedback-smtp.us-east-2.amazonaws.com`, prioridad `10` | — |
+| MX | `correo` | `feedback-smtp.us-east-2.amazonses.com`, prioridad `10` | — |
 | TXT | `correo` | `v=spf1 include:amazonses.com ~all` | — |
 
 Y uno más, que no pide SES pero sí los buzones de destino (Gmail y Outlook lo exigen ya):
