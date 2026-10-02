@@ -104,8 +104,18 @@ en *sandbox* (paso 5).
 **Paso 3** (si aparece algo sobre supervisión o conjunto de configuración): deja lo que propone y
 pulsa **Siguiente**.
 
-**Paso 4 — Mejoras en la capacidad de entrega** (*opcional*): **no lo actives**. Es el «Virtual
-Deliverability Manager», de pago y pensado para envíos masivos. Pulsa **Siguiente** u **Omitir**.
+**Paso 4 — Mejoras en la capacidad de entrega** (*opcional*): sus tres interruptores **vienen
+encendidos**; **apágalos todos** antes de pulsar **Siguiente**:
+- **Administrador virtual de entrega**: de pago por correo enviado; paneles y recomendaciones para
+  envíos masivos. El panel gratuito de SES basta.
+- **Seguimiento de la interacción**: el más importante de apagar. Mete una imagen invisible de
+  rastreo y **reescribe todos los enlaces** para que pasen por un dominio de Amazon, incluidos
+  «Crear mi contraseña» e «Ir a PayControl»; los filtros corporativos desconfían de los enlaces
+  redirigidos. Y rastrear quién abre un aviso de trabajo no hace falta.
+- **Entrega compartida optimizada**: parte del mismo servicio de pago; no hace falta con este
+  volumen. Lo que hace que el correo llegue es DKIM, SPF y DMARC (paso 4 de esta guía).
+
+En el paso 7 (Revisar), la capacidad de entrega debe salir **desactivada**.
 
 **Paso 5 — Cree su grupo de IP dedicadas** (*opcional*): **no**. Una IP dedicada cuesta unos 25 USD
 al mes y solo tiene sentido con cientos de miles de correos. Siguiente / Omitir.
