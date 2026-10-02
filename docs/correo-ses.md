@@ -1,6 +1,6 @@
 # Correo desde `notificaciones@paycontrol.pro` con Amazon SES
 
-Decidido el 03/10/2026. PayControl deja de enviar con el token de Microsoft de una persona (la
+Decidido el 03/10/2026; guía rehecha el mismo día sobre la consola en español, región Ohio. PayControl deja de enviar con el token de Microsoft de una persona (la
 cuenta se deshabilitó el 01/10 y se cortaron los avisos) y pasa a enviar desde un buzón propio del
 dominio `paycontrol.pro`, a través de Amazon SES.
 
@@ -19,7 +19,7 @@ hasta ~500 destinatarios en un día fuerte.
 ## Cómo queda
 
 ```
-PayControl ──SMTP (TLS)──▶ Amazon SES ──▶ buzones de DP World, agencias…
+PayControl ──SMTP (TLS)──▶ Amazon SES (Ohio) ──▶ buzones de DP World, agencias…
                 remitente: PayControl <notificaciones@paycontrol.pro>
                 firmado con DKIM de paycontrol.pro (registros en Cloudflare)
 ```
@@ -54,55 +54,95 @@ dicen «no responda». (Opcional, al final: reenviar lo que llegue a esa direcci
 **Proteger la cuenta (imprescindible)** — quien entre en ella podría enviar correos en nombre de
 PayControl:
 
-9. Arriba a la derecha, tu nombre de cuenta → **Security credentials** → **Multi-factor
-   authentication (MFA)** → **Assign MFA device** → nombre `telefono`, tipo **Authenticator app** →
-   escanea el QR con tu aplicación (la misma del TOTP de PayControl sirve) → escribe dos códigos
-   seguidos → **Add MFA**.
+9. Arriba a la derecha, tu nombre de cuenta → **Credenciales de seguridad** (*Security credentials*)
+   → **Autenticación multifactor (MFA)** → **Asignar dispositivo MFA** → nombre `telefono`, tipo
+   **Aplicación de autenticación** → escanea el QR con tu aplicación (la misma del TOTP de
+   PayControl sirve) → escribe dos códigos seguidos → **Agregar MFA**.
 
 **Que no haya sorpresas en la factura:**
 
-10. Busca **Budgets** en la barra superior → **Create budget** → **Use a template** → **Monthly
-    cost budget** → importe **5 USD** → tu correo en *Email recipients* → **Create budget**. Te avisa
+10. Busca **Presupuestos** (*Budgets*) en la barra superior → **Crear un presupuesto** → **Usar una
+    plantilla** → **Presupuesto de costos mensual** → importe **5 USD** → tu correo en
+    *Destinatarios de correo electrónico* → **Crear presupuesto**. Te avisa
     si algún mes se acerca a 5 USD (con este volumen no debería pasar de 1).
 
-## Paso 2 — Elegir la región
+## Paso 2 — La región: Ohio
 
-Arriba a la derecha, junto a tu nombre, está el selector de región. Elige **US East (N. Virginia)
-us-east-1** y no la cambies: todo lo de SES vive en una región, y si después miras en otra, parecerá
-que no hay nada.
+La consola de AWS trabaja por regiones y todo lo de SES vive en una. Arriba a la derecha aparece la
+región activa. La cuenta de PayControl usa **Estados Unidos (Ohio)** (`us-east-2`); no la cambies:
+si después miras SES en otra región, parecerá que no hay nada.
 
-## Paso 3 — Dar de alta el dominio en SES (10 min + espera)
+Valores de Ohio que aparecen más abajo:
 
-1. Busca **Amazon Simple Email Service** (o «SES») en la barra superior y ábrelo.
-2. Si aparece **Get started**, sigue el asistente; si no, menú izquierdo **Configuration →
-   Identities → Create identity**.
-3. Primero, una **Email address**: escribe `fraypomarx@gmail.com` → **Create identity**. Te llega un
-   correo de Amazon: pulsa el enlace. (Sirve para las pruebas mientras la cuenta está en *sandbox*.)
-   Repite con `fray.poma@pucp.edu.pe` si quieres probar también ahí.
-4. **Create identity** otra vez, ahora **Domain**: `paycontrol.pro`.
-   - **Use a custom MAIL FROM domain**: márcalo y escribe `correo` (queda
-     `correo.paycontrol.pro`). *Behavior on MX failure*: **Use default MAIL FROM domain**.
-   - **Verifying your domain** → **Easy DKIM**, **RSA_2048_BIT**, *DKIM signatures* **Enabled**.
-   - **Create identity**.
-5. SES muestra una tabla **Publish DNS records** con:
-   - **3 registros CNAME** (DKIM): nombre del tipo `abc123._domainkey.paycontrol.pro`, valor
-     `abc123.dkim.amazonses.com`;
-   - **1 MX** para `correo.paycontrol.pro`: `10 feedback-smtp.us-east-1.amazonses.com`;
-   - **1 TXT** para `correo.paycontrol.pro`: `"v=spf1 include:amazonses.com ~all"`.
+| Qué | Valor en Ohio |
+|---|---|
+| Servidor SMTP | `email-smtp.us-east-2.amazonaws.com`, puerto 587 |
+| MX del dominio MAIL FROM | `feedback-smtp.us-east-2.amazonaws.com` |
 
-   Deja esa pestaña abierta (o pulsa **Download .csv record set**).
+> Si alguna vez usas otra región, cambia `us-east-2` por la suya en los dos. Copia siempre lo que
+> muestre SES: manda sobre esta tabla.
+
+## Paso 3 — Asistente «Prepárese» de SES (10 min + espera)
+
+Busca **SES** (o «Amazon Simple Email Service») en la barra superior. La primera vez abre el
+asistente **Prepárese**, con siete pasos a la izquierda.
+
+**Paso 1 — Agregar la dirección de correo electrónico.** Escribe `fraypomarx@gmail.com`. Amazon le
+manda un enlace para verificarla: ábrelo cuando llegue. Sirve para probar mientras la cuenta esté
+en *sandbox* (paso 5).
+
+**Paso 2 — Agregar un dominio de envío.**
+- **Dominio de envío**: `paycontrol.pro`.
+- **Dominio MAIL FROM**: `correo` (queda `correo.paycontrol.pro`). Es el subdominio técnico al que
+  vuelven los rebotes; no es un buzón ni se ve en los correos. No uses `soporte`: confunde, porque
+  parece una dirección de atención.
+- **Comportamiento en caso de error MX**: **Utilizar el dominio MAIL FROM predeterminado**. Si
+  algún día falla el registro MX, el correo sale igual.
+- Si aparecen opciones de **DKIM**: **Easy DKIM**, **RSA_2048_BIT** y firmas **habilitadas**
+  (vienen así por defecto).
+
+**Paso 3** (si aparece algo sobre supervisión o conjunto de configuración): deja lo que propone y
+pulsa **Siguiente**.
+
+**Paso 4 — Mejoras en la capacidad de entrega** (*opcional*): **no lo actives**. Es el «Virtual
+Deliverability Manager», de pago y pensado para envíos masivos. Pulsa **Siguiente** u **Omitir**.
+
+**Paso 5 — Cree su grupo de IP dedicadas** (*opcional*): **no**. Una IP dedicada cuesta unos 25 USD
+al mes y solo tiene sentido con cientos de miles de correos. Siguiente / Omitir.
+
+**Paso 6 — Agregar administración de inquilinos** (*opcional*): **no**. Es para empresas que envían
+en nombre de muchos clientes. Siguiente / Omitir.
+
+**Paso 7 — Revisar y comenzar a usar SES**: comprueba que diga `paycontrol.pro` y `correo.paycontrol.pro`
+y pulsa **Comenzar a usar SES** (o el botón final que aparezca).
+
+Al terminar, SES te lleva a una página con tareas pendientes, entre ellas **Verificar el dominio de
+envío**. Ábrela, o ve a menú izquierdo **Configuración → Identidades → paycontrol.pro**. En la
+pestaña **Autenticación** (o en **Publicar registros DNS**) están los registros que hay que poner:
+
+- **3 registros CNAME** (DKIM): nombre del tipo `abc123._domainkey.paycontrol.pro`, valor
+  `abc123.dkim.amazonses.com`;
+- **1 MX** para `correo.paycontrol.pro`: valor `feedback-smtp.us-east-2.amazonaws.com`, prioridad 10;
+- **1 TXT** para `correo.paycontrol.pro`: `"v=spf1 include:amazonses.com ~all"`.
+
+Deja esa pestaña abierta o pulsa **Descargar conjunto de registros .csv**.
+
+> **Si ya creaste la identidad con `soporte`:** en **Identidades → paycontrol.pro → pestaña
+> Dominio MAIL FROM personalizado → Editar**, cambia `soporte` por `correo` y guarda. Los registros
+> MX y TXT pasan a ser para `correo.paycontrol.pro`. (Si prefieres dejar `soporte`, funciona igual:
+> usa `soporte` donde abajo dice `correo`.)
 
 ## Paso 4 — Poner esos registros en Cloudflare (10 min)
 
 En otra pestaña: <https://dash.cloudflare.com> → `paycontrol.pro` → **DNS → Records → Add record**.
-Por cada fila de la tabla de SES:
+Por cada registro de SES:
 
-| Tipo | Name (en Cloudflare) | Content | Proxy | 
+| Tipo | Name (en Cloudflare) | Content | Proxy |
 |---|---|---|---|
 | CNAME | `abc123._domainkey` (lo que va antes de `.paycontrol.pro`) | `abc123.dkim.amazonses.com` | **DNS only** (nube gris) |
 | CNAME | el segundo | su valor | **DNS only** |
 | CNAME | el tercero | su valor | **DNS only** |
-| MX | `correo` | `feedback-smtp.us-east-1.amazonses.com`, prioridad `10` | — |
+| MX | `correo` | `feedback-smtp.us-east-2.amazonaws.com`, prioridad `10` | — |
 | TXT | `correo` | `v=spf1 include:amazonses.com ~all` | — |
 
 Y uno más, que no pide SES pero sí los buzones de destino (Gmail y Outlook lo exigen ya):
@@ -114,19 +154,19 @@ Y uno más, que no pide SES pero sí los buzones de destino (Gmail y Outlook lo 
 **Muy importante:** los CNAME de DKIM deben quedar en **DNS only** (nube gris). Con la nube
 naranja, Cloudflare los oculta y SES nunca verifica el dominio.
 
-Vuelve a SES → **Identities → paycontrol.pro**. En unos minutos (a veces hasta unas horas) *Identity
-status* pasa a **Verified** y *DKIM* a **Successful**. Te llega además un correo de Amazon.
+Vuelve a SES → **Identidades → paycontrol.pro**. En unos minutos (a veces hasta unas horas) el
+estado pasa a **Verificado** y DKIM a **Correcto**; te llega además un correo de Amazon.
 
 ## Paso 5 — Salir del *sandbox* (5 min + hasta 24 h de espera)
 
-Una cuenta nueva de SES está en **sandbox**: solo puede enviar a direcciones verificadas (las tuyas
-del paso 3) y 200 al día. Para enviar a cualquiera hay que pedirlo:
+Una cuenta nueva de SES está en **sandbox**: solo puede enviar a direcciones verificadas (las del
+paso 3) y 200 al día. Para enviar a cualquiera hay que pedirlo:
 
-1. SES → **Account dashboard** → **Request production access** (o **Get set up → Request production
-   access**).
-2. **Mail type**: **Transactional**.
-3. **Website URL**: `https://paycontrol.pro`.
-4. **Use case description** — copia este texto (en inglés, que es como lo revisan):
+1. SES → menú izquierdo **Panel de la cuenta** → **Solicitar acceso de producción** (también puede
+   aparecer como tarea en **Prepárese**).
+2. **Tipo de correo**: **Transaccional**.
+3. **URL del sitio web**: `https://paycontrol.pro`.
+4. **Descripción del caso de uso** — copia este texto (en inglés, que es como lo revisan):
 
    > PayControl is an internal web application used by DP World Logistics Peru to manage cash
    > advance requests ("solicitudes de anticipo"). We send only transactional notifications to
@@ -138,19 +178,19 @@ del paso 3) y 200 al día. Para enviar a cualquiera hay que pedirlo:
    > account-level suppression list, and every email states it is automatic. The domain
    > paycontrol.pro is verified with Easy DKIM, a custom MAIL FROM domain and a DMARC record.
 
-5. **Additional contacts**: tu correo. **Preferred contact language**: English (o Español si aparece).
-6. Marca la casilla de la política de uso y **Submit request**.
+5. **Contactos adicionales**: tu correo. **Idioma de contacto preferido**: el que prefieras.
+6. Acepta la política de uso y **Enviar solicitud**.
 
 AWS responde por correo, normalmente en menos de 24 horas. Si piden más información, pásame su
 mensaje y te ayudo a contestar. Mientras tanto se puede probar todo con tus direcciones verificadas.
 
 ## Paso 6 — Las credenciales SMTP (5 min)
 
-1. SES → menú izquierdo **SMTP settings**. Anota el **SMTP endpoint**:
-   `email-smtp.us-east-1.amazonaws.com` (puerto **587**, STARTTLS).
-2. **Create SMTP credentials** → deja el nombre de usuario que propone → **Create user**.
-3. Aparecen el **SMTP user name** (empieza por `AKIA…`) y el **SMTP password**. **Solo se muestran
-   esta vez**: pulsa **Download .csv file** y guárdalo en un sitio seguro.
+1. SES → menú izquierdo **Configuración de SMTP**. Comprueba el **Punto de conexión SMTP**:
+   `email-smtp.us-east-2.amazonaws.com` (puerto **587**, STARTTLS).
+2. **Crear credenciales de SMTP** → deja el nombre de usuario que propone → **Crear usuario**.
+3. Aparecen el **nombre de usuario SMTP** (empieza por `AKIA…`) y la **contraseña SMTP**. **Solo se
+   muestran esta vez**: pulsa **Descargar archivo .csv** y guárdalo en un sitio seguro.
 
    Son secretos: **no me los pases por el chat**. Van al `.env` (paso 7).
 
@@ -161,7 +201,7 @@ En el `.env` de la raíz (`C:\Apps\Paycontrol\.env`), añade al final:
 ```properties
 # Correo saliente por Amazon SES (docs/correo-ses.md)
 MAIL_PROVIDER=SMTP
-MAIL_SMTP_HOST=email-smtp.us-east-1.amazonaws.com
+MAIL_SMTP_HOST=email-smtp.us-east-2.amazonaws.com
 MAIL_SMTP_PORT=587
 MAIL_SMTP_USUARIO=AKIA...el usuario del .csv...
 MAIL_SMTP_CLAVE=...la contraseña del .csv...
