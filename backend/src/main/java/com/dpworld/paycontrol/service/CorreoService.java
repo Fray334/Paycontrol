@@ -50,13 +50,15 @@ public class CorreoService {
 
     private final GraphMailClient mail;
     private final PaycontrolProperties props;
+    private final DestinatariosService destinatarios;
     private final ZoneId zona;
     /** El logo se lee una vez: es el mismo en todos los correos. */
     private final byte[] logo;
 
-    public CorreoService(GraphMailClient mail, PaycontrolProperties props) {
+    public CorreoService(GraphMailClient mail, PaycontrolProperties props, DestinatariosService destinatarios) {
         this.mail = mail;
         this.props = props;
+        this.destinatarios = destinatarios;
         this.zona = ZoneId.of(props.rules().zonaHoraria());
         this.logo = leerLogo();
     }
@@ -85,32 +87,23 @@ public class CorreoService {
      * nunca de la peticion HTTP: si el «para» lo pusiera quien envia el formulario, cualquiera
      * podria usar la aplicacion para mandar correos a donde quisiera con el membrete de la casa.
      *
+     * <p>Los fijos (quien registra, el ejecutivo y la agencia) van siempre en «Para»; los demas los
+     * configuran los administradores por area y sede (docs/specs/destinatarios-registro.md). En
+     * modo PRUEBA no sale a nadie mas que al buzon que envia.
+     *
      * @param copia correos del ejecutivo y de la cadena de aprobacion
      */
     public void confirmacionSolicitud(Anticipo anticipo, List<String> copia) {
-        LinkedHashSet<String> para = new LinkedHashSet<>();
-        anadir(para, anticipo.getEmailUsuario());
-        if (copia != null) {
-            copia.forEach(c -> anadir(para, c));
-        }
-        if (props.correo().incluirAgencia()) {
-            anadir(para, anticipo.getEmailAgencia());
-        }
-
-        List<String> casillas = props.correo().copiaDe(
-                anticipo.getAreaGeneral() == null ? anticipo.getArea() : anticipo.getAreaGeneral(),
-                anticipo.getSede());
-
-        String asunto = "Solicitud de anticipo registrada · "
-                + textoPlano(anticipo.getCodigoAnticipo() == null ? "" : anticipo.getCodigoAnticipo())
-                + " · " + textoPlano(anticipo.getRazonSocial());
-
         try {
-            List<GraphMailClient.Adjunto> incrustados = logo == null ? List.of()
-                    : List.of(new GraphMailClient.Adjunto("dpworld-logo.png", "image/png", logo, CID_LOGO));
-            mail.enviar(new ArrayList<>(para), casillas, asunto, plantillaConfirmacion(anticipo), incrustados);
+            Reparto r = repartoDeRegistro(anticipo, copia);
+            if (destinatarios.modo() == DestinatariosService.Modo.PRUEBA) {
+                String buzon = enviarRegistroDePrueba(anticipo, r);
+                log.info("Aviso de registro del anticipo {} en modo PRUEBA: solo a {}", anticipo.getSpId(), buzon);
+                return;
+            }
+            mail.enviar(r.para(), r.cc(), asuntoRegistro(anticipo), plantillaConfirmacion(anticipo, ""), incrustados());
             log.info("Aviso de registro del anticipo {} enviado a {} destinatario(s), {} en copia",
-                    anticipo.getSpId(), para.size(), casillas.size());
+                    anticipo.getSpId(), r.para().size(), r.cc().size());
         } catch (Exception e) {
             // El correo es una notificacion, no parte de la transaccion de negocio: si falla,
             // la solicitud sigue registrada y el fallo queda en el log.
@@ -119,22 +112,53 @@ public class CorreoService {
         }
     }
 
+    /** Quien recibe el aviso de registro de un anticipo. */
+    public record Reparto(List<String> para, List<String> cc) {
+    }
+
+    public Reparto repartoDeRegistro(Anticipo anticipo, List<String> copia) {
+        LinkedHashSet<String> para = new LinkedHashSet<>();
+        anadir(para, anticipo.getEmailUsuario());
+        if (copia != null) {
+            copia.forEach(c -> anadir(para, c));
+        }
+        if (props.correo().incluirAgencia()) {
+            anadir(para, anticipo.getEmailAgencia());
+        }
+        DestinatariosService.Resueltos configurados = destinatarios.resolver(anticipo);
+        configurados.para().forEach(c -> anadir(para, c));
+        LinkedHashSet<String> cc = new LinkedHashSet<>();
+        configurados.cc().forEach(c -> anadir(cc, c));
+        cc.removeAll(para);
+        return new Reparto(new ArrayList<>(para), new ArrayList<>(cc));
+    }
+
     /**
-     * Envia el aviso a un unico buzon, por el mismo camino que el real.
+     * Manda el aviso solo al buzon que envia, con una franja que dice a quien le habria llegado. Lo
+     * usan el modo PRUEBA y el boton «Enviar ejemplo». Recorre el mismo codigo que el envio real: la
+     * primera prueba del aviso se hizo por un atajo y el logo llegaba roto sin que fallara nada.
      *
-     * <p>Existe porque la primera prueba se hizo por un atajo —cuerpo si, adjuntos no— y el logo
-     * llegaba roto sin que fallara nada: la plantilla estaba bien y la prueba mal. Cualquier
-     * comprobacion tiene que recorrer el mismo codigo que el envio de verdad.
+     * @return el buzon al que se envio
      */
-    public void enviarPrueba(String destino, Anticipo ejemplo) {
-        List<GraphMailClient.Adjunto> incrustados = logo == null ? List.of()
+    public String enviarRegistroDePrueba(Anticipo anticipo, Reparto r) {
+        String buzon = mail.buzonQueEnvia();
+        String banda = banda("<strong>PRUEBA</strong> · Este correo no se envió a nadie más. Le llegaría a:<br>"
+                + "<strong>Para:</strong> " + escapar(String.join(", ", r.para()))
+                + (r.cc().isEmpty() ? "" : "<br><strong>CC:</strong> " + escapar(String.join(", ", r.cc()))));
+        mail.enviar(List.of(buzon), List.of(), "[PRUEBA] " + asuntoRegistro(anticipo),
+                plantillaConfirmacion(anticipo, banda), incrustados(), false);
+        return buzon;
+    }
+
+    private String asuntoRegistro(Anticipo anticipo) {
+        return "Solicitud de anticipo registrada · "
+                + textoPlano(anticipo.getCodigoAnticipo() == null ? "" : anticipo.getCodigoAnticipo())
+                + " · " + textoPlano(anticipo.getRazonSocial());
+    }
+
+    private List<GraphMailClient.Adjunto> incrustados() {
+        return logo == null ? List.of()
                 : List.of(new GraphMailClient.Adjunto("dpworld-logo.png", "image/png", logo, CID_LOGO));
-        mail.enviar(List.of(destino), List.of(),
-                "[PRUEBA] Solicitud de anticipo registrada · "
-                        + textoPlano(ejemplo.getCodigoAnticipo()) + " · " + textoPlano(ejemplo.getRazonSocial()),
-                plantillaConfirmacion(ejemplo), incrustados);
-        log.info("Aviso de prueba enviado a {} ({} bytes de logo incrustado)", destino,
-                logo == null ? 0 : logo.length);
     }
 
     // ---------------------------------------------------------------------------------
@@ -676,6 +700,10 @@ public class CorreoService {
     // Plantilla
     // ---------------------------------------------------------------------------------
 
+    private String plantillaConfirmacion(Anticipo a, String banda) {
+        return plantillaConfirmacion(a).replace("<!--BANDA-->", banda == null ? "" : banda);
+    }
+
     private String plantillaConfirmacion(Anticipo a) {
         String codigo = a.getCodigoAnticipo() == null || a.getCodigoAnticipo().isBlank()
                 ? "Pendiente de asignar" : a.getCodigoAnticipo();
@@ -726,6 +754,7 @@ public class CorreoService {
                             DP World Logistics · Solicitudes de anticipo
                           </div>
                         </td></tr>
+                        <!--BANDA-->
 
                         <tr><td style="padding:26px 28px 6px;">
                           <div style="font-size:12px;color:%s;text-transform:uppercase;letter-spacing:.6px;">

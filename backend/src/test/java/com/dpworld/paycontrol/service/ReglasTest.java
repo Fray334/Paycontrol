@@ -120,37 +120,23 @@ class ReglasTest {
     }
 
     @Nested
-    @DisplayName("Copias del correo de registro")
-    class CopiaDeCorreo {
-
-        private final PaycontrolProperties.Correo correo = new PaycontrolProperties.Correo(
-                Map.of("COSTOS", List.of("dpwl.controlcostos@dpworld.com"),
-                       "SERVICIOS LOGISTICOS INTEGRALES", List.of("dpwl.gestiondevb@dpworld.com")),
-                List.of("defecto@dpworld.com"), List.of("dpwl.costospaita@dpworld.com"), "PAI", true,
-                "http://localhost", List.of(), List.of(), "");
+    @DisplayName("Correo de registro")
+    class CorreoDeRegistro {
 
         @Test
-        @DisplayName("El area se reconoce con o sin tildes y en cualquier caja")
+        @DisplayName("El buzon de prueba sale del propio token de correo, sin pedir el perfil")
+        void buzonDelToken() {
+            String claims = java.util.Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString("{\"upn\":\"Fray.Poma@pe.dpworld.com\",\"scp\":\"Mail.Send\"}".getBytes());
+            assertThat(com.dpworld.paycontrol.graph.GraphMailClient.correoDelToken("cabecera." + claims + ".firma"))
+                    .isEqualTo("fray.poma@pe.dpworld.com");
+        }
+
+        @Test
+        @DisplayName("Las areas se reconocen con o sin tildes y en cualquier caja")
         void normaliza() {
-            assertThat(correo.copiaDe("Servicios Logísticos Integrales", "CLL"))
-                    .containsExactly("dpwl.gestiondevb@dpworld.com");
-        }
-
-        @Test
-        @DisplayName("Un area sin casillas propias usa las de por defecto")
-        void defecto() {
-            assertThat(correo.copiaDe("Transporte", "CLL")).containsExactly("defecto@dpworld.com");
-        }
-
-        @Test
-        @DisplayName("Costos de Paita añade la casilla de Paita: la sede se guarda como PAI")
-        void costosPaita() {
-            assertThat(correo.copiaDe("Costos", "PAI"))
-                    .containsExactly("dpwl.controlcostos@dpworld.com", "dpwl.costospaita@dpworld.com");
-            assertThat(correo.copiaDe("Costos", "PAITA")).contains("dpwl.costospaita@dpworld.com");
-            assertThat(correo.copiaDe("Costos", "CLL")).containsExactly("dpwl.controlcostos@dpworld.com");
-            assertThat(correo.copiaDe("Servicios Logísticos Integrales", "PAI"))
-                    .as("Paita solo cambia la copia de Costos").doesNotContain("dpwl.costospaita@dpworld.com");
+            assertThat(DestinatariosService.normalizar(" Servicios  Logísticos Integrales"))
+                    .isEqualTo("SERVICIOS LOGISTICOS INTEGRALES");
         }
     }
 

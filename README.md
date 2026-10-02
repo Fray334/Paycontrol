@@ -214,6 +214,7 @@ Disponible en `http://localhost:8080`.
 | `GET` | `/api/v1/avisos/mios` | Lo pendiente del usuario, para el aviso al entrar |
 | `GET` | `/api/v1/saldos-abiertos` | Saldos de partición abiertos (Costos, administradores) |
 | `GET`/`POST` | `/api/v1/admin/avisos` · `/prueba` · `/modo` | Avisos: estado, prueba y modo (ADMIN) |
+| `GET`/`POST` | `/api/v1/destinatarios` · `/directorio` · `/{id}/quitar` · `/modo` · `/comprobar` · `/ejemplo` | Destinatarios del correo de registro (administradores generales y de área) |
 | `GET`/`POST` | `/api/v1/admin/historico` · `/simular` · `/migrar` · `/retiro` · `/retirar` | Migración al histórico y retiro del origen (ADMIN) |
 | `GET`/`POST` | `/api/v1/admin/particiones` · `/{id}/reintentar` | Trazabilidad del rendido parcial (ADMIN) |
 | `POST` | `/api/v1/publico/acceso/enlace` | Pide el enlace «cree o cambie su contraseña»; responde siempre lo mismo (sin sesión) |
@@ -355,6 +356,13 @@ historial del expediente: una observación sigue visible después de subsanarla.
 distingue tres estados («Enviado a costos», «En revisión», «Rendido a contabilidad»); los
 intermedios viven aquí, y el expediente sigue a SharePoint cuando alguien cambia el Estado desde la
 Power App.
+
+**Correo de registro** — al registrar un anticipo se avisa a quien lo registró, al ejecutivo y a la
+agencia, y además a los destinatarios configurados en **Sistema → Correos de registro**: por área
+general (el administrador general) y por área específica (también su administrador), en Para o CC y,
+si hace falta, solo para una sede (así va la copia a Costos de Paita). Se eligen del directorio de
+Microsoft, personas de cualquier empresa y listas de distribución. En modo PRUEBA el aviso va solo
+al buzón que envía, con una franja que dice a quién le habría llegado.
 
 **Avisos** — resumen semanal los lunes con lo pendiente de cada persona (y la pregunta de pago),
 recordatorio a 3 días del fin de la gracia y el día que vence, y un resumen para los

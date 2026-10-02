@@ -178,8 +178,7 @@ paycontrol:
     max-bytes-por-archivo: 15728640
 
   # -----------------------------------------------------------------------------------
-  # Aviso de anticipo registrado: a quien se copia segun el area (y la sede, en Costos).
-  # Las claves van sin tildes y en mayusculas; el area llega de SharePoint escrita a mano.
+  # Correos: enlace de los botones, agencia en el aviso de registro y rendicion de FFWD.
   # -----------------------------------------------------------------------------------
   correo:
     incluir-agencia: ${CORREO_INCLUIR_AGENCIA:true}
@@ -195,34 +194,8 @@ paycontrol:
       - Jarol.LeonA@dpworld.com
     # Con valor, todo va solo a esa direccion marcado como PRUEBA. Vaciar para salir en real.
     rendicion-ffwd-prueba-a: ${FFWD_CORREO_PRUEBA:}
-    sede-paita: PAI
-    defecto:
-      - dpwl.gestiondevb@dpworld.com
-      - dpwl.slianalisis@dpworld.com
-      - mvilca@pe.dpworld.com
-    paita:
-      - dpwl.costospaita@dpworld.com
-    casillas:
-      "[SERVICIOS LOGISTICOS INTEGRALES]":
-        - dpwl.gestiondevb@dpworld.com
-        - dpwl.slianalisis@dpworld.com
-        - mvilca@pe.dpworld.com
-      "[FFWW]":
-        - dpwl.opsairff@dpworld.com
-        - dpwl.opsoceanff@dpworld.com
-      "[FFWD]":
-        - dpwl.opsairff@dpworld.com
-        - dpwl.opsoceanff@dpworld.com
-      "[COSTOS]":
-        - dpwl.gestiondevb@dpworld.com
-        - dpwl.slianalisis@dpworld.com
-        - mvilca@pe.dpworld.com
-        - dpwl.controlcostos@dpworld.com
-      # El original tenia lista propia para esta area; se conserva (decision del 21/09/2026).
-      "[ATENCION AL CLIENTE]":
-        - luis.pereze@dpworld.com
-        - eduardo.zapata@dpworld.com
-        - sandro.solorzano@dpworld.com
+    # Los destinatarios del aviso de registro (antes casillas, defecto y paita) se configuran en la
+    # aplicacion desde el 02/10/2026: Sistema → Correos de registro (tabla correo_destinatario).
 
   # -----------------------------------------------------------------------------------
   # Reglas de negocio

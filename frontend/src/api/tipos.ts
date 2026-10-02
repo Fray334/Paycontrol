@@ -717,3 +717,50 @@ export interface SaldoAbierto {
   emailUsuario: string | null;
   desde: string;
 }
+
+/** Un destinatario configurado del correo de registro (Sistema → Correos de registro). */
+export interface DestinatarioRegistro {
+  id: number;
+  campo: 'PARA' | 'CC';
+  email: string;
+  nombre: string | null;
+  tipo: 'USUARIO' | 'LISTA';
+  /** Nulo: cualquier sede. */
+  sede: string | null;
+  /** Nulo: sin comprobar; false: ya no está en el directorio. */
+  enDirectorio: boolean | null;
+}
+
+export interface AreaEspecificaCorreo {
+  id: number;
+  etiqueta: string;
+  editable: boolean;
+  destinatarios: DestinatarioRegistro[];
+}
+
+export interface AreaGeneralCorreo {
+  clave: string;
+  etiqueta: string;
+  editable: boolean;
+  destinatarios: DestinatarioRegistro[];
+  areas: AreaEspecificaCorreo[];
+}
+
+export interface ConfiguracionCorreos {
+  areas: AreaGeneralCorreo[];
+  modo: 'ACTIVO' | 'PRUEBA';
+  puedeCambiarModo: boolean;
+  sedes: string[];
+  /** Buzón al que van los correos de prueba; ausente si no se pudo averiguar. */
+  buzonPrueba?: string;
+}
+
+/** Resultado del buscador del directorio: persona o lista, sin identificadores de Microsoft. */
+export interface EntradaDirectorio {
+  tipo: 'USUARIO' | 'LISTA';
+  nombre: string | null;
+  correo: string;
+  empresa: string | null;
+  departamento: string | null;
+  cargo: string | null;
+}

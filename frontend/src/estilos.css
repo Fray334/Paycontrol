@@ -1629,3 +1629,59 @@ body {
 .confirmar-desactivar .boton { margin: 0; }
 .confirmar-desactivar div { display: flex; gap: 8px; }
 .panel-accesos .formulario-aprobador .casilla { margin: 12px 0 14px; }
+
+/* ---------------------------------------------------------------------------------------
+ * Sistema → Correos de registro
+ * ------------------------------------------------------------------------------------- */
+.correos-registro { display: flex; flex-direction: column; gap: 16px; }
+.correos-registro > .tarjeta, .correos-registro > .aviso { margin: 0; }
+.modo-correos { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
+.modo-correos h3 { margin: 0 0 4px; }
+.modo-correos p { margin: 0; }
+.modo-correos.en-prueba { border-color: #f0d9a8; background: var(--aviso-fondo); }
+.acciones-modo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.acciones-modo .boton { margin: 0; }
+
+.area-correos { padding: 0; overflow: hidden; }
+.cabecera-area-correos {
+  display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 16px 20px;
+  background: none; border: 0; cursor: pointer; text-align: left; color: var(--texto); font: inherit;
+}
+.cabecera-area-correos h3 { margin: 0; flex: 1; }
+.cabecera-area-correos .flecha { color: var(--texto-suave); width: 1em; }
+.cabecera-area-correos:hover { background: #f8fafc; }
+.cuerpo-area-correos { padding: 4px 20px 18px; display: flex; flex-direction: column; gap: 14px; border-top: 1px solid var(--borde); }
+
+.bloque-destinatarios { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; }
+.bloque-destinatarios.compacto { padding-left: 14px; border-left: 3px solid var(--borde); }
+.titulo-bloque { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+.titulo-bloque h4 { margin: 0; font-size: 14px; }
+.titulo-bloque .texto-ayuda, .sin-destinatarios { margin: 0; }
+.lista-destinatarios { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.lista-destinatarios li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 7px 0;
+  border-bottom: 1px solid var(--borde);
+}
+.lista-destinatarios li:last-child { border-bottom: 0; }
+.lista-destinatarios li .chip:first-child { min-width: 46px; text-align: center; }
+.lista-destinatarios li.no-encontrado .quien-destinatario strong { color: var(--error); text-decoration: line-through; }
+.quien-destinatario { display: flex; flex-direction: column; flex: 1; min-width: 180px; overflow-wrap: anywhere; }
+.quien-destinatario .texto-ayuda { margin: 0; }
+.lista-destinatarios .boton { margin: 0; }
+.nuevo-destinatario { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.nuevo-destinatario .buscador-directorio, .nuevo-destinatario .destinatario-elegido { flex: 1 1 320px; min-width: 0; }
+.nuevo-destinatario select { flex: 0 0 auto; }
+.nuevo-destinatario .boton { margin: 0; }
+.chip-lista { margin-left: 6px; }
+.ejemplo-correos {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 12px; border-top: 1px dashed var(--borde);
+}
+.ejemplo-correos .boton { margin: 0; }
+.correos-registro input, .correos-registro select {
+  padding: 8px 10px; border: 1px solid var(--borde); border-radius: 8px; font: inherit; font-size: 14px;
+  background: #fff; color: var(--texto); min-width: 0;
+}
+.correos-registro input { width: 100%; }
+.correos-registro input:focus, .correos-registro select:focus { outline: 2px solid var(--azul-claro); outline-offset: 1px; }
+.nuevo-destinatario { align-items: center; }
+.ejemplo-correos .boton { padding: 8px 14px; }

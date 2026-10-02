@@ -171,23 +171,15 @@ public record PaycontrolProperties(
     }
 
     /**
-     * A quien se avisa de cada anticipo registrado.
+     * Correos de la aplicacion.
      *
-     * <p>Las casillas van en configuracion y no en el codigo porque cambian por reorganizaciones
-     * internas, no por cambios de la aplicacion: quien reparte el trabajo de un area puede querer
-     * otra lista manana sin que eso sea una version nueva.
+     * <p>Los destinatarios configurables del aviso de registro ya no estan aqui: desde el 02/10/2026
+     * los gestionan los administradores en la aplicacion (tabla correo_destinatario, ver
+     * docs/specs/destinatarios-registro.md).
      *
-     * @param casillas    area normalizada (sin tildes, en mayusculas) -> casillas en copia
-     * @param defecto     copia para las areas que no figuren en el mapa
-     * @param paita       casillas que se anaden cuando la sede es Paita
-     * @param sedePaita   como se escribe Paita en el campo Sede
      * @param incluirAgencia si la casilla de la agencia o beneficiario va en el «Para»
      */
     public record Correo(
-            Map<String, List<String>> casillas,
-            @DefaultValue("") List<String> defecto,
-            @DefaultValue("") List<String> paita,
-            @DefaultValue("PAI") String sedePaita,
             @DefaultValue("true") boolean incluirAgencia,
             /** Direccion de la aplicacion para los botones de los correos. */
             @DefaultValue("http://localhost:8081") String urlAplicacion,
@@ -199,30 +191,6 @@ public record PaycontrolProperties(
              * prueba y diciendo a quien habria ido. Para probar sin escribir a Contabilidad.
              */
             @DefaultValue("") String rendicionFfwdPruebaA) {
-
-        public List<String> copiaDe(String area, String sede) {
-            List<String> base = casillas == null ? null : casillas.get(Correo.normalizar(area));
-            List<String> copia = new java.util.ArrayList<>(base == null ? defecto : base);
-            boolean esCostos = "COSTOS".equals(Correo.normalizar(area));
-            // El formulario guarda la sede como «PAI» (Sedes.OPCIONES). Hasta el 28/09/2026 aqui se
-            // esperaba «PAITA» y la copia a Costos de Paita no salia nunca. Se aceptan las dos.
-            String s = Correo.normalizar(sede);
-            boolean esPaita = s.equals(Correo.normalizar(sedePaita)) || s.equals("PAI") || s.equals("PAITA");
-            if (esCostos && esPaita) {
-                copia.addAll(paita);
-            }
-            return copia.stream().filter(c -> c != null && !c.isBlank()).distinct().toList();
-        }
-
-        /** Las areas llegan de SharePoint escritas a mano: con tildes, sin ellas y en cualquier caja. */
-        public static String normalizar(String valor) {
-            if (valor == null) {
-                return "";
-            }
-            String sinTildes = java.text.Normalizer.normalize(valor, java.text.Normalizer.Form.NFD)
-                    .replaceAll("\\p{M}", "");
-            return sinTildes.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("\\s+", " ");
-        }
     }
 
     /** Reglas de negocio portadas desde la Power App. */

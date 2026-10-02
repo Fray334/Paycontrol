@@ -21,6 +21,7 @@ export type ClaveModulo =
   | 'mesa-partes'
   | 'contabilidad'
   | 'tablero'
+  | 'correos'
   | 'administracion';
 
 export interface Modulo {
@@ -96,6 +97,15 @@ export const MODULOS: Modulo[] = [
     // comprobarlo y además recorta lo que cada uno puede mirar.
     visible: (p) => p?.esAdmin === true || (p?.roles ?? []).includes('ROLE_TABLERO')
       || (p?.areasAdministradas ?? []).length > 0,
+  },
+  {
+    clave: 'correos',
+    etiqueta: 'Correos de registro',
+    descripcion: 'A quién avisar de cada anticipo',
+    icono: '✉',
+    grupo: 'Sistema',
+    // Administradores generales (todo) y de área (sus áreas); el backend lo vuelve a comprobar.
+    visible: (p) => p?.esAdmin === true || (p?.areasAdministradas ?? []).length > 0,
   },
   {
     clave: 'administracion',
